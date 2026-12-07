@@ -1,0 +1,518 @@
+import { Fragment, useEffect, useState } from "react";
+import { Link } from "../nav";
+import { canScore } from "../engine/actions";
+import { describeSource } from "../engine/resolve";
+import { formatCallFrom, freeCourts, startLabel } from "../engine/scheduler";
+import { describeRules, validateMatch } from "../engine/scoring";
+import { BYE, type GameScore, type Id, type MatchStatus, type MatchView, type Resolved, type SlotSource } from "../engine/types";
+import { useStore, type PerformResult } from "../store";
+import type { ClientAction } from "../shared/api";
+
+const STATUS_TEXT: Record<MatchStatus, string> = {
+  waiting: "Waiting",
+  ready: "Up next",
+  called: "On court",
+  awaiting_confirm: "Needs confirmation",
+  disputed: "Disputed",
+  final: "Final",
+  bye: "Bye",
+  skipped: "Not needed",
+  conflict: "Needs fixing",
+};
+
+export function StatusPill({ status }: { status: MatchStatus }) {
+  return <span className={`pill pill-${status}`}>{STATUS_TEXT[status]}</span>;
+}
+
+export function FollowStar({ playerId }: { playerId: Id }) {
+  const { following, toggleFollow, state } = useStore();
+  const on = following.includes(playerId);
+  return (
+    <button
+      type="button"
+      className={`star ${on ? "on" : ""}`}
+      aria-pressed={on}
+      aria-label={`${on ? "Unfollow" : "Follow"} ${state.players[playerId]?.name}`}
+      title={on ? "Following" : "Follow"}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleFollow(playerId);
+      }}
+    >
+      {on ? "★" : "☆"}
+    </button>
+  );
+}
+
+/** Follow or unfollow a bracket on this device. */
+export function FollowEventButton({ eventId, compact, name: nameProp }: { eventId: Id; compact?: boolean; name?: string }) {
+  const { followingEvents, toggleFollowEvent, state, notify } = useStore();
+  const on = followingEvents.includes(eventId);
+  const name = nameProp ?? state.events.find((e) => e.id === eventId)?.name ?? "bracket";
+  return (
+    <button
+      type="button"
+      className={compact ? `star ${on ? "on" : ""}` : `btn small ${on ? "" : "primary"} follow-btn`}
+      aria-pressed={on}
+      aria-label={`${on ? "Unfollow" : "Follow"} ${name}`}
+      title={on ? "Following this bracket" : "Follow this bracket"}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleFollowEvent(eventId);
+        if (!on && !compact) notify(`Following ${name}. It's on your Following page.`, "/following");
+      }}
+    >
+      {compact ? (on ? "★" : "☆") : on ? "★ Following" : "☆ Follow bracket"}
+    </button>
+  );
+}
+
+/** Follow both players of a team at once. */
+export function FollowTeamStar({ teamId }: { teamId: Id }) {
+  const { following, followMany, state } = useStore();
+  const team = state.teams[teamId];
+  if (!team) return null;
+  const on = team.playerIds.every((p) => following.includes(p));
+  return (
+    <button
+      type="button"
+      className={`star ${on ? "on" : ""}`}
+      aria-pressed={on}
+      aria-label={`${on ? "Unfollow" : "Follow"} ${team.name}`}
+      title={on ? "Following" : "Follow this team"}
+      onClick={() => followMany(team.playerIds, [], !on)}
+    >
+      {on ? "★" : "☆"}
+    </button>
+  );
+}
+
+/** Team name where each player is a link to their page. */
+export function TeamName({ teamId, fallback }: { teamId: Resolved; fallback?: string }) {
+  const { state, following, viewer } = useStore();
+  if (teamId === BYE) return <span className="muted">Bye</span>;
+  const team = teamId ? state.teams[teamId] : undefined;
+  if (!team) return <span className="muted">{fallback ?? "TBD"}</span>;
+  return (
+    <span className="team-name">
+      {team.playerIds.map((p, i) => {
+        const me = viewer.role === "player" && viewer.playerId === p;
+        return (
+          <Fragment key={p}>
+            {i > 0 && <span className="muted"> / </span>}
+            <Link to={`/players/${p}`} className={`player-link ${following.includes(p) ? "followed" : ""} ${me ? "me" : ""}`}>
+              {state.players[p]?.name ?? p}
+            </Link>
+          </Fragment>
+        );
+      })}
+    </span>
+  );
+}
+
+export function minutesAgo(now: number, t: number) {
+  const m = Math.max(0, Math.round((now - t) / 60_000));
+  return m === 0 ? "just now" : `${m} min ago`;
+}
+
+export function roundLabel(v: MatchView, totalWRounds?: number): string {
+  const d = v.def;
+  switch (d.bracket) {
+    case "POOL":
+      return `Round ${d.round}`;
+    case "L":
+      return `Losers R${d.round}`;
+    case "GF":
+      return "Grand final";
+    case "GF2":
+      return "Grand final (reset)";
+    case "3RD":
+      return "3rd place";
+    case "W":
+      if (totalWRounds && d.round === totalWRounds) return "Final";
+      if (totalWRounds && d.round === totalWRounds - 1) return "Semifinal";
+      if (totalWRounds && d.round === totalWRounds - 2) return "Quarterfinal";
+      return `Round ${d.round}`;
+  }
+}
+
+function SlotLine({ v, side, highlight }: { v: MatchView; side: 0 | 1; highlight: boolean }) {
+  const { state } = useStore();
+  const team = side === 0 ? v.teamA : v.teamB;
+  const src: SlotSource = side === 0 ? v.def.a : v.def.b;
+  const won = v.status === "final" && v.winner === team;
+  const showSource = src.kind !== "team" && src.kind !== "bye";
+  const games = v.result?.games ?? [];
+  return (
+    <div className={`slot ${won ? "won" : ""} ${highlight ? "hl" : ""}`}>
+      <div className="slot-name">
+        <TeamName teamId={team} fallback={describeSource(state, src)} />
+        {showSource && team && team !== BYE && <span className="source">{describeSource(state, src)}</span>}
+      </div>
+      <div className="slot-scores">
+        {games.map((g, i) => (
+          <span key={i} className={`score ${g[side] > g[1 - side] ? "g-won" : ""}`}>
+            {g[side]}
+          </span>
+        ))}
+        {won && <span className="check" aria-label="winner">✓</span>}
+      </div>
+    </div>
+  );
+}
+
+export function MatchCard({
+  v,
+  showEvent,
+  totalWRounds,
+  highlightPlayer,
+  focused,
+}: {
+  v: MatchView;
+  showEvent?: boolean;
+  totalWRounds?: number;
+  highlightPlayer?: Id;
+  focused?: boolean;
+}) {
+  const { state, actor, perform, notify, now } = useStore();
+  const [scoring, setScoring] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  totalWRounds ??= Math.max(
+    0,
+    ...Object.values(state.matches)
+      .filter((m) => m.stageId === v.def.stageId && m.bracket === "W")
+      .map((m) => m.round),
+  );
+  const court = v.courtId ? state.courts.find((c) => c.id === v.courtId) : undefined;
+  const event = state.events.find((e) => e.id === v.def.eventId);
+  // Ready but its bracket hasn't started (or is paused): say when, not "Up next".
+  const scheduled = event?.paused ? "Paused" : event?.callFrom && now < event.callFrom ? startLabel(event.callFrom) : null;
+  const isDirector = actor?.role === "director";
+  const mine = actor?.role === "player" && canScore(state, v.def.id, actor);
+  const r = v.result;
+  const submittedByMyTeam =
+    actor?.role === "player" && r?.submittedByPlayerId
+      ? [r.teamA, r.teamB].some((t) => state.teams[t]?.playerIds.includes(actor.playerId) && state.teams[t]?.playerIds.includes(r.submittedByPlayerId!))
+      : false;
+  const hasPlayer = (t: Resolved) => !!(highlightPlayer && t && t !== BYE && state.teams[t]?.playerIds.includes(highlightPlayer));
+
+  const [busy, setBusy] = useState(false);
+  const run = async (action: ClientAction, okText?: string): Promise<PerformResult> => {
+    setBusy(true);
+    const res = await perform(action);
+    setBusy(false);
+    if (!res.ok) {
+      setErr(res.error);
+      return res;
+    }
+    setErr(null);
+    if (okText) notify(okText);
+    return res;
+  };
+
+  const canEnter =
+    (isDirector && v.teamA && v.teamB && v.teamA !== BYE && v.teamB !== BYE && v.status !== "skipped") ||
+    (mine && (v.status === "ready" || v.status === "called"));
+
+  return (
+    <article className={`match ${focused ? "focused" : ""}`} id={`match-${v.def.number}`}>
+      <header className="match-head">
+        <span className="match-num">#{v.def.number}</span>
+        <span className="muted">{roundLabel(v, totalWRounds)}</span>
+        {showEvent && event && (
+          <Link className="event-link" to={`/events/${event.id}?match=${v.def.number}`}>
+            {event.name}
+          </Link>
+        )}
+        <span className="spacer" />
+        {court && <span className="court-tag">{court.name}</span>}
+        {v.status === "ready" && scheduled ? <span className="pill pill-waiting">{scheduled}</span> : <StatusPill status={v.status} />}
+      </header>
+      <SlotLine v={v} side={0} highlight={hasPlayer(v.teamA)} />
+      <SlotLine v={v} side={1} highlight={hasPlayer(v.teamB)} />
+
+      {r && v.status === "awaiting_confirm" && (
+        <p className="note">
+          Entered by {r.submittedBy} {minutesAgo(now, r.submittedAt)}. Auto-confirms in{" "}
+          {Math.max(0, state.settings.autoConfirmMinutes - Math.round((now - r.submittedAt) / 60_000))} min unless disputed.
+        </p>
+      )}
+      {r && v.status === "disputed" && <p className="note warn">Disputed: {r.note}. A director will sort it out.</p>}
+      {v.status === "conflict" && (
+        <p className="note warn">
+          A score was recorded here, but an earlier result was corrected and the teams changed. A director needs to clear or re-enter it.
+        </p>
+      )}
+      {r && v.status === "final" && r.confirmedBy && <p className="note subtle">Confirmed by {r.confirmedBy}</p>}
+
+      {(canEnter || isDirector || mine) && (
+        <div className="match-actions">
+          {canEnter && (
+            <button type="button" className="btn small primary" onClick={() => setScoring(true)}>
+              {r ? "Edit score" : "Enter score"}
+            </button>
+          )}
+          {(v.status === "awaiting_confirm" || v.status === "disputed") && actor && (isDirector || (mine && !submittedByMyTeam)) && (
+            <button type="button" className="btn small" disabled={busy} onClick={() => run({ type: "confirmScore", matchId: v.def.id }, `#${v.def.number} confirmed`)}>
+              Confirm score
+            </button>
+          )}
+          {v.status === "awaiting_confirm" && mine && !submittedByMyTeam && actor && (
+            <button
+              type="button"
+              className="btn small danger"
+              onClick={() => {
+                const note = window.prompt("What's wrong with this score?") ?? "";
+                run({ type: "disputeScore", matchId: v.def.id, note }, "Sent to the director");
+              }}
+            >
+              Dispute
+            </button>
+          )}
+          {isDirector && (v.status === "conflict" || v.status === "final" || v.status === "disputed") && (
+            <button type="button" className="btn small ghost" disabled={busy} onClick={() => run({ type: "clearResult", matchId: v.def.id })}>
+              Clear score
+            </button>
+          )}
+          {isDirector && v.status === "ready" && (
+            <CourtPicker
+              onPick={(courtId) => run({ type: "assignCourt", matchId: v.def.id, courtId })}
+              courts={freeCourts(state).map((c) => ({ id: c.id, name: c.name }))}
+            />
+          )}
+          {isDirector && v.status === "called" && (
+            <button type="button" className="btn small ghost" disabled={busy} onClick={() => run({ type: "unassignCourt", matchId: v.def.id })}>
+              Take off court
+            </button>
+          )}
+        </div>
+      )}
+      {err && <p className="note error">{err}</p>}
+      {scoring && (
+        <ScoreDialog
+          v={v}
+          onClose={() => setScoring(false)}
+          onSubmit={async (games) => {
+            if (!actor) return "Sign in first.";
+            const res = await perform({ type: "submitScore", matchId: v.def.id, games });
+            if (!res.ok) return res.error;
+            setScoring(false);
+            notify(actor.role === "director" ? `#${v.def.number} is final` : `#${v.def.number} sent to the other team to confirm`);
+            return null;
+          }}
+        />
+      )}
+    </article>
+  );
+}
+
+function CourtPicker({ courts, onPick }: { courts: { id: Id; name: string }[]; onPick: (id: Id) => void }) {
+  if (!courts.length) return <span className="muted small">No free courts</span>;
+  return (
+    <select
+      className="btn small"
+      aria-label="Send to court"
+      value=""
+      onChange={(e) => {
+        if (e.target.value) onPick(e.target.value);
+      }}
+    >
+      <option value="">Send to court…</option>
+      {courts.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function ScoreDialog({
+  v,
+  onClose,
+  onSubmit,
+}: {
+  v: MatchView;
+  onClose: () => void;
+  onSubmit: (g: GameScore[]) => Promise<string | null>;
+}) {
+  const { state } = useStore();
+  const rules = v.def.rules;
+  const maxGames = rules.gamesToWin * 2 - 1;
+  const initial: string[][] = v.result ? v.result.games.map((g) => g.map(String)) : [["", ""]];
+  const [rows, setRows] = useState<string[][]>(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const games: GameScore[] = rows.filter((r) => r[0] !== "" || r[1] !== "").map((r) => [Number(r[0]), Number(r[1])]);
+  const live = games.length ? validateMatch(games, rules) : null;
+  const decided = (() => {
+    let a = 0,
+      b = 0;
+    for (const [x, y] of games) x > y ? a++ : b++;
+    return a >= rules.gamesToWin || b >= rules.gamesToWin;
+  })();
+
+  const name = (t: Resolved) => (t && t !== BYE ? state.teams[t]?.name : "TBD");
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="score-title" onClick={(e) => e.stopPropagation()}>
+        <h2 id="score-title">Score for #{v.def.number}</h2>
+        <p className="muted small">{describeRules(rules)}</p>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSaving(true);
+            setError(await onSubmit(games));
+            setSaving(false);
+          }}
+        >
+          <table className="score-table">
+            <thead>
+              <tr>
+                <th />
+                {rows.map((_, i) => (
+                  <th key={i}>Game {i + 1}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {[0, 1].map((side) => (
+                <tr key={side}>
+                  <th scope="row">{name(side === 0 ? v.teamA : v.teamB)}</th>
+                  {rows.map((row, gi) => (
+                    <td key={gi}>
+                      <input
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        autoFocus={gi === 0 && side === 0}
+                        aria-label={`Game ${gi + 1}, ${name(side === 0 ? v.teamA : v.teamB)}`}
+                        value={row[side]}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/\D/g, "").slice(0, 2);
+                          setRows((rs) => rs.map((r, i) => (i === gi ? (side === 0 ? [val, r[1]] : [r[0], val]) : r)));
+                        }}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {rows.length < maxGames && !decided && (
+            <button type="button" className="btn small ghost" onClick={() => setRows((r) => [...r, ["", ""]])}>
+              + Add game
+            </button>
+          )}
+          {(error || (live && decided)) && <p className="note error">{error ?? live}</p>}
+          <div className="modal-actions">
+            <button type="button" className="btn ghost" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="btn primary" disabled={!games.length || saving}>
+              {saving ? "Saving…" : "Save score"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function EmptyState({ children }: { children: React.ReactNode }) {
+  return <div className="empty">{children}</div>;
+}
+
+/** `<input type="datetime-local">` value for a timestamp, in local time. */
+export const toLocalInput = (ms: number | null | undefined) =>
+  ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "";
+
+/**
+ * When an event's matches may go on court, with director controls
+ * (start now, pause, change time). Shown at the top of a bracket.
+ */
+export function EventScheduleBar({ eventId }: { eventId: string }) {
+  const { state, now, viewer, perform, notify } = useStore();
+  const event = state.events.find((e) => e.id === eventId);
+  const [editing, setEditing] = useState(false);
+  const [when, setWhen] = useState("");
+  if (!event) return null;
+  const isDirector = viewer.role === "director";
+  const waiting = !!event.callFrom && now < event.callFrom;
+  if (!event.paused && !waiting && !isDirector) return null;
+
+  const run = async (change: { callFrom?: number | null; paused?: boolean }, done: string) => {
+    const res = await perform({ type: "setEventSchedule", eventId, ...change });
+    notify(res.ok ? done : res.error);
+    if (res.ok) setEditing(false);
+  };
+
+  return (
+    <div className={`card schedule-bar ${event.paused ? "paused" : waiting ? "waiting" : ""}`}>
+      <span>
+        {event.paused ? (
+          <>
+            <strong>Paused.</strong> No matches are called to courts until the director resumes.
+          </>
+        ) : waiting ? (
+          <>
+            <strong>Starts {formatCallFrom(event.callFrom!)}.</strong> Matches are called to courts from then on.
+          </>
+        ) : (
+          <span className="muted">Matches are called to courts as they're ready.</span>
+        )}
+      </span>
+      {isDirector && !editing && (
+        <span className="row gap wrap">
+          {(waiting || event.paused) && (
+            <button type="button" className="btn small primary" onClick={() => run({ callFrom: null, paused: false }, `${event.name} started`)}>
+              Start now
+            </button>
+          )}
+          {!event.paused && (
+            <button type="button" className="btn small ghost" onClick={() => run({ paused: true }, `${event.name} paused`)}>
+              Pause
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn small ghost"
+            onClick={() => {
+              setWhen(toLocalInput(event.callFrom));
+              setEditing(true);
+            }}
+          >
+            {event.callFrom ? "Change time" : "Set start time"}
+          </button>
+        </span>
+      )}
+      {isDirector && editing && (
+        <form
+          className="row gap wrap"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const ms = when ? new Date(when).getTime() : null;
+            run({ callFrom: ms }, ms ? `${event.name} starts ${formatCallFrom(ms)}` : `${event.name} has no start time`);
+          }}
+        >
+          <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Courts open at" />
+          <button type="submit" className="btn small primary">
+            Save
+          </button>
+          <button type="button" className="btn small ghost" onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}

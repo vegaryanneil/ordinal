@@ -1,0 +1,161 @@
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import type { PublicUser } from "../src/shared/api";
+import type { DB } from "./db";
+
+const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
+
+export const SESSION_COOKIE = "cs_session";
+const SESSION_DAYS = 30;
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const hash = await scryptAsync(password, salt, 64);
+  return `scrypt$${salt.toString("base64")}$${hash.toString("base64")}`;
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [scheme, saltB64, hashB64] = stored.split("$");
+  if (scheme !== "scrypt" || !saltB64 || !hashB64) return false;
+  const expected = Buffer.from(hashB64, "base64");
+  const actual = await scryptAsync(password, Buffer.from(saltB64, "base64"), expected.length);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+export function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
+
+export function validateSignup(email: string, name: string, password: string): string | null {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return "Enter a valid email address.";
+  if (!name.trim() || name.length > 80) return "Enter your name (up to 80 characters).";
+  if (password.length < 8 || password.length > 200) return "Passwords need at least 8 characters.";
+  return null;
+}
+
+export async function createUser(db: DB, email: string, name: string, password: string): Promise<PublicUser> {
+  const id = randomUUID();
+  const e = normalizeEmail(email);
+  const hash = await hashPassword(password);
+  db.prepare("INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)").run(id, e, name.trim(), hash, Date.now());
+  return { id, email: e, name: name.trim(), emailVerified: false };
+}
+
+export function findUserByEmail(db: DB, email: string) {
+  return db.prepare("SELECT id, email, name, password_hash FROM users WHERE email = ?").get(normalizeEmail(email)) as
+    | { id: string; email: string; name: string; password_hash: string }
+    | undefined;
+}
+
+/** Creates a session and returns the raw token (only its hash is stored). */
+export function createSession(db: DB, userId: string): { token: string; maxAgeMs: number } {
+  const token = randomBytes(32).toString("base64url");
+  const maxAgeMs = SESSION_DAYS * 24 * 60 * 60 * 1000;
+  db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)").run(sha256(token), userId, Date.now() + maxAgeMs);
+  return { token, maxAgeMs };
+}
+
+export function userForToken(db: DB, token: string | undefined): PublicUser | null {
+  if (!token) return null;
+  const row = db
+    .prepare("SELECT u.id, u.email, u.name, u.email_verified_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?")
+    .get(sha256(token)) as { id: string; email: string; name: string; email_verified_at: number | null; expires_at: number } | undefined;
+  if (!row) return null;
+  if (row.expires_at < Date.now()) {
+    db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha256(token));
+    return null;
+  }
+  return { id: row.id, email: row.email, name: row.name, emailVerified: row.email_verified_at != null };
+}
+
+export function deleteSession(db: DB, token: string | undefined) {
+  if (token) db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha256(token));
+}
+
+// ---- Email links (verify address, reset password) ----
+
+export type EmailPurpose = "verify" | "reset";
+export const VERIFY_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+export const RESET_TTL_MS = 60 * 60 * 1000;
+
+/** Creates a one-time link token (only its hash is stored). Older unused tokens for the same purpose stop working. */
+export function createEmailToken(db: DB, userId: string, purpose: EmailPurpose, email: string, now = Date.now()): string {
+  const token = randomBytes(32).toString("base64url");
+  db.prepare("DELETE FROM email_tokens WHERE user_id = ? AND purpose = ? AND used_at IS NULL").run(userId, purpose);
+  db.prepare("DELETE FROM email_tokens WHERE expires_at < ?").run(now - 7 * 24 * 60 * 60 * 1000);
+  db.prepare("INSERT INTO email_tokens (token_hash, user_id, purpose, email, expires_at) VALUES (?, ?, ?, ?, ?)").run(
+    sha256(token),
+    userId,
+    purpose,
+    email,
+    now + (purpose === "reset" ? RESET_TTL_MS : VERIFY_TTL_MS),
+  );
+  return token;
+}
+
+/**
+ * Checks a link token and, if it's good, marks it used. Returns the user it
+ * belongs to, or null if it's unknown, expired, used, or was sent to an email
+ * address the account no longer has.
+ */
+export function consumeEmailToken(db: DB, token: unknown, purpose: EmailPurpose, now = Date.now()): { userId: string; email: string } | null {
+  if (typeof token !== "string" || token.length < 20 || token.length > 100) return null;
+  const row = db
+    .prepare("SELECT t.user_id, t.email, t.expires_at, t.used_at, u.email AS current FROM email_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.purpose = ?")
+    .get(sha256(token), purpose) as { user_id: string; email: string; expires_at: number; used_at: number | null; current: string } | undefined;
+  if (!row || row.used_at != null || row.expires_at < now || row.email !== row.current) return null;
+  const r = db.prepare("UPDATE email_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL").run(now, sha256(token));
+  if (r.changes !== 1) return null; // used by a concurrent request
+  return { userId: row.user_id, email: row.email };
+}
+
+export function markEmailVerified(db: DB, userId: string, now = Date.now()) {
+  db.prepare("UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?").run(now, userId);
+}
+
+export function isEmailVerified(db: DB, userId: string): boolean {
+  const r = db.prepare("SELECT email_verified_at FROM users WHERE id = ?").get(userId) as { email_verified_at: number | null } | undefined;
+  return r?.email_verified_at != null;
+}
+
+/** Sets a new password and signs the account out everywhere. */
+export async function setPassword(db: DB, userId: string, password: string) {
+  db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(await hashPassword(password), userId);
+  db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+}
+
+export function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of (header ?? "").split(";")) {
+    const i = part.indexOf("=");
+    if (i < 0) continue;
+    const k = part.slice(0, i).trim();
+    try {
+      out[k] = decodeURIComponent(part.slice(i + 1).trim());
+    } catch {
+      /* ignore malformed cookie */
+    }
+  }
+  return out;
+}
+
+/** Simple in-memory limiter for sign-in attempts (per IP + email). */
+export class AttemptLimiter {
+  private hits = new Map<string, number[]>();
+  constructor(
+    private max = 10,
+    private windowMs = 15 * 60_000,
+  ) {}
+  allow(key: string, now = Date.now()): boolean {
+    const recent = (this.hits.get(key) ?? []).filter((t) => now - t < this.windowMs);
+    if (recent.length >= this.max) {
+      this.hits.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    this.hits.set(key, recent);
+    return true;
+  }
+}

@@ -1,0 +1,501 @@
+import express, { type NextFunction, type Request, type Response } from "express";
+import type { IncomingMessage, Server } from "node:http";
+import { WebSocket, WebSocketServer } from "ws";
+import type { TournamentState } from "../src/engine/types";
+import type { Me, Permission, PublicUser, StateMessage } from "../src/shared/api";
+import {
+  AttemptLimiter,
+  consumeEmailToken,
+  createEmailToken,
+  createSession,
+  isEmailVerified,
+  markEmailVerified,
+  setPassword,
+  createUser,
+  deleteSession,
+  findUserByEmail,
+  parseCookies,
+  SESSION_COOKIE,
+  userForToken,
+  validateSignup,
+  verifyPassword,
+} from "./auth";
+import type { DB } from "./db";
+import { emails, OutboxMailer, sendQuietly, type Mailer } from "./mail";
+import { ratingsForTournament, ratingsForUser, RatingService, setDupr } from "./ratings";
+import type { PaymentProvider } from "./payments";
+import type { PushService } from "./push";
+import { expireHolds, signupAlerts, signupSnapshot } from "./registration";
+import { mountRegistration, mountStripeWebhook } from "./registrationRoutes";
+import {
+  addDirectorByEmail,
+  applyAction,
+  applyOwnerEmails,
+  listUsers,
+  requirePerm,
+  roleIn,
+  setSiteRole,
+  siteRoleOf,
+  audit,
+  claimPlayer,
+  createNewTournament,
+  deleteTournament,
+  HttpError,
+  isDirector,
+  linkedPlayerId,
+  listDirectors,
+  listTournamentIds,
+  listTournaments,
+  loadTournament,
+  removeDirector,
+  roster,
+  tick,
+} from "./tournaments";
+
+// Live updates: every client watching a tournament gets the full new state
+// after each change. Tournament documents are small (tens of KB), so sending
+// the whole thing keeps clients simple and always consistent.
+export class Hub {
+  private subs = new Map<string, Set<WebSocket>>();
+  /** Last state sent per tournament, so each change can be compared with the one before (for push alerts). */
+  private last = new Map<string, TournamentState>();
+  /** Called after each change with the previous and new state. */
+  onChange?: (tournamentId: string, before: TournamentState, after: TournamentState) => void;
+  prime(tournamentId: string, state: TournamentState) {
+    this.last.set(tournamentId, state);
+  }
+  forget(tournamentId: string) {
+    this.last.delete(tournamentId);
+    for (const ws of this.subs.get(tournamentId) ?? []) ws.close();
+    this.subs.delete(tournamentId);
+  }
+  attach(server: Server) {
+    const wss = new WebSocketServer({ server, path: "/api/ws", maxPayload: 1024 });
+    wss.on("connection", (ws, req: IncomingMessage) => {
+      const url = new URL(req.url ?? "", "http://x");
+      const tid = url.searchParams.get("tournament") ?? "";
+      if (!this.subs.has(tid)) this.subs.set(tid, new Set());
+      this.subs.get(tid)!.add(ws);
+      ws.on("close", () => this.subs.get(tid)?.delete(ws));
+      ws.on("message", () => {
+        /* clients don't send anything; ignore */
+      });
+    });
+    return wss;
+  }
+  broadcast(msg: StateMessage) {
+    const before = this.last.get(msg.tournamentId);
+    this.last.set(msg.tournamentId, msg.state);
+    if (before && before !== msg.state) this.onChange?.(msg.tournamentId, before, msg.state);
+    const data = JSON.stringify(msg);
+    for (const ws of this.subs.get(msg.tournamentId) ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(data);
+  }
+}
+
+const tidOf = (req: Request) => String(req.params.tid);
+
+type Req = Request & { user?: PublicUser | null; sessionToken?: string };
+
+export interface AppOptions {
+  secureCookies?: boolean;
+  /** Payment provider; null means online payments are off. */
+  payments?: PaymentProvider | null;
+  /** Public base URL for payment redirects (defaults to the request's host). */
+  publicUrl?: string;
+  /** Push notifications for followers; null/absent = off. */
+  push?: PushService | null;
+  /** Behind a reverse proxy (Fly, Render...): read client IP and https from X-Forwarded-* headers. */
+  trustProxy?: boolean;
+  /** Accounts with these emails are site owners (OWNER_EMAILS). */
+  ownerEmails?: string[];
+  /** Outgoing email; null/absent = off. */
+  mail?: Mailer | null;
+  /** How long to wait after a change before recalculating ratings (tests use 0). */
+  ratingDelayMs?: number;
+}
+
+export function createApp(db: DB, opts: AppOptions = {}) {
+  const app = express();
+  const hub = new Hub();
+  const limiter = new AttemptLimiter();
+  const payments = opts.payments ?? null;
+  const push = opts.push ?? null;
+  const mail = opts.mail ?? null;
+  const baseUrl = (req: Request) => opts.publicUrl ?? `${req.protocol}://${req.headers.host}`;
+  for (const tid of listTournamentIds(db)) {
+    const t = loadTournament(db, tid);
+    if (t) hub.prime(tid, t.state);
+  }
+  const ratings = new RatingService(db, opts.ratingDelayMs ?? 2000);
+  ratings.now();
+  hub.onChange = (tid, before, after) => {
+    ratings.schedule(); // results may have changed
+    if (push)
+      push.notify(tid, before, after).catch((e) => console.error("push notify failed", e));
+    };
+  const pushLimiter = new AttemptLimiter(30, 10 * 60_000);
+  const ownerEmails = opts.ownerEmails ?? [];
+  applyOwnerEmails(db, ownerEmails);
+
+  app.disable("x-powered-by");
+  if (opts.trustProxy) app.set("trust proxy", 1); // exactly one proxy hop; don't trust client-supplied chains
+  // Signed by Stripe, not a browser: needs the raw body and no cookie/CSRF checks.
+  mountStripeWebhook(app, db, payments, { mail, publicUrl: opts.publicUrl });
+  app.use(express.json({ limit: "200kb" }));
+
+  // Sessions
+  app.use((req: Req, _res, next) => {
+    const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+    req.sessionToken = token;
+    req.user = userForToken(db, token);
+    next();
+  });
+
+  // CSRF defence for cookie auth: writes must be JSON (forms can't send that
+  // cross-site without a CORS preflight), and if the browser sends an Origin
+  // it must be this site.
+  app.use((req, res, next) => {
+    if (req.method === "GET" || req.method === "HEAD") return next();
+    if (!req.is("application/json")) return res.status(415).json({ ok: false, error: "Send JSON." });
+    const origin = req.headers.origin;
+    if (origin) {
+      try {
+        if (new URL(origin).host !== req.headers.host) return res.status(403).json({ ok: false, error: "Cross-site request blocked." });
+      } catch {
+        return res.status(403).json({ ok: false, error: "Bad origin." });
+      }
+    }
+    next();
+  });
+
+  const setSessionCookie = (res: Response, token: string, maxAgeMs: number) =>
+    res.cookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: !!opts.secureCookies, maxAge: maxAgeMs, path: "/" });
+
+  const me = (req: Req, tid: string): Me => ({
+    user: req.user ?? null,
+    siteRole: siteRoleOf(db, req.user?.id),
+    role: tid ? roleIn(db, tid, req.user?.id) : null,
+    isDirector: !!tid && isDirector(db, tid, req.user?.id),
+    playerId: linkedPlayerId(db, tid, req.user?.id),
+    mail: mail?.name ?? null,
+  });
+
+  const sendVerifyEmail = (req: Request, user: PublicUser) => {
+    if (!mail) return;
+    const token = createEmailToken(db, user.id, "verify", user.email);
+    sendQuietly(mail, emails.verify(user.email, user.name, `${baseUrl(req)}/verify/${token}`));
+  };
+  const emailLimiter = new AttemptLimiter(5, 60 * 60_000);
+
+  // ---- Auth ----
+  app.post("/api/auth/signup", async (req: Req, res) => {
+    const { email = "", name = "", password = "", claimCode, tournamentId } = req.body ?? {};
+    if (![email, name, password].every((v) => typeof v === "string")) return res.status(400).json({ ok: false, error: "Invalid request." });
+    const err = validateSignup(email, name, password);
+    if (err) return res.status(400).json({ ok: false, error: err });
+    if (findUserByEmail(db, email)) return res.status(409).json({ ok: false, error: "An account with that email already exists. Sign in instead." });
+    const user = await createUser(db, email, name, password);
+    if (ownerEmails.length) applyOwnerEmails(db, ownerEmails);
+    let claimError: string | null = null;
+    if (typeof claimCode === "string" && claimCode.trim() && typeof tournamentId === "string") {
+      try {
+        claimPlayer(db, tournamentId, user.id, claimCode);
+        ratings.schedule(); // results now belong to the account
+      } catch (e) {
+        claimError = e instanceof HttpError ? e.message : "Couldn't use that claim code.";
+      }
+    }
+    const { token, maxAgeMs } = createSession(db, user.id);
+    setSessionCookie(res, token, maxAgeMs);
+    sendVerifyEmail(req, user);
+    res.json({ ok: true, user, claimError });
+  });
+
+  app.post("/api/auth/login", async (req: Req, res) => {
+    const { email = "", password = "" } = req.body ?? {};
+    if (typeof email !== "string" || typeof password !== "string") return res.status(400).json({ ok: false, error: "Invalid request." });
+    if (!limiter.allow(`${req.ip}|${email.toLowerCase()}`)) return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
+    const row = findUserByEmail(db, email);
+    // Always run a hash so response time doesn't reveal whether the email exists.
+    const ok = row ? await verifyPassword(password, row.password_hash) : (await verifyPassword(password, "scrypt$AAAA$AAAA"), false);
+    if (!row || !ok) return res.status(401).json({ ok: false, error: "Email or password is incorrect." });
+    const { token, maxAgeMs } = createSession(db, row.id);
+    setSessionCookie(res, token, maxAgeMs);
+    res.json({ ok: true, user: { id: row.id, email: row.email, name: row.name } });
+  });
+
+  // ---- Email verification & password reset ----
+  app.post("/api/auth/verify/send", (req: Req, res) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
+    if (!mail) return res.status(503).json({ ok: false, error: "Email isn't set up on this site yet." });
+    if (isEmailVerified(db, req.user.id)) return res.json({ ok: true, alreadyVerified: true });
+    if (!emailLimiter.allow(`verify|${req.user.id}`)) return res.status(429).json({ ok: false, error: "We've sent a few already. Check your spam folder, or try again in an hour." });
+    sendVerifyEmail(req, req.user);
+    res.json({ ok: true });
+  });
+
+  app.post("/api/auth/verify", (req: Req, res) => {
+    const t = consumeEmailToken(db, req.body?.token, "verify");
+    if (!t) return res.status(400).json({ ok: false, error: "This link has expired or was already used. Sign in and send a new one from your account page." });
+    markEmailVerified(db, t.userId);
+    res.json({ ok: true, email: t.email });
+  });
+
+  app.post("/api/auth/forgot", async (req: Req, res) => {
+    const email = req.body?.email;
+    if (typeof email !== "string" || !email.trim()) return res.status(400).json({ ok: false, error: "Enter your email." });
+    if (!mail) return res.status(503).json({ ok: false, error: "Email isn't set up on this site yet, so passwords can't be reset by email. Ask the site owner for help." });
+    if (!limiter.allow(`${req.ip}|forgot`) || !emailLimiter.allow(`reset|${email.trim().toLowerCase()}`))
+      return res.status(429).json({ ok: false, error: "Too many requests. Try again later." });
+    const row = findUserByEmail(db, email);
+    if (row) {
+      const token = createEmailToken(db, row.id, "reset", row.email);
+      sendQuietly(mail, emails.reset(row.email, row.name, `${baseUrl(req)}/reset/${token}`));
+    }
+    // Same answer either way, so this can't be used to find out who has an account.
+    res.json({ ok: true });
+  });
+
+  app.post("/api/auth/reset", async (req: Req, res) => {
+    const { token, password } = req.body ?? {};
+    if (typeof password !== "string" || password.length < 8 || password.length > 200)
+      return res.status(400).json({ ok: false, error: "Passwords need at least 8 characters." });
+    if (!limiter.allow(`${req.ip}|reset`)) return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
+    const t = consumeEmailToken(db, token, "reset");
+    if (!t) return res.status(400).json({ ok: false, error: "This reset link has expired or was already used. Ask for a new one." });
+    await setPassword(db, t.userId, password); // also signs out every other device
+    markEmailVerified(db, t.userId); // the link proves they read this inbox
+    const s = createSession(db, t.userId);
+    setSessionCookie(res, s.token, s.maxAgeMs);
+    res.json({ ok: true });
+  });
+
+  // ---- Development mail viewer ----
+  app.get("/api/dev/mail", (req: Req, res) => {
+    if (!(mail instanceof OutboxMailer)) return res.status(404).json({ ok: false, error: "Not found." });
+    // On a deployed test site the outbox holds other people's reset links: owners only.
+    if (opts.secureCookies && siteRoleOf(db, req.user?.id) !== "owner") return res.status(403).json({ ok: false, error: "Only site owners can see the test outbox." });
+    res.json({ ok: true, emails: mail.list() });
+  });
+
+  // ---- Ordinal Rating System ----
+  app.get("/api/ratings/me", (req: Req, res) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in to see your rating." });
+    res.json({ ok: true, ...ratingsForUser(db, req.user.id) });
+  });
+
+  app.put("/api/ratings/me/dupr", (req: Req, res) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
+    try {
+      setDupr(db, req.user.id, req.body);
+      ratings.now(); // a new starting point changes every rating after it
+      res.json({ ok: true, ...ratingsForUser(db, req.user.id) });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+
+  app.get("/api/tournaments/:tid/ratings", (req: Req, res) => {
+    const t = loadTournament(db, tidOf(req));
+    if (!t) return res.status(404).json({ ok: false, error: "Tournament not found." });
+    res.json({ ok: true, players: ratingsForTournament(db, tidOf(req), t.state) });
+  });
+
+  app.post("/api/auth/logout", (req: Req, res) => {
+    deleteSession(db, req.sessionToken);
+    res.clearCookie(SESSION_COOKIE, { path: "/" });
+    res.json({ ok: true });
+  });
+
+  app.get("/api/me", (req: Req, res) => {
+    const tid = typeof req.query.tournament === "string" ? req.query.tournament : "";
+    res.json(me(req, tid));
+  });
+
+  // ---- Tournaments ----
+  const fail = (res: Response, e: unknown) => {
+    if (!(e instanceof HttpError)) console.error(e);
+    res.status(e instanceof HttpError ? e.status : 500).json({ ok: false, error: e instanceof HttpError ? e.message : "Something went wrong." });
+  };
+  /** Checks the tournament exists and the user's role allows this. Sends the error and returns false if not. */
+  const allowed = (req: Req, res: Response, perm: Permission) => {
+    if (!loadTournament(db, tidOf(req))) return res.status(404).json({ ok: false, error: "Tournament not found." }), false;
+    try {
+      requirePerm(db, tidOf(req), req.user?.id, perm);
+      return true;
+    } catch (e) {
+      return fail(res, e), false;
+    }
+  };
+  const createLimiter = new AttemptLimiter(10, 60 * 60_000);
+
+  app.get("/api/tournaments", (req: Req, res) => {
+    res.json(listTournaments(db, req.user?.id));
+  });
+
+  app.post("/api/tournaments", (req: Req, res) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in to create a tournament." });
+    if (!createLimiter.allow(req.user.id)) return res.status(429).json({ ok: false, error: "Too many new tournaments. Try again later." });
+    try {
+      const t = createNewTournament(db, req.user, req.body);
+      const loaded = loadTournament(db, t.id)!;
+      hub.prime(t.id, loaded.state);
+      audit(db, t.id, req.user.id, { type: "createTournament", input: req.body }, null);
+      res.json({ ok: true, tournament: t });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+
+  app.delete("/api/tournaments/:tid", (req: Req, res) => {
+    if (!allowed(req, res, "tournament.delete")) return;
+    const t = loadTournament(db, tidOf(req))!;
+    if (typeof req.body?.confirmName !== "string" || req.body.confirmName.trim() !== t.state.name.trim())
+      return res.status(400).json({ ok: false, error: "Type the tournament's name exactly to confirm." });
+    try {
+      deleteTournament(db, tidOf(req));
+      ratings.schedule();
+      hub.forget(tidOf(req));
+      res.json({ ok: true });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+
+  app.get("/api/tournaments/:tid/directors", (req: Req, res) => {
+    if (!allowed(req, res, "staff.view")) return;
+    res.json({ ok: true, directors: listDirectors(db, tidOf(req)) });
+  });
+
+  app.post("/api/tournaments/:tid/directors", (req: Req, res) => {
+    if (!allowed(req, res, "staff.view")) return;
+    try {
+      const d = addDirectorByEmail(db, tidOf(req), req.user!.id, req.body?.email, req.body?.role);
+      audit(db, tidOf(req), req.user!.id, { type: "setStaffRole", userId: d.userId, role: d.role }, null);
+      res.json({ ok: true, directors: listDirectors(db, tidOf(req)) });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+
+  app.delete("/api/tournaments/:tid/directors/:userId", (req: Req, res) => {
+    if (!allowed(req, res, "staff.view")) return;
+    try {
+      removeDirector(db, tidOf(req), req.user!.id, req.params.userId);
+      audit(db, tidOf(req), req.user!.id, { type: "removeDirector", userId: req.params.userId }, null);
+      res.json({ ok: true, directors: listDirectors(db, tidOf(req)) });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+
+  app.get("/api/tournaments/:tid", (req, res) => {
+    const t = loadTournament(db, tidOf(req));
+    if (!t) return res.status(404).json({ ok: false, error: "Tournament not found." });
+    res.json({ version: t.version, state: t.state });
+  });
+
+  app.post("/api/tournaments/:tid/actions", (req: Req, res) => {
+    const tid = tidOf(req);
+    try {
+      const out = applyAction(db, tid, req.user ?? null, req.body);
+      audit(db, tid, req.user?.id ?? null, req.body, null);
+      hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state });
+      res.json({ ok: true, version: out.version, state: out.state, message: out.message });
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 500;
+      const error = e instanceof HttpError ? e.message : "Something went wrong.";
+      if (!(e instanceof HttpError)) console.error(e);
+      audit(db, tid, req.user?.id ?? null, req.body, error);
+      res.status(status).json({ ok: false, error });
+    }
+  });
+
+  app.post("/api/tournaments/:tid/claim", (req: Req, res) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
+    const code = req.body?.code;
+    if (typeof code !== "string") return res.status(400).json({ ok: false, error: "Enter a claim code." });
+    try {
+      const playerId = claimPlayer(db, tidOf(req), req.user.id, code);
+      ratings.schedule(); // results now belong to the account
+      res.json({ ok: true, playerId, me: me(req, tidOf(req)) });
+    } catch (e) {
+      res.status(e instanceof HttpError ? e.status : 500).json({ ok: false, error: e instanceof HttpError ? e.message : "Something went wrong." });
+    }
+  });
+
+  app.get("/api/tournaments/:tid/roster", (req: Req, res) => {
+    if (!allowed(req, res, "players.codes")) return;
+    res.json(roster(db, tidOf(req)));
+  });
+
+  // ---- Site owner: users and their roles ----
+  const ownerOnly = (req: Req, res: Response) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." }), false;
+    if (siteRoleOf(db, req.user.id) !== "owner") return res.status(403).json({ ok: false, error: "Only the site owner can do that." }), false;
+    return true;
+  };
+  app.get("/api/admin/users", (req: Req, res) => {
+    if (!ownerOnly(req, res)) return;
+    res.json({ ok: true, users: listUsers(db, req.query.q) });
+  });
+  app.put("/api/admin/users/:userId", (req: Req, res) => {
+    if (!ownerOnly(req, res)) return;
+    try {
+      setSiteRole(db, req.user!.id, req.params.userId, req.body?.siteRole);
+      audit(db, "", req.user!.id, { type: "setSiteRole", userId: req.params.userId, siteRole: req.body?.siteRole ?? null }, null);
+      res.json({ ok: true, users: listUsers(db, req.body?.q) });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+
+  mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail });
+
+  // ---- Push notifications (no account needed) ----
+  app.get("/api/push/key", (_req, res) => {
+    if (!push) return res.json({ ok: false, error: "Push notifications aren't set up on this server." });
+    res.json({ ok: true, publicKey: push.sender.publicKey });
+  });
+  app.post("/api/push/subscribe", (req: Req, res) => {
+    if (!push) return res.status(503).json({ ok: false, error: "Push notifications aren't set up on this server." });
+    if (!pushLimiter.allow(req.ip ?? "")) return res.status(429).json({ ok: false, error: "Too many requests. Try again in a few minutes." });
+    try {
+      const tid = typeof req.body?.tournamentId === "string" ? req.body.tournamentId : "";
+      if (!loadTournament(db, tid)) throw new HttpError(404, "Tournament not found.");
+      res.json({ ok: true, ...push.subscribe(req.body, linkedPlayerId(db, tid, req.user?.id)) });
+    } catch (e) {
+      res.status(e instanceof HttpError ? e.status : 500).json({ ok: false, error: e instanceof HttpError ? e.message : "Something went wrong." });
+    }
+  });
+  app.post("/api/push/unsubscribe", (req, res) => {
+    push?.unsubscribe(req.body?.endpoint);
+    res.json({ ok: true });
+  });
+
+  app.use("/api", (_req, res) => res.status(404).json({ ok: false, error: "Not found." }));
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    void _next;
+    const status = (err as { status?: number }).status ?? 500;
+    if (status >= 500) console.error(err);
+    res.status(status).json({ ok: false, error: status === 400 ? "Invalid request." : "Something went wrong." });
+  });
+
+  /** Auto-confirm, court dispatch and registration holds for every tournament; broadcasts changes. */
+  const runTick = async (now = Date.now()) => {
+    const signupsBefore = push ? signupSnapshot(db) : null;
+    for (const tid of listTournamentIds(db)) {
+      const out = tick(db, tid, now);
+      if (out) hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state });
+      try {
+        await expireHolds(db, tid, payments, now);
+      } catch (e) {
+        console.error("expireHolds failed", e);
+      }
+    }
+    // Released holds can promote waitlisted teams: tell followers about them.
+    if (push && signupsBefore) await push.notifySignups(signupAlerts(signupsBefore, signupSnapshot(db)), now).catch((e) => console.error("signup push failed", e));
+  };
+
+  return { app, hub, runTick };
+}

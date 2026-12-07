@@ -1,0 +1,60 @@
+import { createServer } from "node:http";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import express from "express";
+import { createApp } from "./app";
+import { openDb } from "./db";
+import { mailerFromEnv } from "./mail";
+import { providerFromEnv } from "./payments";
+import { PushService, vapidKeys, WebPushSender } from "./push";
+import { seedDemo, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
+
+const PROD = process.env.NODE_ENV === "production";
+// In development the web app (Vite) owns PORT and proxies /api to API_PORT.
+const PORT = Number(process.env.API_PORT ?? (PROD ? process.env.PORT : undefined) ?? 8787);
+const DB_PATH = process.env.DB_PATH ?? resolve("data/courtside.db");
+
+const db = openDb(DB_PATH);
+if (process.env.SEED_DEMO !== "0") {
+  if (await seedDemo(db)) console.log("Seeded demo tournament and accounts (see server/seed.ts).");
+  if (await seedRegistration(db)) console.log("Seeded demo registration.");
+  await seedDemoStaff(db);
+  if (process.env.SEED_SAMPLES !== "0") {
+    const added = await seedSamples(db);
+    if (added.length) console.log(`Seeded sample tournaments: ${added.join(", ")}`);
+  }
+}
+
+const payments = providerFromEnv();
+console.log(payments ? `Payments: ${payments.name}` : "Payments: off (set STRIPE_SECRET_KEY to take payments online)");
+
+const mail = mailerFromEnv(db);
+console.log(mail ? `Email: ${mail.name}${mail.name === "outbox" ? " (not sent; read them at /dev/mail)" : ""}` : "Email: off (set RESEND_API_KEY and MAIL_FROM to send email)");
+
+// Push service operators may contact this address about misbehaving senders.
+const vapidSubject = process.env.VAPID_SUBJECT ?? (process.env.PUBLIC_URL?.startsWith("https://") ? process.env.PUBLIC_URL : "mailto:push@example.com");
+if (PROD && !process.env.VAPID_SUBJECT) console.warn("Set VAPID_SUBJECT (mailto: or https: URL) so push services can reach you.");
+const push = process.env.PUSH === "0" ? null : new PushService(db, new WebPushSender(vapidKeys(db), vapidSubject));
+
+const { app, hub, runTick } = createApp(db, {
+  secureCookies: PROD,
+  payments,
+  publicUrl: process.env.PUBLIC_URL,
+  push,
+  trustProxy: process.env.TRUST_PROXY === "1",
+  mail,
+  ownerEmails: (process.env.OWNER_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean),
+});
+
+// In production the server also serves the built web app.
+const dist = resolve("dist");
+if (PROD && existsSync(dist)) {
+  app.use(express.static(dist));
+  app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(resolve(dist, "index.html")));
+}
+
+const server = createServer(app);
+hub.attach(server);
+setInterval(() => void runTick(), 15_000);
+
+server.listen(PORT, () => console.log(`Ordinal on port ${PORT}${process.env.PUBLIC_URL ? ` (${process.env.PUBLIC_URL})` : ""}`));

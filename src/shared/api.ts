@@ -1,0 +1,343 @@
+// Types shared by the web app and the server.
+import type { FormatKind } from "../engine/formats";
+import type { GameScore, Id, ScoringRules, Settings, TournamentState } from "../engine/types";
+import type { SiteRole, StaffRole, TournamentRole } from "./permissions";
+export type { Permission, SiteRole, StaffRole, TournamentRole } from "./permissions";
+
+export interface NewEventInput {
+  name: string;
+  startsAt: string;
+  format: FormatKind;
+  rules: ScoringRules;
+  playoffRules?: ScoringRules;
+  pools?: number;
+  advancePerPool?: number;
+  thirdPlace?: boolean;
+  gfReset?: boolean;
+  doubleRoundRobin?: boolean;
+  /** Courts open at (ms since epoch); null/absent = matches can be called right away. */
+  callFrom?: number | null;
+  /** One entry per team, best seed first; each is the players' names. */
+  teams: string[][];
+}
+
+export type ClientAction =
+  | { type: "submitScore"; matchId: Id; games: GameScore[] }
+  | { type: "confirmScore"; matchId: Id }
+  | { type: "disputeScore"; matchId: Id; note: string }
+  | { type: "clearResult"; matchId: Id }
+  | { type: "assignCourt"; matchId: Id; courtId: Id }
+  | { type: "unassignCourt"; matchId: Id }
+  | { type: "setCourtAvailable"; courtId: Id; available: boolean }
+  | { type: "updateSettings"; settings: Partial<Settings> }
+  | { type: "dispatchNow" }
+  | { type: "createEvent"; input: NewEventInput }
+  | { type: "removeEvent"; eventId: Id }
+  | { type: "setEventSchedule"; eventId: Id; callFrom?: number | null; paused?: boolean }
+  | { type: "simulateOnCourt" }
+  | { type: "updateTournament"; input: Partial<TournamentInput> }
+  | { type: "resetDemo" };
+
+export interface PublicUser {
+  id: Id;
+  email: string;
+  name: string;
+  /** Has confirmed their email address (absent on system users). */
+  emailVerified?: boolean;
+}
+
+export interface Me {
+  user: PublicUser | null;
+  /** Site-wide role (owner / may create tournaments). */
+  siteRole: SiteRole;
+  /** Role in the current tournament (owner = site owner). */
+  role: TournamentRole;
+  /** Any staff role here (owner, director or co-director): runs the day. */
+  isDirector: boolean;
+  playerId: Id | null;
+  /** How this site sends email: "resend" (real), "outbox" (test inbox at /dev/mail) or null (off). */
+  mail?: "resend" | "outbox" | null;
+}
+
+export interface StateMessage {
+  type: "state";
+  tournamentId: Id;
+  version: number;
+  state: TournamentState;
+}
+
+export type ActionResponse = { ok: true; version: number; state: TournamentState; message?: string } | { ok: false; error: string };
+
+export interface PlayerRosterEntry {
+  playerId: Id;
+  name: string;
+  claimCode: string;
+  claimedBy: string | null;
+}
+
+/** The demo tournament seeded on first start (old single-tournament links redirect here). */
+export const DEMO_TOURNAMENT_ID = "winter-smash";
+
+
+export interface BracketSignup {
+  id: Id;
+  name: string;
+  /** 1 for singles, 2 for doubles. */
+  teamSize: number;
+  players: number;
+  /** Teams (or single players) in the bracket, in seed or sign-up order. */
+  teams: { names: string[]; needsPartner: boolean }[];
+  /** drawn = a bracket with teams; open / closed = a division still taking (or done taking) registrations. */
+  status: "drawn" | "open" | "closed";
+}
+
+export interface TournamentSummary {
+  id: Id;
+  name: string;
+  venue: string;
+  dates: string;
+  /** First and last day of play ("YYYY-MM-DD"), or null if not set. */
+  startDate: string | null;
+  endDate: string | null;
+  /** The signed-in user plays here: a linked player profile or a registration that hasn't been withdrawn. */
+  entered: boolean;
+  courts: number;
+  brackets: number;
+  /** People signed up across every bracket, each counted once. */
+  players: number;
+  /** Players signed up in each bracket: drawn brackets, then divisions still registering. */
+  bracketSignups: BracketSignup[];
+  /** Signed-in user's own role here (director, co_director or player); site owners see null unless also assigned. */
+  role: Exclude<TournamentRole, "owner">;
+  registrationOpen: boolean;
+  isDemo: boolean;
+  createdAt: number;
+}
+
+// ---- Ordinal Rating System ----
+
+export type RatingKind = "doubles" | "singles";
+
+export interface OrsSummary {
+  rating: number;
+  /** 1–100: how much to trust the rating right now (drops with time off). */
+  reliability: number;
+  /** Reliability under 60%. */
+  provisional: boolean;
+  /** Matches that counted. */
+  matches: number;
+  lastPlayedAt: number | null;
+}
+
+export interface PlayerRatings {
+  doubles: OrsSummary | null;
+  singles: OrsSummary | null;
+  /** Linked to an account (rating follows them between tournaments); otherwise a guest rating for this tournament. */
+  linked: boolean;
+}
+
+export interface OrsHistoryEntry {
+  kind: RatingKind;
+  tournamentId: Id;
+  matchId: Id;
+  at: number;
+  before: number;
+  after: number;
+  change: number;
+  counted: boolean;
+  /** Why it didn't count: "gap" (favorite 0.5+ higher won) or "no_points". */
+  reason: string | null;
+  partner: string | null;
+  opponents: string;
+  score: string;
+  won: boolean;
+  tournament: string;
+  event: string;
+  /** Side ratings (average for doubles) going in. */
+  mySide: number;
+  theirSide: number;
+  /** Share of points you were expected to win (0–1). */
+  expected: number;
+}
+
+export interface RatingsMe {
+  /** Self-reported DUPR, used as the ORS starting point. */
+  dupr: { id: string | null; doubles: number | null; singles: number | null };
+  doubles: OrsSummary | null;
+  singles: OrsSummary | null;
+  history: OrsHistoryEntry[];
+}
+
+export interface TournamentInput {
+  name: string;
+  venue: string;
+  /** Free-text dates; replaced by a formatted range when startDate is given. */
+  dates: string;
+  /** "YYYY-MM-DD"; "" clears it. */
+  startDate?: string;
+  endDate?: string;
+  courts: number;
+}
+
+export interface DirectorEntry {
+  userId: Id;
+  name: string;
+  email: string;
+  role: StaffRole;
+}
+
+/** A user as the site owner sees them. */
+export interface AdminUser {
+  id: Id;
+  name: string;
+  email: string;
+  siteRole: SiteRole;
+  createdAt: number;
+  tournaments: { id: Id; name: string; role: Exclude<TournamentRole, "owner" | null> }[];
+}
+
+// ---- Registration & payments ----------------------------------------------
+
+export type DivisionStatus = "open" | "closed" | "drawn";
+
+/** Format settings a division will use when its bracket is drawn. */
+export interface DivisionFormat {
+  format: FormatKind;
+  rules: ScoringRules;
+  playoffRules?: ScoringRules;
+  pools?: number;
+  advancePerPool?: number;
+  thirdPlace?: boolean;
+  gfReset?: boolean;
+  doubleRoundRobin?: boolean;
+}
+
+export interface RegistrationSettings {
+  open: boolean;
+  entryFeeCents: number;
+  currency: string;
+  /** ms since epoch; null = refunds allowed until the bracket is drawn */
+  refundUntil: number | null;
+  holdHours: number;
+}
+
+export interface PublicTeam {
+  names: string[];
+  confirmed: boolean;
+  needsPartner: boolean;
+}
+
+export interface PublicDivision {
+  id: Id;
+  name: string;
+  teamSize: 1 | 2;
+  feeCents: number;
+  maxTeams: number;
+  startsAt: string;
+  formatLabel: string;
+  /** Courts open at (ms); copied to the bracket when it's drawn. */
+  callFrom: number | null;
+  status: DivisionStatus;
+  eventId: Id | null;
+  /** Follow this id to follow the division: it becomes the bracket's id when drawn. */
+  followId: Id;
+  teams: PublicTeam[];
+  spotsLeft: number;
+  waitlist: number;
+}
+
+export interface RegistrationOverview {
+  settings: RegistrationSettings;
+  divisions: PublicDivision[];
+  /** "Players needing partners" */
+  needPartners: { divisionId: Id; division: string; name: string }[];
+  payments: "stripe" | "test" | "off";
+}
+
+export type MemberStatus = "accepted" | "invited" | "open";
+
+export interface MyEntry {
+  id: Id;
+  divisionId: Id;
+  division: string;
+  state: "active" | "waitlisted" | "withdrawn";
+  confirmed: boolean;
+  holdExpiresAt: number | null;
+  isCaptain: boolean;
+  waitlistPosition: number | null;
+  members: { role: "captain" | "partner"; name: string | null; status: MemberStatus; paid: boolean; inviteEmail: string | null }[];
+  withdrawnReason: string | null;
+}
+
+export interface OwedItem {
+  kind: "entry_fee" | "division_fee";
+  description: string;
+  amountCents: number;
+}
+
+export interface MyOrder {
+  id: Id;
+  status: "pending" | "paid" | "canceled";
+  amountCents: number;
+  refundedCents: number;
+  createdAt: number;
+  items: { description: string; amountCents: number; status: string }[];
+}
+
+export interface MyRegistration {
+  entries: MyEntry[];
+  owed: OwedItem[];
+  owedCents: number;
+  orders: MyOrder[];
+  currency: string;
+}
+
+export interface AdminMember {
+  memberId: Id;
+  role: "captain" | "partner";
+  userId: Id | null;
+  name: string | null;
+  email: string | null;
+  status: MemberStatus;
+  paid: boolean;
+  paidCents: number;
+}
+
+export interface AdminEntry {
+  id: Id;
+  state: "active" | "waitlisted" | "withdrawn";
+  confirmed: boolean;
+  holdExpiresAt: number | null;
+  createdAt: number;
+  seed: number | null;
+  members: AdminMember[];
+  withdrawnReason: string | null;
+}
+
+export interface AdminDivision extends PublicDivision {
+  format: DivisionFormat;
+  entries: AdminEntry[];
+  collectedCents: number;
+}
+
+export interface RegistrationAdmin {
+  settings: RegistrationSettings;
+  divisions: AdminDivision[];
+  collectedCents: number;
+  refundedCents: number;
+  payments: "stripe" | "test" | "off";
+}
+
+export interface NewDivisionInput {
+  name: string;
+  teamSize: 1 | 2;
+  feeCents: number;
+  maxTeams: number;
+  startsAt: string;
+  callFrom?: number | null;
+  format: DivisionFormat;
+}
+
+export function formatMoney(cents: number, currency = "usd"): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
+}

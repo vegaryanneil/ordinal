@@ -1,0 +1,39 @@
+# Fly.io config for a public test deployment of Ordinal.
+# The app name is set when it's first created (fly launch / fly apps create).
+app = "courtside-4cc8ed"
+primary_region = "iad"
+
+[build]
+
+[env]
+  PORT = "8080"
+  NODE_ENV = "production"
+  TRUST_PROXY = "1"
+  # Test deployment: fake checkout, no real money. Live Stripe keys stay blocked.
+  ALLOW_TEST_PAYMENTS = "1"
+  PUBLIC_URL = "https://courtside-4cc8ed.fly.dev"
+  VAPID_SUBJECT = "https://courtside-4cc8ed.fly.dev"
+
+# SQLite file on a persistent volume. Exactly one machine: the database,
+# live-update hub and background tick all live in a single process.
+[mounts]
+  source = "courtside_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/api/me"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

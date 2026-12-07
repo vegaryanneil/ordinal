@@ -1,0 +1,282 @@
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { createRequire } from "node:module";
+import type { DatabaseSync as DatabaseSyncType } from "node:sqlite";
+
+// Loaded via require so test tooling (Vite) doesn't try to bundle the builtin.
+const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
+
+// SQLite via Node's built-in driver (no native packages to install).
+//
+// Tournament state is stored as one JSON document per tournament with a
+// version number. The engine is a set of pure functions over that document,
+// so every change is: load -> apply -> settle -> save (in one synchronous
+// step, so there are no races). Every action is also appended to audit_log.
+// When this outgrows one process, move to Postgres with the same shape
+// (jsonb + version column for optimistic locking).
+
+export type DB = DatabaseSyncType;
+
+/** Runs fn in a write transaction (BEGIN IMMEDIATE), rolling back on error. */
+export function tx<T>(db: DB, fn: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const out = fn();
+    db.exec("COMMIT");
+    return out;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+const PUSH_TABLE = `
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      endpoint TEXT NOT NULL,                        -- push service URL (treat as a secret)
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      tournament_id TEXT NOT NULL,
+      players_json TEXT NOT NULL,                    -- followed player ids
+      events_json TEXT NOT NULL,                     -- followed bracket ids
+      me_player_id TEXT,                             -- signed-in player's own profile, for "You" alerts
+      signup_alerts INTEGER NOT NULL DEFAULT 0,      -- 1 = also alert on new sign-ups in followed brackets (opt-in)
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      last_sent_at INTEGER,
+      PRIMARY KEY (endpoint, tournament_id)
+    );
+    CREATE INDEX IF NOT EXISTS push_by_tournament ON push_subscriptions (tournament_id);
+`;
+
+export function openDb(path: string): DB {
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS tournaments (
+      id TEXT PRIMARY KEY,
+      state_json TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS tournament_directors (
+      tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (tournament_id, user_id)
+    );
+
+    -- Links a player record in a tournament to a user account. The director
+    -- hands each player their claim code; entering it links the account.
+    CREATE TABLE IF NOT EXISTS player_links (
+      tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+      player_id TEXT NOT NULL,
+      claim_code TEXT NOT NULL,
+      user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      PRIMARY KEY (tournament_id, player_id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS player_links_code ON player_links (tournament_id, claim_code);
+    CREATE UNIQUE INDEX IF NOT EXISTS player_links_user ON player_links (tournament_id, user_id) WHERE user_id IS NOT NULL;
+
+    -- ---- Registration & payments ----
+    CREATE TABLE IF NOT EXISTS registration_settings (
+      tournament_id TEXT PRIMARY KEY REFERENCES tournaments(id) ON DELETE CASCADE,
+      open INTEGER NOT NULL DEFAULT 0,
+      entry_fee_cents INTEGER NOT NULL DEFAULT 0,   -- charged once per player per tournament
+      currency TEXT NOT NULL DEFAULT 'usd',
+      refund_until INTEGER,                          -- ms; NULL = refunds allowed until the bracket is drawn
+      hold_hours INTEGER NOT NULL DEFAULT 48         -- time to pay / find a partner before a spot is released
+    );
+
+    -- A division takes registrations; "drawing" it turns confirmed teams into a bracket (event).
+    CREATE TABLE IF NOT EXISTS divisions (
+      id TEXT PRIMARY KEY,
+      tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      team_size INTEGER NOT NULL,
+      fee_cents INTEGER NOT NULL,                    -- per player
+      max_teams INTEGER NOT NULL,
+      starts_at TEXT NOT NULL DEFAULT '',
+      format_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',           -- open | closed | drawn
+      event_id TEXT,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS entries (
+      id TEXT PRIMARY KEY,
+      division_id TEXT NOT NULL REFERENCES divisions(id) ON DELETE CASCADE,
+      state TEXT NOT NULL,                           -- active | waitlisted | withdrawn
+      hold_expires_at INTEGER,                       -- active but unconfirmed entries are released after this
+      looking_for_partner INTEGER NOT NULL DEFAULT 0,
+      seed INTEGER,
+      created_at INTEGER NOT NULL,
+      withdrawn_reason TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS entry_members (
+      id TEXT PRIMARY KEY,
+      entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+      role TEXT NOT NULL,                            -- captain | partner
+      user_id TEXT REFERENCES users(id),
+      invite_email TEXT,
+      invite_token_hash TEXT,
+      status TEXT NOT NULL                           -- accepted | invited | open
+    );
+    CREATE INDEX IF NOT EXISTS entry_members_user ON entry_members (user_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS entry_members_token ON entry_members (invite_token_hash) WHERE invite_token_hash IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id TEXT PRIMARY KEY,
+      tournament_id TEXT NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id),
+      amount_cents INTEGER NOT NULL,
+      currency TEXT NOT NULL,
+      status TEXT NOT NULL,                          -- pending | paid | canceled
+      provider TEXT NOT NULL,                        -- stripe | test | manual
+      provider_ref TEXT,                             -- e.g. Stripe checkout session id
+      payment_ref TEXT,                              -- e.g. Stripe payment intent id (needed for refunds)
+      created_at INTEGER NOT NULL,
+      paid_at INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS order_items (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,                            -- entry_fee | division_fee
+      member_id TEXT,                                -- entry_members.id (division fees)
+      description TEXT NOT NULL,
+      amount_cents INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending'         -- pending | paid | refunded | void
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tournament_id TEXT NOT NULL,
+      user_id TEXT,
+      action_json TEXT NOT NULL,
+      ok INTEGER NOT NULL,
+      error TEXT,
+      at INTEGER NOT NULL
+    );
+
+    -- Push notifications for followers. No account: the browser's push
+    -- subscription is the identity, and it carries that device's follow list.
+    ${PUSH_TABLE}
+
+    -- Small server-wide values, e.g. generated VAPID keys for push.
+    -- One-time links sent by email: verify an address, reset a password.
+    CREATE TABLE IF NOT EXISTS email_tokens (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      purpose TEXT NOT NULL,                         -- verify | reset
+      email TEXT NOT NULL,                           -- address the link was sent to
+      expires_at INTEGER NOT NULL,
+      used_at INTEGER
+    );
+
+    -- Development only: emails are kept here (shown at /dev/mail) instead of being sent.
+    CREATE TABLE IF NOT EXISTS email_outbox (
+      id TEXT PRIMARY KEY,
+      to_email TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      text TEXT NOT NULL,
+      html TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    -- Ordinal Rating System. Rebuilt from match results (see server/ratings.ts).
+    -- player_key is "u:<userId>" for account holders, "g:<tournamentId>:<playerId>" for guests.
+    CREATE TABLE IF NOT EXISTS ors_ratings (
+      player_key TEXT NOT NULL,
+      kind TEXT NOT NULL,                            -- doubles | singles
+      rating REAL NOT NULL,
+      deviation REAL NOT NULL,
+      matches INTEGER NOT NULL,
+      last_played_at INTEGER,
+      PRIMARY KEY (player_key, kind)
+    );
+    CREATE TABLE IF NOT EXISTS ors_history (
+      player_key TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      tournament_id TEXT NOT NULL,
+      match_id TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      before REAL NOT NULL,
+      after REAL NOT NULL,
+      change REAL NOT NULL,
+      counted INTEGER NOT NULL,
+      reason TEXT,
+      partner TEXT,
+      opponents TEXT NOT NULL,
+      score TEXT NOT NULL,
+      won INTEGER NOT NULL,
+      tournament TEXT NOT NULL,
+      event TEXT NOT NULL,
+      my_side REAL NOT NULL,
+      their_side REAL NOT NULL,
+      expected REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ors_history_player ON ors_history (player_key, at);
+
+    CREATE TABLE IF NOT EXISTS app_kv (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+  `);
+  migrate(db);
+  return db;
+}
+
+/** Small additive migrations for databases created by earlier versions. */
+function migrate(db: DB) {
+  const cols = (table: string) => new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));
+  if (!cols("divisions").has("call_from")) db.exec("ALTER TABLE divisions ADD COLUMN call_from INTEGER"); // courts open at (ms)
+  if (!cols("tournaments").has("created_by")) {
+    db.exec("ALTER TABLE tournaments ADD COLUMN created_by TEXT"); // user who created it (null for the seeded demo)
+    db.exec("ALTER TABLE tournaments ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0");
+  }
+  if (!cols("users").has("site_role")) {
+    db.exec("ALTER TABLE users ADD COLUMN site_role TEXT"); // 'owner' | 'director' | null
+    // Anyone already directing a tournament keeps the right to create them.
+    db.exec("UPDATE users SET site_role = 'director' WHERE id IN (SELECT user_id FROM tournament_directors)");
+  }
+  if (!cols("tournament_directors").has("role"))
+    db.exec("ALTER TABLE tournament_directors ADD COLUMN role TEXT NOT NULL DEFAULT 'director'"); // 'director' | 'co_director'
+  // One push subscription per device *per tournament* (it used to be one per device).
+  const pk = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'push_subscriptions'").get() as { sql: string } | undefined;
+  if (pk && /endpoint TEXT PRIMARY KEY/.test(pk.sql))
+    tx(db, () => {
+      db.exec(`ALTER TABLE push_subscriptions RENAME TO push_subscriptions_old;
+        DROP INDEX IF EXISTS push_by_tournament;
+        ${PUSH_TABLE}
+        INSERT INTO push_subscriptions (endpoint, p256dh, auth, tournament_id, players_json, events_json, me_player_id, created_at, updated_at, last_sent_at)
+          SELECT endpoint, p256dh, auth, tournament_id, players_json, events_json, me_player_id, created_at, updated_at, last_sent_at FROM push_subscriptions_old;
+        DROP TABLE push_subscriptions_old;`);
+    });
+  if (!cols("users").has("dupr_id")) {
+    // Self-reported DUPR: the player's ORS starting point.
+    db.exec("ALTER TABLE users ADD COLUMN dupr_id TEXT");
+    db.exec("ALTER TABLE users ADD COLUMN dupr_doubles REAL");
+    db.exec("ALTER TABLE users ADD COLUMN dupr_singles REAL");
+  }
+  if (!cols("users").has("email_verified_at")) db.exec("ALTER TABLE users ADD COLUMN email_verified_at INTEGER"); // ms; null = not confirmed
+  // Sign-up alerts are opt-in per device.
+  if (!cols("push_subscriptions").has("signup_alerts")) db.exec("ALTER TABLE push_subscriptions ADD COLUMN signup_alerts INTEGER NOT NULL DEFAULT 0");
+}

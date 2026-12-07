@@ -1,0 +1,209 @@
+import { randomBytes } from "node:crypto";
+import { buildDemo } from "../src/demo";
+import { DEMO_TOURNAMENT_ID as TOURNAMENT_ID } from "../src/shared/api";
+import { createUser, findUserByEmail } from "./auth";
+import type { DB } from "./db";
+import { addDirector, createTournament, linkPlayer, loadTournament } from "./tournaments";
+import type { StaffRole } from "../src/shared/permissions";
+
+// Demo accounts. They're created the first time the server starts with an
+// empty database (skip with SEED_DEMO=0). The passwords below are for local
+// development only: on a public server, set DEMO_DIRECTOR_PASSWORD and
+// DEMO_PLAYER_PASSWORD, or random ones are generated and printed to the log once.
+export const DEMO_ACCOUNTS = [
+  { email: "director@courtside.test", name: "Demo Director", password: "courtside-director", director: true },
+  { email: "isaac@courtside.test", name: "Isaac Ito", password: "courtside-player", playerId: "m9" },
+  { email: "omar@courtside.test", name: "Omar Okafor", password: "courtside-player", playerId: "m15" },
+] as const;
+
+let resolved: { director: string; player: string } | null = null;
+/** Demo passwords for this server: env vars, the dev defaults locally, or random on a public server. */
+export function demoPasswords(env: NodeJS.ProcessEnv = process.env) {
+  if (resolved) return resolved;
+  const random = () => randomBytes(9).toString("base64url");
+  const prod = env.NODE_ENV === "production";
+  const director = env.DEMO_DIRECTOR_PASSWORD || (prod ? random() : DEMO_ACCOUNTS[0].password);
+  const player = env.DEMO_PLAYER_PASSWORD || (prod ? random() : DEMO_ACCOUNTS[1].password);
+  if (prod && (!env.DEMO_DIRECTOR_PASSWORD || !env.DEMO_PLAYER_PASSWORD))
+    console.log(`Demo logins (shown once; set DEMO_DIRECTOR_PASSWORD / DEMO_PLAYER_PASSWORD to choose them):
+  director@courtside.test  ${director}
+  isaac@courtside.test, omar@courtside.test (and other demo players)  ${player}`);
+  return (resolved = { director, player });
+}
+
+// Staff accounts for trying each role. Added on any start where they're missing
+// (so existing servers get them too). On a public server their passwords are
+// random and printed to the log once, when the account is created.
+export const DEMO_STAFF: { email: string; name: string; password: string; siteRole?: "owner"; tournamentRole?: StaffRole }[] = [
+  { email: "owner@courtside.test", name: "Demo Owner", password: "courtside-owner", siteRole: "owner" },
+  { email: "cohost@courtside.test", name: "Demo Co-Director", password: "courtside-cohost", tournamentRole: "co_director" },
+];
+
+export async function seedDemoStaff(db: DB, env: NodeJS.ProcessEnv = process.env) {
+  const prod = env.NODE_ENV === "production";
+  const created: string[] = [];
+  for (const a of DEMO_STAFF) {
+    let user: { id: string } | undefined = findUserByEmail(db, a.email);
+    if (!user) {
+      const pw = prod ? randomBytes(9).toString("base64url") : a.password;
+      user = await createUser(db, a.email, a.name, pw);
+      if (prod) created.push(`  ${a.email}  ${pw}`);
+    }
+    const uid = user.id;
+    if (a.siteRole) db.prepare("UPDATE users SET site_role = ? WHERE id = ?").run(a.siteRole, uid);
+    if (a.tournamentRole && loadTournament(db, TOURNAMENT_ID) && !db.prepare("SELECT 1 FROM tournament_directors WHERE tournament_id = ? AND user_id = ?").get(TOURNAMENT_ID, uid))
+      addDirector(db, TOURNAMENT_ID, uid, a.tournamentRole);
+  }
+  // The demo Tournament Director may create tournaments.
+  db.prepare("UPDATE users SET site_role = 'director' WHERE lower(email) = ? AND site_role IS NULL").run(DEMO_ACCOUNTS[0].email);
+  if (created.length) console.log(`New demo logins (shown once):\n${created.join("\n")}`);
+  // Demo addresses can't receive mail; don't nag them to confirm it.
+  db.prepare("UPDATE users SET email_verified_at = ? WHERE email_verified_at IS NULL AND email LIKE '%@courtside.test'").run(Date.now());
+}
+
+export async function seedDemo(db: DB) {
+  if (loadTournament(db, TOURNAMENT_ID)) return false;
+  const state = buildDemo();
+  createTournament(db, { ...state, id: TOURNAMENT_ID });
+  const pw = demoPasswords();
+  for (const a of DEMO_ACCOUNTS) {
+    const user = findUserByEmail(db, a.email) ?? (await createUser(db, a.email, a.name, "director" in a ? pw.director : pw.player));
+    if ("director" in a) addDirector(db, TOURNAMENT_ID, user.id);
+    if ("playerId" in a) linkPlayer(db, TOURNAMENT_ID, a.playerId, user.id);
+  }
+  return true;
+}
+
+// Demo registration for a second day of play: a few divisions with teams in
+// various states (paid, waiting on a partner, looking for a partner, full).
+// Seeded once; the demo accounts above aren't registered, so you can try it.
+const REGISTRANTS = ["Paul Park", "Quinn Quade", "Ravi Rao", "Sara Silva", "Tina Tran", "Uma Ueda", "Vic Vale", "Wes Wu"];
+
+export async function seedRegistration(db: DB) {
+  const tid = TOURNAMENT_ID;
+  if (db.prepare("SELECT 1 FROM registration_settings WHERE tournament_id = ?").get(tid)) return false;
+  const reg = await import("./registration");
+  reg.updateSettings(db, tid, { open: true, entryFeeCents: 1000, holdHours: 48, refundUntil: null });
+  const rules = { gamesToWin: 1 as const, pointsToWin: 11, winBy: 2 };
+  // Day two of the demo is tomorrow; brackets drawn today wait for their start time.
+  const at = (h: number, m: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    d.setHours(h, m, 0, 0);
+    return d.getTime();
+  };
+  const label = (ms: number) => new Date(ms).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(",", "");
+  const mens = reg.createDivision(db, tid, {
+    name: "Men's Doubles 3.5",
+    teamSize: 2,
+    feeCents: 3500,
+    maxTeams: 8,
+    startsAt: label(at(8, 30)),
+    callFrom: at(8, 30),
+    format: { format: "pools_se", rules, playoffRules: { ...rules, pointsToWin: 15 }, pools: 2, advancePerPool: 2, thirdPlace: true },
+  });
+  const mixed = reg.createDivision(db, tid, {
+    name: "Mixed Doubles 4.0",
+    teamSize: 2,
+    feeCents: 3500,
+    maxTeams: 2,
+    startsAt: label(at(11, 0)),
+    callFrom: at(11, 0),
+    format: { format: "de", rules, gfReset: true },
+  });
+  reg.createDivision(db, tid, {
+    name: "Women's Singles Open",
+    teamSize: 1,
+    feeCents: 2500,
+    maxTeams: 8,
+    startsAt: label(at(14, 0)),
+    callFrom: at(14, 0),
+    format: { format: "rr", rules },
+  });
+
+  const users: Record<string, { id: string; email: string; name: string }> = {};
+  for (const name of REGISTRANTS) {
+    const email = `${name.split(" ")[0].toLowerCase()}@courtside.test`;
+    users[name] = findUserByEmail(db, email) ?? (await createUser(db, email, name, demoPasswords().player));
+  }
+  const memberIdsOf = (userId: string, division: string) =>
+    (
+      db
+        .prepare("SELECT m.id FROM entry_members m JOIN entries e ON e.id = m.entry_id WHERE m.user_id = ? AND e.division_id = ?")
+        .all(userId, division) as { id: string }[]
+    ).map((r) => r.id);
+  const team = async (division: string, a: string, b: string | null, pay: boolean) => {
+    const r = reg.register(db, tid, users[a], { divisionId: division, partnerEmail: b ? users[b].email : undefined, lookingForPartner: !b });
+    if (b && r.inviteUrl) reg.acceptInvite(db, users[b], r.inviteUrl.split("/").pop());
+    if (pay) for (const n of [a, b]) if (n) for (const m of memberIdsOf(users[n].id, division)) await reg.recordManualPayment(db, tid, m).catch(() => {});
+  };
+  await team(mens, "Paul Park", "Quinn Quade", true);
+  await team(mens, "Sara Silva", "Tina Tran", false);
+  await team(mens, "Ravi Rao", null, false);
+  await team(mixed, "Uma Ueda", "Vic Vale", true);
+  await team(mixed, "Wes Wu", "Tina Tran", true);
+  return true;
+}
+
+/**
+ * Sample tournaments for every section of the tournament list (see src/samples.ts).
+ * Each is added once, if missing, so existing servers get them too. Skip with SEED_SAMPLES=0.
+ */
+export async function seedSamples(db: DB, now = Date.now()) {
+  const { buildSamples } = await import("../src/samples");
+  const reg = await import("./registration");
+  const director = findUserByEmail(db, DEMO_ACCOUNTS[0].email);
+  const added: string[] = [];
+  for (const sample of buildSamples(now)) {
+    const tid = sample.state.id;
+    if (loadTournament(db, tid)) continue;
+    createTournament(db, sample.state, director?.id ?? null, sample.createdAt);
+    if (director) addDirector(db, tid, director.id);
+    for (const l of sample.links) {
+      const u = findUserByEmail(db, l.email);
+      if (u) linkPlayer(db, tid, l.playerId, u.id);
+    }
+    if (sample.registration) {
+      reg.updateSettings(db, tid, { open: true, entryFeeCents: sample.registration.entryFeeCents, holdHours: 72, refundUntil: null });
+      const rules = { gamesToWin: 1 as const, pointsToWin: 11, winBy: 2 };
+      const divisions = sample.registration.divisions.map((d) =>
+        reg.createDivision(db, tid, { ...d, format: d.teamSize === 1 ? { format: "rr", rules } : { format: "de", rules, gfReset: true } }),
+      );
+      await sampleRegistrations(db, tid, divisions);
+    }
+    added.push(sample.state.name);
+  }
+  return added;
+}
+
+/** A few teams in each division; in Harbor City, Isaac and Omar are a paid team. */
+async function sampleRegistrations(db: DB, tid: string, divisions: string[]) {
+  const reg = await import("./registration");
+  const user = (email: string) => findUserByEmail(db, email);
+  const team = async (division: string, a: string, b: string | null, pay: boolean) => {
+    const ua = user(a);
+    const ub = b ? user(b) : null;
+    if (!ua || (b && !ub)) return;
+    const r = reg.register(db, tid, ua, { divisionId: division, partnerEmail: ub?.email, lookingForPartner: !b });
+    if (ub && r.inviteUrl) reg.acceptInvite(db, ub, r.inviteUrl.split("/").pop());
+    if (!pay) return;
+    for (const u of [ua, ub])
+      if (u)
+        for (const { id } of db
+          .prepare("SELECT m.id FROM entry_members m JOIN entries e ON e.id = m.entry_id WHERE m.user_id = ? AND e.division_id = ?")
+          .all(u.id, division) as { id: string }[])
+          await reg.recordManualPayment(db, tid, id).catch(() => {});
+  };
+  const [first, second, third] = divisions;
+  if (tid === "harbor-city-championships") {
+    await team(first, "isaac@courtside.test", "omar@courtside.test", true);
+    await team(first, "paul@courtside.test", "quinn@courtside.test", true);
+    await team(first, "ravi@courtside.test", null, false);
+    await team(second, "uma@courtside.test", "vic@courtside.test", true);
+    if (third) await team(third, "wes@courtside.test", null, true);
+  } else {
+    await team(first, "sara@courtside.test", "tina@courtside.test", true);
+    await team(first, "uma@courtside.test", null, false);
+    if (second) await team(second, "wes@courtside.test", "sara@courtside.test", false);
+  }
+}

@@ -1,0 +1,442 @@
+import { useEffect, useRef, useState } from "react";
+import { Link as SiteLink, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "../nav";
+import { api, useSession } from "../session";
+import { ROLE_LABELS } from "../shared/permissions";
+import { useStore } from "../store";
+
+/** Where to go after signing in: back to the page that sent you here. */
+function useReturnTo() {
+  const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from;
+  return from && from.startsWith("/") && !from.startsWith("//") ? from : "/";
+}
+
+export function LoginPage() {
+  const { login } = useSession();
+  const navigate = useNavigate();
+  const returnTo = useReturnTo();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <section className="auth">
+      <h1>Sign in</h1>
+      <form
+        className="card form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          const res = await login(email, password);
+          setBusy(false);
+          if (!res.ok) return setError(res.error);
+          navigate(returnTo, { replace: true });
+        }}
+      >
+        <label>
+          Email
+          <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label>
+          Password
+          <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        <p className="muted small auth-forgot">
+          <SiteLink to="/forgot" state={{ email }}>
+            Forgot your password?
+          </SiteLink>
+        </p>
+        {error && <p className="note error">{error}</p>}
+        <button type="submit" className="btn primary" disabled={busy}>
+          {busy ? "Signing in…" : "Sign in"}
+        </button>
+        <p className="muted small">
+          New here?{" "}
+          <Link to="/signup" state={{ from: returnTo }}>
+            Create an account
+          </Link>
+        </p>
+      </form>
+    </section>
+  );
+}
+
+export function SignupPage() {
+  const { signup, notify } = useSession();
+  const navigate = useNavigate();
+  const returnTo = useReturnTo();
+  // Came from a tournament page? Then a claim code can link this account to a player there.
+  const tournamentId = /^\/t\/([^/?#]+)/.exec(returnTo)?.[1];
+  const [form, setForm] = useState({ name: "", email: "", password: "", claimCode: "" });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  return (
+    <section className="auth">
+      <h1>Create an account</h1>
+      <form
+        className="card form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          const res = await signup(tournamentId ? { ...form, tournamentId: decodeURIComponent(tournamentId) } : { ...form, claimCode: "" });
+          setBusy(false);
+          if (!res.ok) return setError(res.error);
+          // Account was created even if the claim code didn't work
+          if (res.message) {
+            notify(`Account created, but the claim code didn't work: ${res.message}`);
+            navigate(tournamentId ? `/t/${tournamentId}/account` : "/account", { replace: true });
+          } else navigate(returnTo, { replace: true });
+        }}
+      >
+        <label>
+          Name
+          <input autoComplete="name" required value={form.name} onChange={set("name")} />
+        </label>
+        <label>
+          Email
+          <input type="email" autoComplete="email" required value={form.email} onChange={set("email")} />
+        </label>
+        <label>
+          Password (at least 8 characters)
+          <input type="password" autoComplete="new-password" minLength={8} required value={form.password} onChange={set("password")} />
+        </label>
+        {tournamentId && <label>
+          Player claim code (optional)
+          <input value={form.claimCode} onChange={set("claimCode")} placeholder="e.g. K7QM-3XPD" autoCapitalize="characters" />
+          <span className="muted small">Playing in this tournament? The director can give you a code that links this account to your player profile.</span>
+        </label>}
+        {error && <p className="note error">{error}</p>}
+        <button type="submit" className="btn primary" disabled={busy}>
+          {busy ? "Creating…" : "Create account"}
+        </button>
+        <p className="muted small">
+          Already have an account?{" "}
+          <Link to="/login" state={{ from: returnTo }}>
+            Sign in
+          </Link>
+        </p>
+      </form>
+    </section>
+  );
+}
+
+export function AccountPage() {
+  const { me, state, claim, logout, notify } = useStore();
+  const navigate = useNavigate();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  if (!me.user)
+    return (
+      <section className="auth">
+        <p className="empty">
+          <Link to="/login" state={{ from: "/account" }}>
+            Sign in
+          </Link>{" "}
+          to see your account.
+        </p>
+      </section>
+    );
+
+  const player = me.playerId ? state.players[me.playerId] : null;
+  return (
+    <section className="auth">
+      <h1>Account</h1>
+      <div className="card form">
+        <p>
+          <strong>{me.user.name}</strong>
+          <br />
+          <span className="muted">{me.user.email}</span>
+        </p>
+        {me.role && me.role !== "player" && (
+          <p className="pill pill-ready">
+            {ROLE_LABELS[me.role]} · {state.name}
+          </p>
+        )}
+        <p className="muted small">
+          <SiteLink to="/account">All your tournaments</SiteLink>
+        </p>
+        {player ? (
+          <p>
+            Linked to player <Link to={`/players/${me.playerId}`}>{player.name}</Link>. You can enter and confirm scores for your matches.
+          </p>
+        ) : (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const res = await claim(code);
+              if (!res.ok) return setError(res.error);
+              setError(null);
+              notify("Linked to your player profile");
+            }}
+          >
+            <label>
+              Link your player profile
+              <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Claim code from the director" required />
+            </label>
+            {error && <p className="note error">{error}</p>}
+            <button type="submit" className="btn primary">
+              Link
+            </button>
+          </form>
+        )}
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={async () => {
+            await logout();
+            navigate("/", { replace: true });
+          }}
+        >
+          Sign out
+        </button>
+      </div>
+    </section>
+  );
+}
+
+type Res = { ok: true } | { ok: false; error: string };
+
+export function ForgotPasswordPage() {
+  const location = useLocation();
+  const { mail } = useSession();
+  const [email, setEmail] = useState((location.state as { email?: string } | null)?.email ?? "");
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <section className="auth">
+      <h1>Reset your password</h1>
+      {sent ? (
+        <div className="card form">
+          <p>
+            If <strong>{email}</strong> has an Ordinal account, we&apos;ve sent it a link to choose a new password. It works for an hour.
+          </p>
+          <p className="muted small">Nothing there after a few minutes? Check your spam folder, or try again.</p>
+          {mail === "outbox" && (
+            <p className="note subtle">
+              This site isn&apos;t sending real email yet. <SiteLink to="/dev/mail">Open the test inbox</SiteLink> to find the link.
+            </p>
+          )}
+          <SiteLink to="/login" className="btn">
+            Back to sign in
+          </SiteLink>
+        </div>
+      ) : (
+        <form
+          className="card form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            const { data } = await api<Res>("POST", "/api/auth/forgot", { email });
+            setBusy(false);
+            if (!data.ok) return setError(data.error);
+            setError(null);
+            setSent(true);
+          }}
+        >
+          <p className="muted">Enter the email you signed up with and we&apos;ll send you a link to choose a new password.</p>
+          <label>
+            Email
+            <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </label>
+          {error && <p className="note error">{error}</p>}
+          <button type="submit" className="btn primary" disabled={busy}>
+            {busy ? "Sending…" : "Send reset link"}
+          </button>
+          <p className="muted small">
+            Remembered it? <SiteLink to="/login">Sign in</SiteLink>
+          </p>
+        </form>
+      )}
+    </section>
+  );
+}
+
+export function ResetPasswordPage() {
+  const { token = "" } = useParams();
+  const { refreshUser, notify } = useSession();
+  const navigate = useNavigate();
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <section className="auth">
+      <h1>Choose a new password</h1>
+      <form
+        className="card form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (password !== confirm) return setError("The passwords don't match.");
+          setBusy(true);
+          const { data } = await api<Res>("POST", "/api/auth/reset", { token, password });
+          setBusy(false);
+          if (!data.ok) return setError(data.error);
+          await refreshUser();
+          notify("Password changed. You're signed in, and signed out on your other devices.");
+          navigate("/", { replace: true });
+        }}
+      >
+        <label>
+          New password (at least 8 characters)
+          <input type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        <label>
+          Type it again
+          <input type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        </label>
+        {error && (
+          <p className="note error">
+            {error} {/expired|already used/.test(error) && <SiteLink to="/forgot">Get a new link</SiteLink>}
+          </p>
+        )}
+        <button type="submit" className="btn primary" disabled={busy}>
+          {busy ? "Saving…" : "Save password"}
+        </button>
+      </form>
+    </section>
+  );
+}
+
+export function VerifyEmailPage() {
+  const { token = "" } = useParams();
+  const { refreshUser } = useSession();
+  const [result, setResult] = useState<{ ok: true; email: string } | { ok: false; error: string } | null>(null);
+  const sent = useRef(false); // links work once: don't send it twice in StrictMode
+
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    api<{ ok: true; email: string } | { ok: false; error: string }>("POST", "/api/auth/verify", { token }).then(({ data }) => {
+      setResult(data);
+      if (data.ok) void refreshUser();
+    });
+  }, [token, refreshUser]);
+
+  return (
+    <section className="auth">
+      <h1>Confirm your email</h1>
+      <div className="card form">
+        {!result ? (
+          <p className="muted">Checking your link…</p>
+        ) : result.ok ? (
+          <p>
+            <strong>{result.email}</strong> is confirmed. Thanks!
+          </p>
+        ) : (
+          <p className="note error">{result.error}</p>
+        )}
+        <SiteLink to="/" className="btn">
+          Go to tournaments
+        </SiteLink>
+      </div>
+    </section>
+  );
+}
+
+/** Reminder shown on every page until the signed-in user confirms their email. */
+export function VerifyEmailBanner() {
+  const { user, mail, notify } = useSession();
+  const location = useLocation();
+  const [hidden, setHidden] = useState(() => sessionStorage.getItem("courtside:hide-verify") === "1");
+  const [busy, setBusy] = useState(false);
+  if (!user || user.emailVerified !== false || !mail || hidden || location.pathname.startsWith("/verify/")) return null;
+
+  const resend = async () => {
+    setBusy(true);
+    const { data } = await api<Res>("POST", "/api/auth/verify/send", {});
+    setBusy(false);
+    notify(data.ok ? `Sent a new link to ${user.email}` : data.error);
+  };
+  return (
+    <div className="verify-banner" role="status">
+      <span>
+        Confirm your email: we sent a link to <strong>{user.email}</strong>.
+        {mail === "outbox" && (
+          <>
+            {" "}
+            (<SiteLink to="/dev/mail">test inbox</SiteLink>)
+          </>
+        )}
+      </span>
+      <span className="verify-banner-actions">
+        <button type="button" className="btn small" onClick={resend} disabled={busy}>
+          {busy ? "Sending…" : "Send again"}
+        </button>
+        <button
+          type="button"
+          className="btn small ghost"
+          aria-label="Hide until next visit"
+          onClick={() => {
+            sessionStorage.setItem("courtside:hide-verify", "1");
+            setHidden(true);
+          }}
+        >
+          ✕
+        </button>
+      </span>
+    </div>
+  );
+}
+
+interface OutboxEmail {
+  id: string;
+  to_email: string;
+  subject: string;
+  text: string;
+  html: string;
+  created_at: number;
+}
+
+/** Development inbox: emails the site would have sent. */
+export function DevMailPage() {
+  const [emails, setEmails] = useState<OutboxEmail[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const load = () =>
+    api<{ ok: true; emails: OutboxEmail[] } | { ok: false; error: string }>("GET", "/api/dev/mail").then(({ data }) =>
+      data.ok ? (setEmails(data.emails), setError(null)) : setError(data.error),
+    );
+  useEffect(() => {
+    void load();
+  }, []);
+
+  if (error) return <p className="empty">{error}</p>;
+  if (!emails) return <p className="muted">Loading…</p>;
+  return (
+    <section className="dev-mail">
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <h1>Test inbox</h1>
+        <button type="button" className="btn small" onClick={() => void load()}>
+          Refresh
+        </button>
+      </div>
+      <p className="muted small">Email isn&apos;t being sent from this site yet. Everything it would have sent shows up here instead.</p>
+      {emails.length === 0 ? (
+        <p className="empty">No emails yet.</p>
+      ) : (
+        <ul className="dev-mail-list">
+          {emails.map((m) => (
+            <li key={m.id} className="card">
+              <button type="button" className="dev-mail-head" onClick={() => setOpenId(openId === m.id ? null : m.id)} aria-expanded={openId === m.id}>
+                <strong>{m.subject}</strong>
+                <span className="muted small">
+                  To {m.to_email} · {new Date(m.created_at).toLocaleString()}
+                </span>
+              </button>
+              {openId === m.id && <iframe title={m.subject} className="dev-mail-body" sandbox="allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation" srcDoc={m.html.replace("<head>", "").replace("<html>", '<html><head><base target="_top"></head>')} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

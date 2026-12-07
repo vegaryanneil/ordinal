@@ -1,0 +1,530 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "../nav";
+import { FORMAT_LABELS, type FormatKind } from "../engine/formats";
+import { formatCallFrom, startLabel } from "../engine/scheduler";
+import { formatMoney, type AdminDivision, type AdminEntry, type NewDivisionInput, type RegistrationAdmin } from "../shared/api";
+import { api, useStore } from "../store";
+import { EmptyState } from "../ui/components";
+
+/** Registration API for the tournament on screen. */
+const useRegPath = () => `/api/tournaments/${encodeURIComponent(useStore().tid)}/registration`;
+type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+
+const dollars = (cents: number) => (cents / 100).toFixed(cents % 100 ? 2 : 0);
+const toCents = (s: string) => Math.round(Number(s || "0") * 100);
+/** <input type="datetime-local"> value for a timestamp, in local time. */
+const toLocalInput = (ms: number | null) => (ms === null ? "" : new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16));
+
+export function DirectorRegistrationPage() {
+  const R = useRegPath();
+  const { viewer, me, notify, now, can } = useStore();
+  const canSetup = can("registration.setup");
+  const [data, setData] = useState<RegistrationAdmin | null>(null);
+  const [adding, setAdding] = useState(false);
+  const isDirector = viewer.role === "director";
+
+  const reload = useCallback(async () => {
+    const res = await api<RegistrationAdmin & { ok?: boolean; error?: string }>("GET", `${R}/admin`);
+    if (res.data.ok === false) notify(res.data.error ?? "Couldn't load registrations");
+    else setData(res.data);
+  }, []);
+  useEffect(() => {
+    if (isDirector) reload();
+  }, [isDirector, reload]);
+
+  if (!isDirector)
+    return <EmptyState>{me.user ? "Your account isn't a director for this tournament." : <>Directors need to <Link to="/login">sign in</Link>.</>}</EmptyState>;
+  if (!data) return <p className="muted">Loading…</p>;
+
+  const call = async <T,>(method: string, path: string, body?: unknown): Promise<Res<T>> => {
+    const { data: out } = await api<Res<T>>(method, path, body ?? {});
+    if (!out.ok) notify(out.error);
+    await reload();
+    return out;
+  };
+
+  const s = data.settings;
+  return (
+    <section>
+      <div className="page-head">
+        <h1>Registration</h1>
+        <Link to="/director" className="btn small ghost">
+          ← Director
+        </Link>
+      </div>
+
+      <div className="stats">
+        <div className="card stat">
+          <span className="muted small">Collected</span>
+          <strong>{formatMoney(data.collectedCents, s.currency)}</strong>
+        </div>
+        <div className="card stat">
+          <span className="muted small">Refunded</span>
+          <strong>{formatMoney(data.refundedCents, s.currency)}</strong>
+        </div>
+        <div className="card stat">
+          <span className="muted small">Confirmed teams</span>
+          <strong>{data.divisions.reduce((n, d) => n + d.entries.filter((e) => e.confirmed).length, 0)}</strong>
+        </div>
+        <div className="card stat">
+          <span className="muted small">Payments</span>
+          <strong>{data.payments === "stripe" ? "Stripe" : data.payments === "test" ? "Test mode" : "Off"}</strong>
+        </div>
+      </div>
+
+      {canSetup ? (
+        <SettingsCard settings={s} save={(patch) => call("PUT", `${R}/settings`, patch)} />
+      ) : (
+        <p className="muted small">
+          Entry fee {formatMoney(s.entryFeeCents, s.currency)} · holds {s.holdHours} h. Only the Tournament Director can change fees, divisions and refunds;
+          you can check players in, mark desk payments, seed and draw brackets.
+        </p>
+      )}
+
+      <div className="page-head">
+        <h2>Divisions</h2>
+        {!adding && canSetup && (
+          <button type="button" className="btn small primary" onClick={() => setAdding(true)}>
+            Add division
+          </button>
+        )}
+      </div>
+      {adding && (
+        <NewDivisionForm
+          onCancel={() => setAdding(false)}
+          onCreate={async (input) => {
+            const out = await call("POST", `${R}/divisions`, input);
+            if (out.ok) setAdding(false);
+          }}
+        />
+      )}
+      {data.divisions.length === 0 && !adding && <EmptyState>No divisions yet. Add one to open registration.</EmptyState>}
+      {data.divisions.map((d) => (
+        <DivisionAdmin key={d.id} d={d} currency={s.currency} now={now} call={call} />
+      ))}
+    </section>
+  );
+}
+
+function SettingsCard({ settings: s, save }: { settings: RegistrationAdmin["settings"]; save: (patch: object) => Promise<unknown> }) {
+  const [fee, setFee] = useState(dollars(s.entryFeeCents));
+  const [hold, setHold] = useState(String(s.holdHours));
+  const [refund, setRefund] = useState(toLocalInput(s.refundUntil));
+  const dirty = fee !== dollars(s.entryFeeCents) || hold !== String(s.holdHours) || refund !== toLocalInput(s.refundUntil);
+  return (
+    <form
+      className="card settings reg-settings"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save({ entryFeeCents: toCents(fee), holdHours: Number(hold), refundUntil: refund ? new Date(refund).getTime() : null });
+      }}
+    >
+      <label className="toggle">
+        <input type="checkbox" checked={s.open} onChange={(e) => save({ open: e.target.checked })} /> <strong>Registration open</strong>
+      </label>
+      <div className="row wrap">
+        <label>
+          Entry fee per player ($)
+          <input type="number" min={0} step="0.01" value={fee} onChange={(e) => setFee(e.target.value)} />
+        </label>
+        <label>
+          Hold spots for (hours)
+          <input type="number" min={1} max={720} value={hold} onChange={(e) => setHold(e.target.value)} />
+        </label>
+        <label>
+          Refunds until
+          <input type="datetime-local" value={refund} onChange={(e) => setRefund(e.target.value)} />
+          <span className="muted small">{refund ? "" : "Blank: until the bracket is drawn"}</span>
+        </label>
+      </div>
+      {dirty && (
+        <button type="submit" className="btn small primary">
+          Save settings
+        </button>
+      )}
+    </form>
+  );
+}
+
+function NewDivisionForm({ onCreate, onCancel }: { onCreate: (d: NewDivisionInput) => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const [teamSize, setTeamSize] = useState<1 | 2>(2);
+  const [fee, setFee] = useState("35");
+  const [maxTeams, setMaxTeams] = useState("16");
+  const [startsAt, setStartsAt] = useState(""); // datetime-local
+  const [format, setFormat] = useState<FormatKind>("pools_se");
+  const [pools, setPools] = useState("2");
+  const [advance, setAdvance] = useState("2");
+  const [games, setGames] = useState<1 | 2>(1);
+  const [points, setPoints] = useState(11);
+  const hasPools = format === "pools_se" || format === "pools_de";
+  return (
+    <form
+      className="card form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onCreate({
+          name,
+          teamSize,
+          feeCents: toCents(fee),
+          maxTeams: Number(maxTeams),
+          startsAt: startsAt ? startLabel(new Date(startsAt).getTime()) : "",
+          callFrom: startsAt ? new Date(startsAt).getTime() : null,
+          format: {
+            format,
+            rules: { gamesToWin: games, pointsToWin: points, winBy: 2 },
+            playoffRules: { gamesToWin: games, pointsToWin: Math.max(points, 15), winBy: 2 },
+            pools: Number(pools),
+            advancePerPool: Number(advance),
+            thirdPlace: format === "se" || format === "pools_se",
+            gfReset: format === "de" || format === "pools_de",
+          },
+        });
+      }}
+    >
+      <h3>New division</h3>
+      <label>
+        Name
+        <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Mixed Doubles 4.0" />
+      </label>
+      <div className="row wrap">
+        <label>
+          Type
+          <select value={teamSize} onChange={(e) => setTeamSize(Number(e.target.value) as 1 | 2)}>
+            <option value={2}>Doubles</option>
+            <option value={1}>Singles</option>
+          </select>
+        </label>
+        <label>
+          Fee per player ($)
+          <input type="number" min={0} step="0.01" value={fee} onChange={(e) => setFee(e.target.value)} />
+        </label>
+        <label>
+          Team limit
+          <input type="number" min={2} max={256} value={maxTeams} onChange={(e) => setMaxTeams(e.target.value)} />
+        </label>
+        <label>
+          Starts
+          <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+        </label>
+      </div>
+      <div className="row wrap">
+        <label>
+          Format
+          <select value={format} onChange={(e) => setFormat(e.target.value as FormatKind)}>
+            {(Object.keys(FORMAT_LABELS) as FormatKind[]).map((f) => (
+              <option key={f} value={f}>
+                {FORMAT_LABELS[f]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {hasPools && (
+          <>
+            <label>
+              Pools
+              <input type="number" min={1} max={16} value={pools} onChange={(e) => setPools(e.target.value)} />
+            </label>
+            <label>
+              Advance per pool
+              <input type="number" min={1} max={16} value={advance} onChange={(e) => setAdvance(e.target.value)} />
+            </label>
+          </>
+        )}
+        <label>
+          Games
+          <select value={games} onChange={(e) => setGames(Number(e.target.value) as 1 | 2)}>
+            <option value={1}>1 game</option>
+            <option value={2}>Best of 3</option>
+          </select>
+        </label>
+        <label>
+          Points
+          <select value={points} onChange={(e) => setPoints(Number(e.target.value))}>
+            {[11, 15, 21].map((p) => (
+              <option key={p} value={p}>
+                to {p}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="muted small">
+        The bracket is built from confirmed teams when you draw it. Its matches aren't called to courts before the start time, so you can draw
+        tomorrow's divisions today.
+      </p>
+      <div className="row">
+        <button type="submit" className="btn primary">
+          Create division
+        </button>
+        <button type="button" className="btn ghost" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+type Call = <T>(method: string, path: string, body?: unknown) => Promise<Res<T>>;
+
+function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency: string; now: number; call: Call }) {
+  const canSetup = useStore().can("registration.setup");
+  const R = useRegPath();
+  const { notify } = useStore();
+  const navigate = useNavigate();
+  const [showWithdrawn, setShowWithdrawn] = useState(false);
+  const active = d.entries.filter((e) => e.state === "active");
+  const waitlist = d.entries.filter((e) => e.state === "waitlisted");
+  const withdrawn = d.entries.filter((e) => e.state === "withdrawn");
+  const confirmed = active.filter((e) => e.confirmed);
+  const drawn = d.status === "drawn";
+  const usesPools = d.format.format === "pools_se" || d.format.format === "pools_de";
+  const minTeams = usesPools ? (d.format.pools ?? 2) * 2 : 2;
+
+  const move = (id: string, dir: -1 | 1) => {
+    const order = active.map((e) => e.id);
+    const i = order.indexOf(id);
+    const j = i + dir;
+    if (j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j], order[i]];
+    call("PUT", `${R}/divisions/${d.id}/seeds`, { entryIds: order });
+  };
+
+  const draw = async () => {
+    const unconfirmed = active.length - confirmed.length;
+    if (
+      !confirm(
+        `Draw ${d.name} with ${confirmed.length} confirmed teams in the seed order shown?${unconfirmed ? ` ${unconfirmed} unconfirmed team(s) will be left out.` : ""} This closes registration for the division. ${
+          d.callFrom && d.callFrom > Date.now() ? `Matches go on court from ${formatCallFrom(d.callFrom)}.` : "Matches go on court right away."
+        }`,
+      )
+    )
+      return;
+    const out = await call<{ eventId: string; teams: number }>("POST", `${R}/divisions/${d.id}/draw`);
+    if (out.ok) {
+      notify(`Drew ${d.name}: ${out.teams} teams`);
+      navigate(`/events/${out.eventId}`);
+    }
+  };
+
+  return (
+    <div className="card reg-admin-div">
+      <div className="reg-entry-head">
+        <div>
+          <h3>
+            {d.name} <span className={`pill ${drawn ? "pill-final" : d.status === "open" ? "pill-ready" : "pill-awaiting_confirm"}`}>{d.status}</span>
+          </h3>
+          <p className="muted small">
+            {d.teamSize === 2 ? "Doubles" : "Singles"} · {d.formatLabel} · {d.feeCents ? `${formatMoney(d.feeCents, currency)}/player` : "Free"}
+            {d.startsAt && ` · ${d.startsAt}`} · {formatMoney(d.collectedCents, currency)} collected
+          </p>
+        </div>
+        <div className="row">
+          {drawn ? (
+            <Link className="btn small" to={`/events/${d.eventId}`}>
+              View bracket
+            </Link>
+          ) : (
+            <>
+              {canSetup && (
+                <button type="button" className="btn small ghost" onClick={() => call("PATCH", `${R}/divisions/${d.id}`, { status: d.status === "open" ? "closed" : "open" })}>
+                  {d.status === "open" ? "Close" : "Reopen"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn small primary"
+                disabled={confirmed.length < minTeams}
+                title={confirmed.length < minTeams ? `Needs at least ${minTeams} confirmed teams` : undefined}
+                onClick={draw}
+              >
+                Draw bracket ({confirmed.length}
+                {confirmed.length < minTeams ? `/${minTeams}` : ""})
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      {!drawn && (
+        <div className="row wrap small">
+          <fieldset disabled={!canSetup} className="inline-fieldset">
+          <label className="inline">
+            Team limit{" "}
+            <input
+              type="number"
+              min={2}
+              max={256}
+              defaultValue={d.maxTeams}
+              key={d.maxTeams}
+              onBlur={(e) => Number(e.target.value) !== d.maxTeams && call("PATCH", `${R}/divisions/${d.id}`, { maxTeams: Number(e.target.value) })}
+            />
+          </label>
+          <label className="inline">
+            Starts{" "}
+            <input
+              type="datetime-local"
+              defaultValue={toLocalInput(d.callFrom)}
+              key={d.callFrom ?? "none"}
+              onBlur={(e) => {
+                const ms = e.target.value ? new Date(e.target.value).getTime() : null;
+                if (ms !== d.callFrom) call("PATCH", `${R}/divisions/${d.id}`, { callFrom: ms, startsAt: ms ? startLabel(ms) : "" });
+              }}
+            />
+          </label>
+          </fieldset>
+          <span className="muted">
+            {active.length}/{d.maxTeams} spots · {waitlist.length} waitlisted
+          </span>
+          {d.entries.length === 0 && canSetup && (
+            <button type="button" className="btn small ghost danger" onClick={() => confirm(`Delete ${d.name}?`) && call("DELETE", `${R}/divisions/${d.id}`)}>
+              Delete division
+            </button>
+          )}
+        </div>
+      )}
+
+      {active.length > 0 && (
+        <table className="reg-table">
+          <thead>
+            <tr>
+              <th>Seed</th>
+              <th>Team</th>
+              <th>Status</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {active.map((e, i) => (
+              <EntryRow key={e.id} e={e} seed={i + 1} now={now} drawn={drawn} call={call} move={(dir) => move(e.id, dir)} first={i === 0} last={i === active.length - 1} />
+            ))}
+          </tbody>
+        </table>
+      )}
+      {waitlist.length > 0 && (
+        <>
+          <h4>Waitlist</h4>
+          <table className="reg-table">
+            <tbody>
+              {waitlist.map((e, i) => (
+                <EntryRow key={e.id} e={e} seed={i + 1} now={now} drawn={drawn} call={call} />
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      {withdrawn.length > 0 && (
+        <button type="button" className="btn small ghost" onClick={() => setShowWithdrawn((v) => !v)}>
+          {showWithdrawn ? "Hide" : "Show"} {withdrawn.length} withdrawn
+        </button>
+      )}
+      {showWithdrawn && (
+        <ul className="reg-teams small">
+          {withdrawn.map((e) => (
+            <li key={e.id}>
+              {e.members.map((m) => m.name ?? m.email ?? "open").join(" / ")} <span className="muted">· {e.withdrawnReason}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function EntryRow({
+  e,
+  seed,
+  now,
+  drawn,
+  call,
+  move,
+  first,
+  last,
+}: {
+  e: AdminEntry;
+  seed: number;
+  now: number;
+  drawn: boolean;
+  call: Call;
+  move?: (dir: -1 | 1) => void;
+  first?: boolean;
+  last?: boolean;
+}) {
+  const { can } = useStore();
+  const R = useRegPath();
+  const path = `${R}/entries/${e.id}/admin`;
+  const hoursLeft = e.holdExpiresAt ? Math.max(0, Math.round((e.holdExpiresAt - now) / 3_600_000)) : null;
+  return (
+    <tr className={e.confirmed ? "" : "unconfirmed"}>
+      <td>
+        {seed}
+        {move && !drawn && (
+          <span className="seed-move">
+            <button type="button" aria-label="Move up" disabled={first} onClick={() => move(-1)}>
+              ▲
+            </button>
+            <button type="button" aria-label="Move down" disabled={last} onClick={() => move(1)}>
+              ▼
+            </button>
+          </span>
+        )}
+      </td>
+      <td>
+        {e.members.map((m) => (
+          <div key={m.memberId}>
+            {m.status === "accepted" ? (
+              <>
+                {m.name} <span className="muted small">{m.email}</span>{" "}
+                {m.paid ? (
+                  <span className="ok small">✓ paid</span>
+                ) : (
+                  !drawn && (
+                    <button type="button" className="link small" onClick={() => call("POST", path, { action: "markPaid", memberId: m.memberId })}>
+                      mark paid at desk
+                    </button>
+                  )
+                )}
+              </>
+            ) : (
+              <span className="muted">{m.status === "invited" ? `invited${m.email ? ` (${m.email})` : ""}` : "partner needed"}</span>
+            )}
+          </div>
+        ))}
+      </td>
+      <td>
+        {e.state === "waitlisted" ? (
+          <span className="pill pill-awaiting_confirm">waitlist</span>
+        ) : e.confirmed ? (
+          <span className="pill pill-ready">confirmed</span>
+        ) : (
+          <span className="pill pill-called">held · {hoursLeft}h</span>
+        )}
+      </td>
+      <td className="actions">
+        {!drawn && e.state === "waitlisted" && (
+          <button type="button" className="btn small" onClick={() => call("POST", path, { action: "promote" })}>
+            Give spot
+          </button>
+        )}
+        {!drawn && e.state === "active" && !e.confirmed && (
+          <button type="button" className="btn small ghost" onClick={() => call("POST", path, { action: "extendHold" })}>
+            Extend hold
+          </button>
+        )}
+        {!drawn && can("registration.refund") && (
+          <button
+            type="button"
+            className="btn small ghost"
+            onClick={() => {
+              const paid = e.members.some((m) => m.paidCents > 0);
+              if (!confirm(`Withdraw ${e.members.map((m) => m.name ?? "open").join(" / ")}?`)) return;
+              const refund = paid ? confirm("Refund what they paid? OK = refund, Cancel = keep the money.") : false;
+              call("POST", path, { action: "withdraw", refund });
+            }}
+          >
+            Withdraw
+          </button>
+        )}
+      </td>
+    </tr>
+  );
+}

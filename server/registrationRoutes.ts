@@ -1,0 +1,240 @@
+import express, { type Express, type Request, type Response } from "express";
+import type { PublicUser } from "../src/shared/api";
+import type { DB } from "./db";
+import type { Hub } from "./app";
+import type { PushService } from "./push";
+import { emails, sendQuietly, type Mailer } from "./mail";
+import { StripeProvider, type PaymentProvider } from "./payments";
+import * as reg from "./registration";
+import type { Permission } from "../src/shared/permissions";
+import { audit, HttpError, requirePerm } from "./tournaments";
+
+type Req = Request & { user?: PublicUser | null };
+const tidOf = (req: Request) => String(req.params.tid);
+const idOf = (req: Request, k = "id") => String(req.params[k]);
+
+/** Wraps a handler so thrown HttpErrors become JSON responses. */
+const handle =
+  (fn: (req: Req, res: Response) => unknown | Promise<unknown>) =>
+  async (req: Req, res: Response) => {
+    try {
+      const out = await fn(req, res);
+      if (!res.headersSent) res.json({ ok: true, ...(out as object) });
+    } catch (e) {
+      if (!(e instanceof HttpError)) console.error(e);
+      res.status(e instanceof HttpError ? e.status : 500).json({ ok: false, error: e instanceof HttpError ? e.message : "Something went wrong." });
+    }
+  };
+
+function needUser(req: Req): PublicUser {
+  if (!req.user) throw new HttpError(401, "Sign in first.");
+  return req.user;
+}
+function needPerm(db: DB, req: Req, perm: Permission): PublicUser {
+  const u = needUser(req);
+  requirePerm(db, tidOf(req), u.id, perm);
+  return u;
+}
+
+/** Emails the receipt for an order that has just been paid. */
+export function sendReceipt(db: DB, mail: Mailer | null | undefined, orderId: string, baseUrl: string | undefined) {
+  if (!mail) return;
+  const r = reg.receiptData(db, orderId);
+  if (!r) return;
+  const url = `${baseUrl ?? ""}/t/${encodeURIComponent(r.tournamentId)}/register`;
+  sendQuietly(mail, emails.receipt(r.to, { ...r, url }));
+}
+
+/** Stripe's webhook needs the raw body for signature checks, so mount it before express.json(). */
+export function mountStripeWebhook(app: Express, db: DB, provider: PaymentProvider | null, opts: { mail?: Mailer | null; publicUrl?: string } = {}) {
+  app.post("/api/payments/stripe/webhook", express.raw({ type: "application/json", limit: "1mb" }), async (req, res) => {
+    if (!(provider instanceof StripeProvider)) return res.status(404).json({ ok: false, error: "Not found." });
+    let event;
+    try {
+      event = provider.verifyWebhook(req.body as Buffer, req.headers["stripe-signature"] as string | undefined);
+    } catch {
+      return res.status(400).json({ ok: false, error: "Bad signature." });
+    }
+    try {
+      if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
+        const s = event.data.object;
+        const orderId = s.metadata?.orderId;
+        if (orderId && s.payment_status === "paid") {
+          const pi = typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? null);
+          if (await reg.markOrderPaid(db, orderId, pi, provider)) sendReceipt(db, opts.mail, orderId, opts.publicUrl ?? `https://${req.headers.host}`);
+        }
+      } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
+        const orderId = event.data.object.metadata?.orderId;
+        if (orderId) reg.cancelOrder(db, orderId);
+      }
+      res.json({ received: true });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ ok: false }); // Stripe retries
+    }
+  });
+}
+
+export function mountRegistration(
+  app: Express,
+  db: DB,
+  hub: Hub,
+  provider: PaymentProvider | null,
+  opts: { publicUrl?: string; push?: PushService | null; mail?: Mailer | null },
+) {
+  const base = (req: Request) => opts.publicUrl ?? `${req.protocol}://${req.headers.host}`;
+  const mail = opts.mail ?? null;
+  /** Emails the partner their invite link, when the captain gave an address. */
+  const emailInvite = (req: Request, email: unknown, inviteUrl: string | null) => {
+    if (!mail || !inviteUrl || typeof email !== "string" || !email.trim()) return;
+    const info = reg.inviteInfo(db, inviteUrl.split("/").pop());
+    const currency = reg.getSettings(db, info.tournamentId).currency;
+    sendQuietly(
+      mail,
+      emails.invite(email.trim().toLowerCase(), {
+        captain: info.captain ?? "Your partner",
+        division: info.division,
+        tournament: info.tournamentName ?? "a tournament",
+        feeCents: info.feeCents,
+        currency,
+        url: `${base(req)}${inviteUrl}`,
+      }),
+    );
+  };
+  const R = "/api/tournaments/:tid/registration";
+
+  // Sign-up alerts: compare active entries before and after every registration change
+  // (register, partner accepts an invite, waitlist promotion) and tell followers.
+  const push = opts.push;
+  if (push)
+    app.use([R, "/api/invites"], (req, res, next) => {
+      if (req.method === "GET") return next();
+      const before = reg.signupSnapshot(db);
+      res.on("finish", () => {
+        if (res.statusCode >= 400) return;
+        const alerts = reg.signupAlerts(before, reg.signupSnapshot(db));
+        push.notifySignups(alerts).catch((e) => console.error("signup push failed", e));
+      });
+      next();
+    });
+
+  // ---- Everyone ----
+  app.get(R, handle((req) => reg.overview(db, tidOf(req), provider)));
+
+  app.get(`${R}/mine`, handle((req) => reg.mine(db, tidOf(req), needUser(req))));
+
+  app.post(
+    `${R}/register`,
+    handle((req) => {
+      const out = reg.register(db, tidOf(req), needUser(req), req.body ?? {});
+      emailInvite(req, req.body?.partnerEmail, out.inviteUrl);
+      return { ...out, invitedByEmail: !!mail && !!out.inviteUrl };
+    }),
+  );
+
+  app.post(
+    `${R}/entries/:id/partner`,
+    handle((req) => {
+      const out = reg.invitePartner(db, tidOf(req), needUser(req), idOf(req), req.body?.email);
+      emailInvite(req, req.body?.email, out.inviteUrl);
+      return { ...out, invitedByEmail: !!mail && typeof req.body?.email === "string" && !!req.body.email.trim() };
+    }),
+  );
+
+  app.post(
+    `${R}/entries/:id/withdraw`,
+    handle((req) => reg.withdraw(db, tidOf(req), needUser(req), idOf(req), { byDirector: false }, provider)),
+  );
+
+  app.post(
+    `${R}/checkout`,
+    handle((req) => reg.checkout(db, tidOf(req), needUser(req), provider, base(req))),
+  );
+
+  // ---- Partner invites (token in the link is the only proof) ----
+  app.get("/api/invites/:token", handle((req) => ({ invite: reg.inviteInfo(db, idOf(req, "token")) })));
+  app.post(
+    "/api/invites/:token",
+    handle((req) => {
+      if (req.body?.action === "decline") return reg.declineInvite(db, idOf(req, "token"));
+      return reg.acceptInvite(db, needUser(req), idOf(req, "token"));
+    }),
+  );
+
+  // ---- Test payment page (development only) ----
+  const testOrder = (req: Req) => {
+    if (provider?.name !== "test") throw new HttpError(404, "Not found.");
+    const u = needUser(req);
+    const o = reg.getOrder(db, idOf(req));
+    if (!o || o.user_id !== u.id) throw new HttpError(404, "Order not found.");
+    return o;
+  };
+  app.get(
+    "/api/payments/test/:id",
+    handle((req) => {
+      const o = testOrder(req);
+      const items = db.prepare("SELECT description, amount_cents AS amountCents FROM order_items WHERE order_id = ?").all(o.id);
+      return { order: { id: o.id, status: o.status, amountCents: o.amount_cents, currency: o.currency, tournamentId: o.tournament_id, items } };
+    }),
+  );
+  app.post(
+    "/api/payments/test/:id",
+    handle(async (req) => {
+      const o = testOrder(req);
+      if (o.status !== "pending") throw new HttpError(400, `This order is already ${o.status}.`);
+      if (req.body?.action === "cancel") reg.cancelOrder(db, o.id);
+      else if (await reg.markOrderPaid(db, o.id, `test_pay_${o.id}`, provider)) sendReceipt(db, mail, o.id, base(req));
+      return { tournamentId: o.tournament_id };
+    }),
+  );
+
+  // ---- Directors ----
+  app.get(`${R}/admin`, handle((req) => (needPerm(db, req, "registration.desk"), reg.adminView(db, tidOf(req), provider))));
+
+  app.put(`${R}/settings`, handle((req) => (needPerm(db, req, "registration.setup"), { settings: reg.updateSettings(db, tidOf(req), req.body ?? {}) })));
+
+  app.post(`${R}/divisions`, handle((req) => (needPerm(db, req, "registration.setup"), { id: reg.createDivision(db, tidOf(req), req.body) })));
+
+  app.patch(`${R}/divisions/:id`, handle((req) => (needPerm(db, req, "registration.setup"), reg.updateDivision(db, tidOf(req), idOf(req), req.body ?? {}))));
+
+  app.delete(`${R}/divisions/:id`, handle((req) => (needPerm(db, req, "registration.setup"), reg.deleteDivision(db, tidOf(req), idOf(req)))));
+
+  app.put(`${R}/divisions/:id/seeds`, handle((req) => (needPerm(db, req, "registration.desk"), reg.setSeeds(db, tidOf(req), idOf(req), req.body?.entryIds))));
+
+  app.post(
+    `${R}/divisions/:id/draw`,
+    handle((req) => {
+      const u = needPerm(db, req, "registration.desk");
+      const tid = tidOf(req);
+      const out = reg.drawDivision(db, tid, idOf(req));
+      audit(db, tid, u.id, { type: "drawDivision", divisionId: idOf(req) }, null);
+      hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state });
+      return { eventId: out.eventId, teams: out.teams };
+    }),
+  );
+
+  app.post(
+    `${R}/entries/:id/admin`,
+    handle(async (req) => {
+      const b = req.body ?? {};
+      const u = needPerm(db, req, b.action === "withdraw" ? "registration.refund" : "registration.desk");
+      const tid = tidOf(req);
+      audit(db, tid, u.id, { type: "registrationAdmin", entryId: idOf(req), ...b }, null);
+      switch (b.action) {
+        case "markPaid":
+          sendReceipt(db, mail, await reg.recordManualPayment(db, tid, String(b.memberId ?? "")), base(req));
+          return {};
+        case "withdraw":
+          return reg.withdraw(db, tid, u, idOf(req), { byDirector: true, refund: b.refund !== false }, provider);
+        case "promote":
+          reg.promoteEntry(db, tid, idOf(req));
+          return {};
+        case "extendHold":
+          reg.extendHold(db, tid, idOf(req));
+          return {};
+        default:
+          throw new HttpError(400, "Unknown action.");
+      }
+    }),
+  );
+}

@@ -1,0 +1,635 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
+import { formatMoney, type MyEntry, type MyRegistration, type PublicDivision, type RegistrationOverview } from "../shared/api";
+import { api, useStore } from "../store";
+import { useSession } from "../session";
+import { EmptyState, FollowEventButton } from "../ui/components";
+
+/** Registration API for the tournament on screen. */
+const useRegPath = () => `/api/tournaments/${encodeURIComponent(useStore().tid)}/registration`;
+type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+
+function timeLeft(at: number, now: number) {
+  const ms = at - now;
+  if (ms <= 0) return "expired";
+  const h = Math.floor(ms / 3_600_000);
+  if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}h left`;
+  if (h >= 1) return `${h}h ${Math.floor((ms % 3_600_000) / 60_000)}m left`;
+  return `${Math.max(1, Math.floor(ms / 60_000))}m left`;
+}
+
+function deadline(ms: number) {
+  return new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+/** Loads and refreshes this page's registration data. */
+function useRegistration(signedIn: boolean) {
+  const R = useRegPath();
+  const [overview, setOverview] = useState<RegistrationOverview | null>(null);
+  const [mine, setMine] = useState<MyRegistration | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reload = useCallback(async () => {
+    const [o, m] = await Promise.all([
+      api<RegistrationOverview & { ok?: boolean; error?: string }>("GET", R),
+      signedIn ? api<MyRegistration & { ok?: boolean }>("GET", `${R}/mine`) : Promise.resolve(null),
+    ]);
+    if (o.data.ok === false) setError(o.data.error ?? "Couldn't load registration.");
+    else setOverview(o.data);
+    setMine(m && m.data.ok !== false ? m.data : null);
+  }, [signedIn]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  return { overview, mine, error, reload };
+}
+
+export function RegisterPage() {
+  const R = useRegPath();
+  const { me, now, notify, refreshMe } = useStore();
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const { overview, mine, error, reload } = useRegistration(!!me.user);
+  const [paying, setPaying] = useState(false);
+  const navigate = useNavigate();
+
+  // Back from checkout. Stripe confirms payment by webhook, which can land a
+  // moment after the redirect, so check a few times before giving up.
+  const paidOrder = params.get("paid");
+  const canceledOrder = params.get("canceled");
+  useEffect(() => {
+    if (canceledOrder) {
+      notify("Payment canceled. Nothing was charged.");
+      setParams({}, { replace: true });
+    }
+  }, [canceledOrder]);
+  useEffect(() => {
+    if (!paidOrder || !mine) return;
+    const order = mine.orders.find((o) => o.id === paidOrder);
+    if (order?.status === "paid") {
+      notify("Payment received. Thanks!");
+      setParams({}, { replace: true });
+      refreshMe();
+      return;
+    }
+    const t = setTimeout(reload, 1500);
+    return () => clearTimeout(t);
+  }, [paidOrder, mine]);
+
+  if (error) return <EmptyState>{error}</EmptyState>;
+  if (!overview) return <p className="muted">Loading…</p>;
+  const { settings } = overview;
+
+  const pay = async () => {
+    setPaying(true);
+    const { data } = await api<Res<{ url: string }>>("POST", `${R}/checkout`, {});
+    setPaying(false);
+    if (!data.ok) return notify(data.error);
+    // Stripe hosts its own page; the dev test page lives in this app.
+    if (data.url.startsWith("/")) navigate(data.url);
+    else window.location.assign(data.url);
+  };
+
+  const active = mine?.entries.filter((e) => e.state !== "withdrawn") ?? [];
+  const past = mine?.entries.filter((e) => e.state === "withdrawn") ?? [];
+
+  return (
+    <section className="reg">
+      <div className="page-head">
+        <h1>Registration</h1>
+        <span className={`pill ${settings.open ? "pill-ready" : "pill-final"}`}>{settings.open ? "Open" : "Closed"}</span>
+      </div>
+      <p className="muted reg-terms">
+        {settings.entryFeeCents > 0 && <>Tournament entry {formatMoney(settings.entryFeeCents, settings.currency)} per player, plus each division's fee. </>}
+        Each player pays their own share. Your spot is held for {settings.holdHours} hours until your team is complete and paid.{" "}
+        {settings.refundUntil ? <>Full refunds if you withdraw by {deadline(settings.refundUntil)}.</> : <>Full refunds if you withdraw before brackets are drawn.</>}
+      </p>
+
+      {paidOrder && <p className="card note">Confirming your payment…</p>}
+
+      {me.user && mine && (active.length > 0 || mine.owedCents > 0 || past.length > 0) && (
+        <div className="card reg-mine">
+          <h2>Your registrations</h2>
+          {active.map((e) => (
+            <MyEntryRow key={e.id} entry={e} now={now} onChange={reload} />
+          ))}
+          {mine.owedCents > 0 && (
+            <div className="reg-owed">
+              <ul>
+                {mine.owed.map((o, i) => (
+                  <li key={i}>
+                    <span>{o.description}</span>
+                    <span>{formatMoney(o.amountCents, mine.currency)}</span>
+                  </li>
+                ))}
+                <li className="total">
+                  <span>Total due</span>
+                  <span>{formatMoney(mine.owedCents, mine.currency)}</span>
+                </li>
+              </ul>
+              {overview.payments === "off" ? (
+                <p className="note">Online payment isn't available. Pay the director at check-in.</p>
+              ) : (
+                <button type="button" className="btn primary" disabled={paying} onClick={pay}>
+                  {paying ? "Opening checkout…" : `Pay ${formatMoney(mine.owedCents, mine.currency)}`}
+                </button>
+              )}
+              {overview.payments === "test" && <p className="muted small">Test mode: no real money is taken.</p>}
+            </div>
+          )}
+          {mine.orders.length > 0 && (
+            <details className="reg-history">
+              <summary>Payments ({mine.orders.length})</summary>
+              <ul>
+                {mine.orders.map((o) => (
+                  <li key={o.id}>
+                    <span>
+                      {new Date(o.createdAt).toLocaleDateString()} · {o.items.map((i) => i.description).join(", ")}
+                    </span>
+                    <span>
+                      {formatMoney(o.amountCents, mine.currency)} {o.status === "pending" ? "(not completed)" : ""}
+                      {o.refundedCents > 0 && <span className="muted"> · {formatMoney(o.refundedCents, mine.currency)} refunded</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {past.length > 0 && (
+            <details className="reg-history">
+              <summary>Withdrawn ({past.length})</summary>
+              <ul>
+                {past.map((e) => (
+                  <li key={e.id}>
+                    <span>{e.division}</span>
+                    <span className="muted">{e.withdrawnReason}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+
+      {!me.user && settings.open && (
+        <p className="card note">
+          <Link to="/login" state={{ from: location.pathname }}>
+            Sign in
+          </Link>{" "}
+          or{" "}
+          <Link to="/signup" state={{ from: location.pathname }}>
+            create an account
+          </Link>{" "}
+          to register.
+        </p>
+      )}
+
+      <h2 className="section-title">Divisions</h2>
+      {overview.divisions.length === 0 && <EmptyState>No divisions yet.</EmptyState>}
+      <div className="reg-divisions">
+        {overview.divisions.map((d) => (
+          <DivisionCard
+            key={d.id}
+            division={d}
+            currency={settings.currency}
+            canRegister={settings.open && !!me.user && !mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
+            registered={!!mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
+            onRegistered={reload}
+          />
+        ))}
+      </div>
+
+      {overview.needPartners.length > 0 && (
+        <>
+          <h2 className="section-title">Looking for a partner</h2>
+          <p className="muted small">These players registered without a partner. Find them at the club, or ask them for their invite link.</p>
+          <ul className="card reg-partners">
+            {overview.needPartners.map((p, i) => (
+              <li key={i}>
+                <strong>{p.name}</strong> <span className="muted">· {p.division}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+function entryStatus(e: MyEntry, now: number): { label: string; cls: string; detail?: string } {
+  if (e.state === "waitlisted") return { label: `Waitlist #${e.waitlistPosition}`, cls: "pill-awaiting_confirm", detail: "You'll get a spot if one opens. Nothing to pay until then." };
+  if (e.confirmed) return { label: "Confirmed", cls: "pill-ready" };
+  const missing: string[] = [];
+  const partner = e.members.find((m) => m.role === "partner");
+  if (partner && partner.status !== "accepted") missing.push(partner.status === "invited" ? "partner to accept" : "a partner");
+  const unpaid = e.members.filter((m) => m.status === "accepted" && !m.paid).map((m) => m.name ?? "partner");
+  if (unpaid.length) missing.push(`payment from ${unpaid.join(" and ")}`);
+  return {
+    label: "Spot held",
+    cls: "pill-called",
+    detail: `Waiting for ${missing.join(", ")}${e.holdExpiresAt ? ` · ${timeLeft(e.holdExpiresAt, now)}` : ""}`,
+  };
+}
+
+function MyEntryRow({ entry: e, now, onChange }: { entry: MyEntry; now: number; onChange: () => void }) {
+  const R = useRegPath();
+  const { notify } = useStore();
+  const [invite, setInvite] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [editing, setEditing] = useState(false);
+  const status = entryStatus(e, now);
+  const partner = e.members.find((m) => m.role === "partner");
+
+  const makeInvite = async () => {
+    const { data } = await api<Res<{ inviteUrl: string; invitedByEmail: boolean }>>("POST", `${R}/entries/${e.id}/partner`, { email });
+    if (!data.ok) return notify(data.error);
+    if (data.invitedByEmail) notify(`Invite emailed to ${email.trim()}`);
+    setInvite(window.location.origin + data.inviteUrl);
+    setEditing(false);
+    onChange();
+  };
+  const withdraw = async () => {
+    if (!confirm(`Withdraw from ${e.division}?${e.members.length > 1 ? " Your partner will be withdrawn too." : ""}`)) return;
+    const { data } = await api<Res<{ refundedCents: number; errors: string[] }>>("POST", `${R}/entries/${e.id}/withdraw`, {});
+    if (!data.ok) return notify(data.error);
+    notify(data.refundedCents > 0 ? `Withdrawn. ${formatMoney(data.refundedCents)} refunded.` : "Withdrawn.");
+    if (data.errors.length) notify(`Some refunds need the director: ${data.errors[0]}`);
+    onChange();
+  };
+
+  return (
+    <div className="reg-entry">
+      <div className="reg-entry-head">
+        <strong>{e.division}</strong>
+        <span className={`pill ${status.cls}`}>{status.label}</span>
+      </div>
+      <p className="small">
+        {e.members.map((m, i) => (
+          <span key={i}>
+            {i > 0 && " / "}
+            {m.status === "accepted" ? (
+              <>
+                {m.name} <span className={m.paid ? "ok" : "muted"}>{m.paid ? "✓ paid" : "· unpaid"}</span>
+              </>
+            ) : m.status === "invited" ? (
+              <span className="muted">invited{m.inviteEmail ? ` (${m.inviteEmail})` : ""}</span>
+            ) : (
+              <span className="muted">partner needed</span>
+            )}
+          </span>
+        ))}
+      </p>
+      {status.detail && <p className="muted small">{status.detail}</p>}
+      {invite && (
+        <div className="reg-invite">
+          <span className="small">Send this link to your partner. It works once.</span>
+          <div className="row">
+            <input readOnly value={invite} onFocus={(ev) => ev.target.select()} aria-label="Invite link" />
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => navigator.clipboard?.writeText(invite).then(() => notify("Link copied"), () => notify("Select the link and copy it"))}
+            >
+              Copy
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="row">
+        {e.isCaptain && partner && partner.status !== "accepted" && !editing && (
+          <button type="button" className="btn small" onClick={() => setEditing(true)}>
+            {partner.status === "invited" ? "New invite link" : "Invite a partner"}
+          </button>
+        )}
+        <button type="button" className="btn small ghost" onClick={withdraw}>
+          Withdraw
+        </button>
+      </div>
+      {editing && (
+        <form
+          className="row"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            makeInvite();
+          }}
+        >
+          <input type="email" placeholder="Partner's email (optional, for your records)" value={email} onChange={(ev) => setEmail(ev.target.value)} />
+          <button type="submit" className="btn small primary">
+            Get link
+          </button>
+          <button type="button" className="btn small ghost" onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function DivisionCard({
+  division: d,
+  currency,
+  canRegister,
+  registered,
+  onRegistered,
+}: {
+  division: PublicDivision;
+  currency: string;
+  canRegister: boolean;
+  registered: boolean;
+  onRegistered: () => void;
+}) {
+  const R = useRegPath();
+  const { notify } = useStore();
+  const [open, setOpen] = useState(false);
+  const [partnerMode, setPartnerMode] = useState<"invite" | "later" | "looking">("invite");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [emailed, setEmailed] = useState<string | null>(null);
+  const full = d.spotsLeft === 0;
+
+  const submit = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    setBusy(true);
+    const { data } = await api<Res<{ state: string; inviteUrl: string | null; invitedByEmail: boolean }>>("POST", `${R}/register`, {
+      divisionId: d.id,
+      partnerEmail: d.teamSize === 2 && partnerMode === "invite" ? email : undefined,
+      lookingForPartner: partnerMode === "looking",
+    });
+    setBusy(false);
+    if (!data.ok) return notify(data.error);
+    notify(data.state === "waitlisted" ? `You're on the ${d.name} waitlist` : `Registered for ${d.name}`);
+    setEmailed(data.invitedByEmail ? email.trim() : null);
+    if (data.inviteUrl) setInviteUrl(window.location.origin + data.inviteUrl);
+    else setOpen(false);
+    onRegistered();
+  };
+
+  return (
+    <div className="card reg-division">
+      <div className="reg-entry-head">
+        <div>
+          <h3>{d.name}</h3>
+          <p className="muted small">
+            {d.teamSize === 2 ? "Doubles" : "Singles"} · {d.formatLabel}
+            {d.startsAt && <> · {d.startsAt}</>}
+          </p>
+        </div>
+        <div className="reg-fee">
+          <strong>{d.feeCents ? formatMoney(d.feeCents, currency) : "Free"}</strong>
+          {d.teamSize === 2 && d.feeCents > 0 && <span className="muted small">per player</span>}
+          <FollowEventButton eventId={d.followId} name={d.name} compact />
+        </div>
+      </div>
+      <div className="reg-capacity" aria-label={`${d.teams.length} of ${d.maxTeams} spots taken`}>
+        <div style={{ width: `${Math.min(100, (d.teams.length / d.maxTeams) * 100)}%` }} />
+      </div>
+      <p className="small">
+        {d.status === "drawn" ? (
+          <>
+            Bracket drawn · <Link to={`/events/${d.eventId}`}>View bracket</Link>
+          </>
+        ) : d.status === "closed" ? (
+          "Registration closed"
+        ) : full ? (
+          <>Full · {d.waitlist} on waitlist</>
+        ) : (
+          <>
+            {d.spotsLeft} of {d.maxTeams} spots left
+          </>
+        )}
+      </p>
+      {d.teams.length > 0 && (
+        <details>
+          <summary className="small">
+            {d.teams.length} {d.teamSize === 2 ? "teams" : "players"} ({d.teams.filter((t) => t.confirmed).length} confirmed)
+          </summary>
+          <ul className="reg-teams">
+            {d.teams.map((t, i) => (
+              <li key={i}>
+                {t.names.join(" / ")}
+                {t.needsPartner && <span className="muted"> / partner TBD</span>}
+                {t.confirmed && <span className="ok"> ✓</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {registered && <p className="small ok">You're registered</p>}
+      {canRegister && d.status === "open" && !open && (
+        <button type="button" className="btn primary" onClick={() => setOpen(true)}>
+          {full ? "Join waitlist" : "Register"}
+        </button>
+      )}
+      {open && !inviteUrl && (
+        <form className="form" onSubmit={submit}>
+          {d.teamSize === 2 && (
+            <fieldset className="reg-partner">
+              <legend>Partner</legend>
+              <label className="toggle">
+                <input type="radio" checked={partnerMode === "invite"} onChange={() => setPartnerMode("invite")} /> I have a partner. Give me an invite link for them.
+              </label>
+              {partnerMode === "invite" && (
+                <input type="email" placeholder="Partner's email (optional)" value={email} onChange={(ev) => setEmail(ev.target.value)} aria-label="Partner's email" />
+              )}
+              <label className="toggle">
+                <input type="radio" checked={partnerMode === "looking"} onChange={() => setPartnerMode("looking")} /> I need a partner. List me as looking.
+              </label>
+              <label className="toggle">
+                <input type="radio" checked={partnerMode === "later"} onChange={() => setPartnerMode("later")} /> I'll add my partner later.
+              </label>
+            </fieldset>
+          )}
+          {full && <p className="note">This division is full. You'll join the waitlist and won't be charged unless a spot opens.</p>}
+          <div className="row">
+            <button type="submit" className="btn primary" disabled={busy}>
+              {busy ? "Registering…" : full ? "Join waitlist" : "Register"}
+            </button>
+            <button type="button" className="btn ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {inviteUrl && (
+        <div className="reg-invite">
+          <span className="small">
+            {emailed ? (
+              <>
+                <strong>We emailed the invite to {emailed}.</strong> You can also send them this link. They sign in, accept, and pay their share.
+              </>
+            ) : (
+              <>
+                <strong>Send this link to your partner.</strong> They sign in, accept, and pay their share.
+              </>
+            )}
+          </span>
+          <div className="row">
+            <input readOnly value={inviteUrl} onFocus={(ev) => ev.target.select()} aria-label="Invite link" />
+            <button type="button" className="btn small" onClick={() => navigator.clipboard?.writeText(inviteUrl).then(() => notify("Link copied"))}>
+              Copy
+            </button>
+          </div>
+          <button
+            type="button"
+            className="btn small ghost"
+            onClick={() => {
+              setInviteUrl(null);
+              setOpen(false);
+            }}
+          >
+            Done
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---- Partner invite ---------------------------------------------------------
+
+export function InvitePage() {
+  const { token = "" } = useParams();
+  // Site-wide page (the link doesn't say which tournament); the invite does.
+  const { user, notify } = useSession();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [info, setInfo] = useState<{
+    tournamentId: string;
+    tournamentName?: string;
+    division: string;
+    captain: string | null;
+    feeCents: number;
+    entryFeeCents: number;
+    waitlisted: boolean;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<Res<{ invite: NonNullable<typeof info> }>>("GET", `/api/invites/${encodeURIComponent(token)}`).then(({ data }) =>
+      data.ok ? setInfo(data.invite) : setError(data.error),
+    );
+  }, [token]);
+
+  if (error) return <EmptyState>{error}</EmptyState>;
+  if (!info) return <p className="muted">Loading…</p>;
+
+  const respond = async (action: "accept" | "decline") => {
+    const { data } = await api<Res>("POST", `/api/invites/${encodeURIComponent(token)}`, { action });
+    if (!data.ok) return setError(data.error);
+    const register = `/t/${encodeURIComponent(info.tournamentId)}/register`;
+    notify(action === "accept" ? `You've joined ${info.captain ?? "your partner"}'s team` : "Invite declined", register);
+    navigate(register, { replace: true });
+  };
+
+  return (
+    <section className="auth">
+      <h1>Team invite</h1>
+      <div className="card form">
+        <p>
+          <strong>{info.captain ?? "A player"}</strong> invited you to play <strong>{info.division}</strong>
+          {info.tournamentName && (
+            <>
+              {" "}
+              at <strong>{info.tournamentName}</strong>
+            </>
+          )}{" "}
+          with them.
+        </p>
+        {(info.feeCents > 0 || info.entryFeeCents > 0) && (
+          <p className="muted small">
+            You pay after you accept: {info.feeCents > 0 ? `${formatMoney(info.feeCents)} for this division` : "no division fee"}
+            {info.entryFeeCents > 0 && `, plus the ${formatMoney(info.entryFeeCents)} tournament entry fee if you haven't paid it already`}.
+          </p>
+        )}
+        {info.waitlisted && <p className="note">This team is on the waitlist. You won't be charged unless it gets a spot.</p>}
+        {user ? (
+          <div className="row">
+            <button type="button" className="btn primary" onClick={() => respond("accept")}>
+              Accept as {user.name}
+            </button>
+            <button type="button" className="btn ghost" onClick={() => respond("decline")}>
+              Decline
+            </button>
+          </div>
+        ) : (
+          <p>
+            <Link className="btn primary" to="/login" state={{ from: location.pathname }}>
+              Sign in to accept
+            </Link>{" "}
+            <Link to="/signup" state={{ from: location.pathname }}>
+              or create an account
+            </Link>
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// ---- Test-mode payment page (development only) -----------------------------
+
+export function TestPayPage() {
+  const { orderId = "" } = useParams();
+  const navigate = useNavigate();
+  const [order, setOrder] = useState<{
+    tournamentId: string;
+    status: string;
+    amountCents: number;
+    currency: string;
+    items: { description: string; amountCents: number }[];
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api<Res<{ order: NonNullable<typeof order> }>>("GET", `/api/payments/test/${encodeURIComponent(orderId)}`).then(({ data }) =>
+      data.ok ? setOrder(data.order) : setError(data.error),
+    );
+  }, [orderId]);
+
+  if (error) return <EmptyState>{error}</EmptyState>;
+  if (!order) return <p className="muted">Loading…</p>;
+
+  const act = async (action: "pay" | "cancel") => {
+    setBusy(true);
+    const { data } = await api<Res>("POST", `/api/payments/test/${encodeURIComponent(orderId)}`, { action });
+    setBusy(false);
+    if (!data.ok) return setError(data.error);
+    const register = `/t/${encodeURIComponent(order.tournamentId)}/register`;
+    navigate(action === "pay" ? `${register}?paid=${orderId}` : `${register}?canceled=${orderId}`, { replace: true });
+  };
+
+  return (
+    <section className="auth">
+      <h1>Test checkout</h1>
+      <div className="card form">
+        <p className="note">Development test mode. No card is needed and no money moves. With Stripe set up, players see Stripe's checkout page here.</p>
+        <ul className="reg-owed-list">
+          {order.items.map((i, k) => (
+            <li key={k}>
+              <span>{i.description}</span>
+              <span>{formatMoney(i.amountCents, order.currency)}</span>
+            </li>
+          ))}
+          <li className="total">
+            <span>Total</span>
+            <span>{formatMoney(order.amountCents, order.currency)}</span>
+          </li>
+        </ul>
+        {order.status !== "pending" ? (
+          <p>This order is {order.status}.</p>
+        ) : (
+          <div className="row">
+            <button type="button" className="btn primary" disabled={busy} onClick={() => act("pay")}>
+              Complete test payment
+            </button>
+            <button type="button" className="btn ghost" disabled={busy} onClick={() => act("cancel")}>
+              Cancel
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

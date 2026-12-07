@@ -1,0 +1,42 @@
+import type { TournamentSummary } from "./api";
+import { timingOf, todayIso, type TournamentTiming } from "./dates";
+
+export interface Section {
+  key: string;
+  title: string;
+  items: { t: TournamentSummary; timing: TournamentTiming }[];
+  collapsed?: boolean;
+}
+
+/**
+ * Splits the list by date first, then by whether you're in it:
+ *
+ *   Your active tournaments   in progress today, and you're registered, linked as a player, or on staff
+ *   Playing right now         every other tournament in progress today
+ *   Your past tournaments     finished, and you were in it
+ *   Upcoming tournaments      not started yet (yours included, marked), then ones with no dates
+ *   Completed tournaments     everything else that's finished
+ *
+ * A tournament is only ever "active" or "playing" on the days it runs: one
+ * you're registered for next month is upcoming until its first day.
+ * Lists of what's on now or next run soonest first; finished ones, most recent first.
+ */
+export function sectionTournaments(list: TournamentSummary[], today = todayIso()): Section[] {
+  type Row = { t: TournamentSummary; timing: TournamentTiming };
+  const rows: Row[] = list.map((t) => ({ t, timing: timingOf(t.startDate, t.endDate, today) }));
+  const isMine = (r: Row) => r.t.entered || !!r.t.role;
+  const soonest = (a: Row, b: Row) =>
+    (a.t.startDate ?? "9999").localeCompare(b.t.startDate ?? "9999") || (a.t.endDate ?? "").localeCompare(b.t.endDate ?? "") || a.t.name.localeCompare(b.t.name);
+  const latest = (a: Row, b: Row) =>
+    (b.t.endDate ?? "").localeCompare(a.t.endDate ?? "") || (b.t.startDate ?? "").localeCompare(a.t.startDate ?? "") || a.t.name.localeCompare(b.t.name);
+  const now = (r: Row) => r.timing === "in_progress";
+  const done = (r: Row) => r.timing === "completed";
+  const later = (r: Row) => r.timing === "upcoming" || r.timing === "unscheduled";
+  return [
+    { key: "active", title: "Your active tournaments", items: rows.filter((r) => now(r) && isMine(r)).sort(soonest) },
+    { key: "playing", title: "Playing right now", items: rows.filter((r) => now(r) && !isMine(r)).sort(soonest) },
+    { key: "past", title: "Your past tournaments", items: rows.filter((r) => done(r) && isMine(r)).sort(latest) },
+    { key: "upcoming", title: "Upcoming tournaments", items: rows.filter(later).sort(soonest) },
+    { key: "completed", title: "Completed tournaments", items: rows.filter((r) => done(r) && !isMine(r)).sort(latest), collapsed: true },
+  ].filter((s) => s.items.length > 0);
+}

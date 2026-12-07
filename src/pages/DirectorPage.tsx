@@ -1,0 +1,221 @@
+import { useEffect, useState } from "react";
+import { Link } from "../nav";
+import type { Settings } from "../engine/types";
+import { DEMO_TOURNAMENT_ID, type PlayerRosterEntry } from "../shared/api";
+import { ROLE_LABELS } from "../shared/permissions";
+import { useStore } from "../store";
+import { EmptyState, MatchCard } from "../ui/components";
+import { eventProgress } from "../ui/helpers";
+
+export function DirectorPage() {
+  const { tid, state, resolver, viewer, perform, notify, me, role, can } = useStore();
+  const [roster, setRoster] = useState<PlayerRosterEntry[] | null>(null);
+  const [rosterFilter, setRosterFilter] = useState("");
+  const isDirector = viewer.role === "director";
+
+  useEffect(() => {
+    if (!isDirector) return;
+    fetch(`/api/tournaments/${encodeURIComponent(tid)}/roster`, { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setRoster)
+      .catch(() => setRoster([]));
+    // refresh when players change (e.g. a new bracket adds players)
+  }, [isDirector, tid, Object.keys(state.players).length]);
+
+  if (!isDirector)
+    return (
+      <EmptyState>
+        {me.user ? "Your account isn't a director for this tournament." : <>Directors need to <Link to="/login">sign in</Link>.</>}
+      </EmptyState>
+    );
+
+  const all = resolver.allMatches();
+  const attention = all.filter((v) => v.status === "disputed" || v.status === "conflict");
+  const unconfirmed = all.filter((v) => v.status === "awaiting_confirm");
+  const setSetting = async <K extends keyof Settings>(k: K, v: Settings[K]) => {
+    const res = await perform({ type: "updateSettings", settings: { [k]: v } });
+    if (!res.ok) notify(res.error);
+  };
+  const run = async (action: Parameters<typeof perform>[0]) => {
+    const res = await perform(action);
+    notify(res.ok ? (res.message ?? "Done") : res.error);
+  };
+
+  return (
+    <section>
+      <div className="page-head">
+        <h1>
+          Director <span className="muted small">· {role ? ROLE_LABELS[role] : ""}</span>
+        </h1>
+        <Link to="/director/settings" className="btn small">
+          Tournament settings
+        </Link>
+      </div>
+
+      {state.events.length === 0 && (
+        <div className="card hero">
+          <h2>Get {state.name} ready</h2>
+          <p className="muted">
+            Add brackets directly with <strong>+ New bracket</strong> (type in the teams), or open{" "}
+            <Link to="/director/registration">registration</Link> so players sign up and pay, then draw brackets from the entries. Courts, name and
+            dates are in <Link to="/director/settings">Tournament settings</Link>.
+          </p>
+        </div>
+      )}
+
+      <h2 className="section-title">Needs you ({attention.length})</h2>
+      {attention.length ? (
+        <div className="match-grid">
+          {attention.map((v) => (
+            <MatchCard key={v.def.id} v={v} showEvent />
+          ))}
+        </div>
+      ) : (
+        <p className="muted">No disputes or corrected scores to fix.</p>
+      )}
+
+      <h2 className="section-title">Waiting for the other team to confirm ({unconfirmed.length})</h2>
+      {unconfirmed.length ? (
+        <div className="match-grid">
+          {unconfirmed.map((v) => (
+            <MatchCard key={v.def.id} v={v} showEvent />
+          ))}
+        </div>
+      ) : (
+        <p className="muted">Nothing waiting.</p>
+      )}
+
+      <h2 className="section-title">Settings</h2>
+      <div className="card settings">
+        <label className="toggle">
+          <input type="checkbox" checked={state.settings.autoDispatch} onChange={(e) => setSetting("autoDispatch", e.target.checked)} />
+          Automatically send ready matches to free courts
+        </label>
+        <label>
+          Minimum rest between matches (minutes)
+          <input
+            type="number"
+            min={0}
+            max={120}
+            defaultValue={state.settings.restMinutes}
+            key={`rest-${state.settings.restMinutes}`}
+            onBlur={(e) => setSetting("restMinutes", Math.max(0, Number(e.target.value)))}
+          />
+        </label>
+        <label>
+          Auto-confirm player scores after (minutes)
+          <input
+            type="number"
+            min={1}
+            max={120}
+            defaultValue={state.settings.autoConfirmMinutes}
+            key={`ac-${state.settings.autoConfirmMinutes}`}
+            onBlur={(e) => setSetting("autoConfirmMinutes", Math.max(1, Number(e.target.value)))}
+          />
+        </label>
+      </div>
+
+      <div className="page-head">
+        <h2>Brackets</h2>
+        <div className="row gap">
+          <Link to="/director/registration" className="btn small">
+            Registration &amp; payments
+          </Link>
+          <Link to="/director/new-event" className="btn small primary">
+            + New bracket
+          </Link>
+        </div>
+      </div>
+      <ul className="event-list compact">
+        {state.events.map((e) => {
+          const p = eventProgress(resolver, e.id);
+          return (
+            <li key={e.id} className="event-row static">
+              <div className="event-row-main">
+                <Link to={`/events/${e.id}`}>
+                  <strong>{e.name}</strong>
+                </Link>
+                <span className="muted small">
+                  {e.formatLabel} · {p.done}/{p.total} played
+                </span>
+              </div>
+              {can("brackets.delete") && (
+                <button
+                  type="button"
+                  className="btn small ghost danger"
+                  onClick={() => {
+                    if (window.confirm(`Delete ${e.name} and all its scores? This can't be undone.`)) run({ type: "removeEvent", eventId: e.id });
+                  }}
+                >
+                  Delete
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="page-head">
+        <h2>Players and claim codes</h2>
+      </div>
+      <p className="muted small">
+        Give each player their code. They enter it when they create an account (or under Account) to link it to their player profile, so they can
+        enter and confirm their own scores.
+      </p>
+      <input
+        type="search"
+        className="roster-filter"
+        placeholder="Filter players"
+        aria-label="Filter players"
+        value={rosterFilter}
+        onChange={(e) => setRosterFilter(e.target.value)}
+      />
+      {roster === null ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <table className="standings card roster">
+          <thead>
+            <tr>
+              <th>Player</th>
+              <th>Claim code</th>
+              <th>Account</th>
+            </tr>
+          </thead>
+          <tbody>
+            {roster
+              .filter((r) => r.name.toLowerCase().includes(rosterFilter.toLowerCase()))
+              .map((r) => (
+                <tr key={r.playerId}>
+                  <td>
+                    <Link to={`/players/${r.playerId}`}>{r.name}</Link>
+                  </td>
+                  <td>
+                    <code>{r.claimCode}</code>
+                  </td>
+                  <td className="small">{r.claimedBy ? `Linked (${r.claimedBy})` : <span className="muted">Not linked</span>}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      )}
+
+      <h2 className="section-title">{tid === DEMO_TOURNAMENT_ID ? "Demo tools" : "Testing tools"}</h2>
+      <div className="row gap wrap">
+        <button type="button" className="btn" onClick={() => run({ type: "simulateOnCourt" })}>
+          Finish all on-court matches (random scores)
+        </button>
+        {tid === DEMO_TOURNAMENT_ID && can("tournament.delete") && (
+          <button
+            type="button"
+            className="btn ghost danger"
+            onClick={() => {
+              if (window.confirm("Reset the demo tournament? All scores and brackets will be replaced for everyone.")) run({ type: "resetDemo" });
+            }}
+          >
+            Reset demo
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,163 @@
+import { Resolver } from "./resolve";
+import type { CourtAssignment, Id, MatchView, TournamentState } from "./types";
+
+// Court dispatcher. Whenever courts are free it picks the best ready matches:
+//  - earlier rounds first, so every bracket keeps moving (round-first also
+//    interleaves events instead of letting one event hog every court)
+//  - never a player who is already on a court
+//  - never a player who hasn't had their minimum rest
+// The director can always override by assigning or freeing courts by hand.
+
+export interface HeldMatch {
+  matchId: Id;
+  reason: string;
+}
+
+export interface DispatchResult {
+  state: TournamentState;
+  assigned: CourtAssignment[];
+  held: HeldMatch[];
+}
+
+export function playersOf(s: TournamentState, v: MatchView): Id[] {
+  const out: Id[] = [];
+  for (const t of [v.teamA, v.teamB]) if (t && s.teams[t]) out.push(...s.teams[t].playerIds);
+  return out;
+}
+
+export function busyPlayers(s: TournamentState, r: Resolver): Map<Id, Id> {
+  const busy = new Map<Id, Id>(); // playerId -> matchId
+  for (const matchId of Object.keys(s.assignments)) {
+    const v = r.view(matchId);
+    for (const p of playersOf(s, v)) busy.set(p, matchId);
+  }
+  return busy;
+}
+
+/** Most recent time each player finished a match. */
+export function lastFinished(s: TournamentState, r: Resolver): Map<Id, number> {
+  const last = new Map<Id, number>();
+  for (const [matchId, t] of Object.entries(s.finishedAt)) {
+    if (!s.matches[matchId]) continue;
+    for (const p of playersOf(s, r.view(matchId))) last.set(p, Math.max(last.get(p) ?? 0, t));
+  }
+  return last;
+}
+
+/** Formats a courts-open time like "Sun, Dec 7, 11:00 AM". */
+export function formatCallFrom(ms: number): string {
+  return new Date(ms).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+/** Short label for a start time, like "Sun 11:00 AM". */
+export function startLabel(ms: number): string {
+  return new Date(ms).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(",", "");
+}
+
+/** Why an event's matches can't be called automatically right now, or null if they can. */
+export function eventHold(s: TournamentState, eventId: Id, now: number): string | null {
+  const e = s.events.find((x) => x.id === eventId);
+  if (!e) return null;
+  if (e.paused) return `${e.name} is paused by the director`;
+  if (e.callFrom && now < e.callFrom) return `${e.name} starts ${formatCallFrom(e.callFrom)}`;
+  return null;
+}
+
+export function freeCourts(s: TournamentState) {
+  const used = new Set(Object.values(s.assignments).map((a) => a.courtId));
+  return s.courts.filter((c) => c.available && !used.has(c.id));
+}
+
+export function priorityOrder(s: TournamentState, ready: MatchView[]): MatchView[] {
+  const eventIndex = new Map(s.events.map((e, i) => [e.id, i]));
+  const stageOrder = (v: MatchView) => s.stages[v.def.stageId]?.order ?? 0;
+  const bracketRank = { POOL: 0, W: 0, L: 1, "3RD": 2, GF: 3, GF2: 4 } as const;
+  return [...ready].sort(
+    (x, y) =>
+      stageOrder(x) - stageOrder(y) ||
+      x.def.round - y.def.round ||
+      bracketRank[x.def.bracket] - bracketRank[y.def.bracket] ||
+      (eventIndex.get(x.def.eventId) ?? 0) - (eventIndex.get(y.def.eventId) ?? 0) ||
+      x.def.number - y.def.number,
+  );
+}
+
+export function dispatch(s: TournamentState, now: number): DispatchResult {
+  const r = new Resolver(s);
+  const courts = freeCourts(s);
+  const busy = busyPlayers(s, r);
+  const last = lastFinished(s, r);
+  const restMs = s.settings.restMinutes * 60_000;
+  const ready = priorityOrder(
+    s,
+    r.allMatches().filter((v) => v.status === "ready"),
+  );
+
+  const assignments = { ...s.assignments };
+  const assigned: CourtAssignment[] = [];
+  const held: HeldMatch[] = [];
+  const claimed = new Set<Id>(busy.keys());
+
+  const holds = new Map(s.events.map((e) => [e.id, eventHold(s, e.id, now)]));
+
+  for (const v of ready) {
+    const gate = holds.get(v.def.eventId);
+    if (gate) {
+      held.push({ matchId: v.def.id, reason: gate });
+      continue;
+    }
+    const players = playersOf(s, v);
+    const onCourt = players.find((p) => claimed.has(p));
+    if (onCourt) {
+      const where = busy.get(onCourt);
+      held.push({
+        matchId: v.def.id,
+        reason: `${s.players[onCourt]?.name ?? "A player"} is ${where ? `playing #${s.matches[where].number} in another event` : "already being called"}`,
+      });
+      continue;
+    }
+    const resting = players.find((p) => last.has(p) && now - last.get(p)! < restMs);
+    if (resting) {
+      const mins = Math.ceil((restMs - (now - last.get(resting)!)) / 60_000);
+      held.push({ matchId: v.def.id, reason: `${s.players[resting]?.name ?? "A player"} is resting (${mins} min left)` });
+      continue;
+    }
+    const court = courts.shift();
+    if (!court) {
+      held.push({ matchId: v.def.id, reason: "Waiting for a free court" });
+      continue;
+    }
+    const a: CourtAssignment = { matchId: v.def.id, courtId: court.id, calledAt: now };
+    assignments[v.def.id] = a;
+    assigned.push(a);
+    players.forEach((p) => claimed.add(p));
+  }
+
+  return { state: assigned.length ? { ...s, assignments } : s, assigned, held };
+}
+
+/** Rough forecast: minutes until a ready match is likely to start, given average match length. */
+export function estimateWaits(s: TournamentState, avgMatchMinutes: number, now: number): Map<Id, number> {
+  const r = new Resolver(s);
+  const out = new Map<Id, number>();
+  const courtFreeAt = s.courts
+    .filter((c) => c.available)
+    .map((c) => {
+      const a = Object.values(s.assignments).find((x) => x.courtId === c.id);
+      return a ? Math.max(now, a.calledAt + avgMatchMinutes * 60_000) : now;
+    })
+    .sort((x, y) => x - y);
+  if (!courtFreeAt.length) return out;
+  // Held events (scheduled later or paused) get no estimate; the UI shows their start time instead.
+  const ready = priorityOrder(
+    s,
+    r.allMatches().filter((v) => v.status === "ready" && !eventHold(s, v.def.eventId, now)),
+  );
+  for (const v of ready) {
+    const t = courtFreeAt.shift()!;
+    out.set(v.def.id, Math.max(0, Math.round((t - now) / 60_000)));
+    courtFreeAt.push(t + avgMatchMinutes * 60_000);
+    courtFreeAt.sort((x, y) => x - y);
+  }
+  return out;
+}
