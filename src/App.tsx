@@ -13,6 +13,7 @@ import { ROLE_LABELS } from "./shared/permissions";
 import { AccountPage, DevMailPage, ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage, VerifyEmailBanner, VerifyEmailPage } from "./pages/AuthPages";
 import { HomePage } from "./pages/HomePage";
 import { LandingPage } from "./pages/LandingPage";
+import { onJumpClick } from "./ui/jump";
 import { EventsPage } from "./pages/EventsPage";
 import { EventPage } from "./pages/EventPage";
 import { PlayerPage } from "./pages/PlayerPage";
@@ -243,7 +244,7 @@ function SiteLayout() {
 function Shell() {
   return (
     <>
-      <a className="skip-link" href="#main">
+      <a className="skip-link" href="#main" onClick={onJumpClick}>
         Skip to main content
       </a>
       <VerifyEmailBanner />

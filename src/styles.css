@@ -3124,6 +3124,9 @@ html[data-contrast="high"] .lp-final :focus-visible {
     grid-template-columns: 1fr;
   }
 }
+.lp-section[id]:focus {
+  outline: none; /* landing spot for the header links, not a control */
+}
 .lp-section[id] {
   scroll-margin-top: 72px; /* clears the sticky header when jumping from the nav */
 }

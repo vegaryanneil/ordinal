@@ -4,6 +4,7 @@ import { api, useSession } from "../session";
 import { DEMO_TOURNAMENT_ID, type TournamentSummary } from "../shared/api";
 import { DisplayMenu } from "../ui/display";
 import { Wordmark } from "../ui/Logo";
+import { jumpTo, onJumpClick } from "../ui/jump";
 
 // The front door for people who aren't signed in: what Ordinal is, and two ways in.
 // Players go find a tournament; organizers start a club and host one.
@@ -18,7 +19,7 @@ const todayLocal = () => {
 };
 
 /** Up to three tournaments people can sign up for right now. Hidden if there are none. */
-function OpenTournaments() {
+function OpenTournaments({ onLoaded }: { onLoaded: () => void }) {
   const [list, setList] = useState<TournamentSummary[]>([]);
   useEffect(() => {
     api<TournamentSummary[]>("GET", "/api/tournaments").then(
@@ -31,6 +32,7 @@ function OpenTournaments() {
             .sort((a, b) => Number(a.isDemo) - Number(b.isDemo) || (a.startDate ?? "9").localeCompare(b.startDate ?? "9"))
             .slice(0, 3),
         );
+        onLoaded();
       },
       () => {},
     );
@@ -127,6 +129,13 @@ const STEPS = [
 export function LandingPage() {
   const { user } = useSession();
   const signedIn = !!user;
+  // A shared link like /#organizers: jump there once the page has rendered, and again
+  // once the tournament cards above have loaded and pushed the section down.
+  const jumpToHash = () => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    if (id) requestAnimationFrame(() => jumpTo(id));
+  };
+  useEffect(jumpToHash, []);
   return (
     <div className="lp">
       <header className="lp-header">
@@ -135,8 +144,8 @@ export function LandingPage() {
             <Wordmark />
           </SiteLink>
           <nav className="lp-nav" aria-label="Main">
-            <a href="#players">Players</a>
-            <a href="#organizers">Organizers</a>
+            <a href="#players" onClick={onJumpClick}>Players</a>
+            <a href="#organizers" onClick={onJumpClick}>Organizers</a>
             <DisplayMenu />
             {!signedIn && (
               <SiteLink to="/login" className="btn small ghost lp-signin">
@@ -177,7 +186,7 @@ export function LandingPage() {
         </section>
 
         <div className="lp-wrap">
-          <OpenTournaments />
+          <OpenTournaments onLoaded={jumpToHash} />
 
           <section className="lp-section" id="players" aria-labelledby="lp-players">
             <p className="lp-eyebrow">For players</p>
