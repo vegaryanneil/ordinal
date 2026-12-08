@@ -208,6 +208,68 @@ h3 {
   align-items: center;
   gap: 8px;
 }
+.site-account {
+  flex-wrap: nowrap;
+}
+.site-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.site-menu {
+  position: relative;
+  display: none;
+}
+.site-menu-button {
+  min-width: 44px;
+  justify-content: center;
+}
+.site-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+}
+.site-menu-panel a {
+  padding: 12px 14px;
+  border-radius: 8px;
+  color: var(--text);
+  font-weight: 500;
+}
+.site-menu-panel a:hover,
+.site-menu-panel a:focus-visible {
+  background: var(--accent-soft);
+  text-decoration: none;
+}
+.site-menu-panel a[aria-current="page"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  .site-links {
+    display: none;
+  }
+  .site-menu {
+    display: block;
+  }
+  .site-account {
+    gap: 6px;
+  }
+  .site-user {
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 .live-dot {
   width: 8px;
   height: 8px;

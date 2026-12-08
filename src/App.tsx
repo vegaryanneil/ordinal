@@ -238,6 +238,63 @@ function TournamentLayout() {
   );
 }
 
+/** Phone-only menu button for the site header: holds the links that don't fit on one row. */
+function SiteMenu({ owner }: { owner: boolean }) {
+  const [open, setOpen] = useState(false);
+  const location = useRRLocation();
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => {
+    if (!open) return;
+    panel.current?.querySelector<HTMLElement>("a")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!panel.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
+  const current = (p: string) => (location.pathname === p ? "page" : undefined);
+  return (
+    <div className="site-menu">
+      <button ref={button} type="button" className="btn small ghost site-menu-button" aria-expanded={open} aria-controls="site-menu" aria-label="Menu" onClick={() => setOpen((v) => !v)}>
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+          {open ? (
+            <path d="M4 4l10 10M14 4L4 14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          ) : (
+            <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          )}
+        </svg>
+      </button>
+      {open && (
+        <div ref={panel} id="site-menu" className="site-menu-panel">
+          <SiteLink to="/tournaments" aria-current={current("/tournaments")}>
+            Tournaments
+          </SiteLink>
+          <SiteLink to="/find" aria-current={current("/find")}>
+            Find events
+          </SiteLink>
+          {owner && (
+            <SiteLink to="/admin" aria-current={current("/admin")}>
+              Users &amp; roles
+            </SiteLink>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Header for pages that aren't inside one tournament. */
 function SiteLayout() {
   const { user, siteRole } = useSession();
@@ -249,21 +306,23 @@ function SiteLayout() {
           <SiteLink to="/" className="brand" aria-label="Ordinal home">
             <Wordmark />
           </SiteLink>
-          <div className="account">
-            <SiteLink to="/tournaments" className="btn small ghost" aria-current={location.pathname === "/tournaments" ? "page" : undefined}>
-              Tournaments
-            </SiteLink>
-            <SiteLink to="/find" className="btn small ghost" aria-current={location.pathname === "/find" ? "page" : undefined}>
-              Find events
-            </SiteLink>
-            <DisplayMenu />
-            {siteRole === "owner" && (
-              <SiteLink to="/admin" className="btn small ghost">
-                Users &amp; roles
+          <div className="account site-account">
+            <nav className="site-links" aria-label="Site">
+              <SiteLink to="/tournaments" className="btn small ghost" aria-current={location.pathname === "/tournaments" ? "page" : undefined}>
+                Tournaments
               </SiteLink>
-            )}
+              <SiteLink to="/find" className="btn small ghost" aria-current={location.pathname === "/find" ? "page" : undefined}>
+                Find events
+              </SiteLink>
+              {siteRole === "owner" && (
+                <SiteLink to="/admin" className="btn small ghost">
+                  Users &amp; roles
+                </SiteLink>
+              )}
+            </nav>
+            <DisplayMenu />
             {user ? (
-              <SiteLink to="/account" className="btn small ghost">
+              <SiteLink to="/account" className="btn small ghost site-user">
                 {user.name.split(" ")[0]}
               </SiteLink>
             ) : user === null && !["/login", "/signup", "/forgot"].includes(location.pathname) ? (
@@ -271,6 +330,7 @@ function SiteLayout() {
                 Sign in
               </SiteLink>
             ) : null}
+            <SiteMenu owner={siteRole === "owner"} />
           </div>
         </div>
       </header>
