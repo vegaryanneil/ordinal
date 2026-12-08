@@ -44,6 +44,15 @@ export async function seedDemoStaff(db: DB, env: NodeJS.ProcessEnv = process.env
   const created: string[] = [];
   for (const a of DEMO_STAFF) {
     let user: { id: string } | undefined = findUserByEmail(db, a.email);
+    // No demo site owner on a public server: an owner can do anything, and its password
+    // was printed to the log. Take the role back from one made before this rule.
+    if (prod && a.siteRole === "owner") {
+      if (user) {
+        db.prepare("UPDATE users SET site_role = NULL WHERE id = ? AND site_role = 'owner'").run(user.id);
+        db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user.id);
+      }
+      continue;
+    }
     if (!user) {
       const pw = prod ? randomBytes(9).toString("base64url") : a.password;
       user = await createUser(db, a.email, a.name, pw);

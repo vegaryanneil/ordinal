@@ -141,14 +141,27 @@ export function parseCookies(header: string | undefined): Record<string, string>
   return out;
 }
 
-/** Simple in-memory limiter for sign-in attempts (per IP + email). */
+/** Simple in-memory limiter: at most `max` hits per key in a sliding window. */
 export class AttemptLimiter {
   private hits = new Map<string, number[]>();
+  private lastSweep = 0;
   constructor(
     private max = 10,
     private windowMs = 15 * 60_000,
   ) {}
+  /** Keys being tracked (for tests). */
+  get size() {
+    return this.hits.size;
+  }
+  /** Drops keys with no hits left in the window, so memory doesn't grow with every IP or email ever seen. */
+  private sweep(now: number) {
+    const due = now - this.lastSweep >= this.windowMs || (this.hits.size >= 10_000 && now - this.lastSweep >= 1000);
+    if (!due) return;
+    this.lastSweep = now;
+    for (const [k, times] of this.hits) if (!times.some((t) => now - t < this.windowMs)) this.hits.delete(k);
+  }
   allow(key: string, now = Date.now()): boolean {
+    this.sweep(now);
     const recent = (this.hits.get(key) ?? []).filter((t) => now - t < this.windowMs);
     if (recent.length >= this.max) {
       this.hits.set(key, recent);

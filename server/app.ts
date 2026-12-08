@@ -91,14 +91,36 @@ export class Hub {
     for (const ws of this.subs.get(tournamentId) ?? []) ws.close();
     this.subs.delete(tournamentId);
   }
+  /** Behind a proxy, read the client's address from X-Forwarded-For (the hop the proxy added). */
+  trustProxy = false;
+  /** Open sockets allowed per address. A venue's Wi-Fi can put hundreds of phones behind one. */
+  socketsPerIp = 300;
+  private perIp = new Map<string, number>();
+  private clientIp(req: IncomingMessage) {
+    const fwd = this.trustProxy ? String(req.headers["x-forwarded-for"] ?? "").split(",").pop()?.trim() : "";
+    return fwd || req.socket.remoteAddress || "";
+  }
   attach(server: Server) {
     const wss = new WebSocketServer({ server, path: "/api/ws", maxPayload: 1024 });
     wss.on("connection", (ws, req: IncomingMessage) => {
       const url = new URL(req.url ?? "", "http://x");
       const tid = url.searchParams.get("tournament") ?? "";
+      // Only real tournaments (every one is primed), and only so many sockets per address.
+      if (!this.last.has(tid)) return ws.close(1008, "Unknown tournament");
+      const ip = this.clientIp(req);
+      const open = this.perIp.get(ip) ?? 0;
+      if (open >= this.socketsPerIp) return ws.close(1013, "Too many connections");
+      this.perIp.set(ip, open + 1);
       if (!this.subs.has(tid)) this.subs.set(tid, new Set());
       this.subs.get(tid)!.add(ws);
-      ws.on("close", () => this.subs.get(tid)?.delete(ws));
+      ws.on("close", () => {
+        const set = this.subs.get(tid);
+        set?.delete(ws);
+        if (set && !set.size) this.subs.delete(tid);
+        const n = (this.perIp.get(ip) ?? 1) - 1;
+        if (n > 0) this.perIp.set(ip, n);
+        else this.perIp.delete(ip);
+      });
       ws.on("message", () => {
         /* clients don't send anything; ignore */
       });
@@ -112,6 +134,40 @@ export class Hub {
     const data = JSON.stringify(msg);
     for (const ws of this.subs.get(msg.tournamentId) ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(data);
   }
+}
+
+/**
+ * Headers on every response (API and, in production, the web app itself).
+ * The CSP allows only this site's own scripts, so an injected <script> or an
+ * inline event handler won't run. Payment and onboarding pages are reached by
+ * redirect, which the CSP doesn't restrict.
+ */
+export function securityHeaders(https: boolean): Record<string, string> {
+  const csp = [
+    "default-src 'self'",
+    "script-src 'self'",
+    // React sets inline style attributes (club colours, chart sizes).
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    // Live updates use a WebSocket back to this same site.
+    "connect-src 'self' ws: wss:",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+  return {
+    "Content-Security-Policy": csp,
+    "X-Frame-Options": "DENY", // older browsers that ignore frame-ancestors
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    ...(https ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" } : {}),
+  };
 }
 
 const tidOf = (req: Request) => String(req.params.tid);
@@ -138,12 +194,21 @@ export interface AppOptions {
   platformFeeCents?: number;
   /** How long to wait after a change before recalculating ratings (tests use 0). */
   ratingDelayMs?: number;
+  /** Override abuse limits (tests). */
+  limits?: { signupsPerIp?: number; loginsPerIp?: number; partnerEmailsPerUser?: number; socketsPerIp?: number };
 }
 
 export function createApp(db: DB, opts: AppOptions = {}) {
   const app = express();
   const hub = new Hub();
+  hub.trustProxy = !!opts.trustProxy;
+  if (opts.limits?.socketsPerIp) hub.socketsPerIp = opts.limits.socketsPerIp;
   const limiter = new AttemptLimiter();
+  // Per IP across every email: stops one machine trying a common password on many accounts.
+  // Generous, because a whole venue's Wi-Fi can share one address.
+  const loginIpLimiter = new AttemptLimiter(opts.limits?.loginsPerIp ?? 60, 15 * 60_000);
+  // New accounts per IP: each one sends an email and runs a slow password hash.
+  const signupLimiter = new AttemptLimiter(opts.limits?.signupsPerIp ?? 20, 60 * 60_000);
   const payments = opts.payments ?? null;
   const push = opts.push ?? null;
   const mail = opts.mail ?? null;
@@ -168,6 +233,10 @@ export function createApp(db: DB, opts: AppOptions = {}) {
 
   app.disable("x-powered-by");
   if (opts.trustProxy) app.set("trust proxy", 1); // exactly one proxy hop; don't trust client-supplied chains
+  app.use((_req, res, next) => {
+    for (const [k, v] of Object.entries(securityHeaders(!!opts.secureCookies))) res.setHeader(k, v);
+    next();
+  });
   // Signed by Stripe, not a browser: needs the raw body and no cookie/CSRF checks.
   mountStripeWebhook(app, db, payments, { mail, publicUrl: opts.publicUrl });
   app.use(express.json({ limit: "200kb" }));
@@ -222,8 +291,11 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.post("/api/auth/signup", async (req: Req, res) => {
     const { email = "", name = "", password = "", claimCode, tournamentId } = req.body ?? {};
     if (![email, name, password].every((v) => typeof v === "string")) return res.status(400).json({ ok: false, error: "Invalid request." });
+    if (!signupLimiter.allow(req.ip ?? "")) return res.status(429).json({ ok: false, error: "Too many new accounts from this network. Try again in an hour." });
     const err = validateSignup(email, name, password);
     if (err) return res.status(400).json({ ok: false, error: err });
+    // Reserved for the seeded demo accounts, which are marked as confirmed on start.
+    if (/@courtside\.test$/i.test(email.trim())) return res.status(400).json({ ok: false, error: "That email domain is reserved for the demo. Use your own email." });
     if (findUserByEmail(db, email)) return res.status(409).json({ ok: false, error: "An account with that email already exists. Sign in instead." });
     const user = await createUser(db, email, name, password);
     if (ownerEmails.length) applyOwnerEmails(db, ownerEmails);
@@ -245,7 +317,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.post("/api/auth/login", async (req: Req, res) => {
     const { email = "", password = "" } = req.body ?? {};
     if (typeof email !== "string" || typeof password !== "string") return res.status(400).json({ ok: false, error: "Invalid request." });
-    if (!limiter.allow(`${req.ip}|${email.toLowerCase()}`)) return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
+    if (!limiter.allow(`${req.ip}|${email.toLowerCase()}`) || !loginIpLimiter.allow(req.ip ?? "")) return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
     const row = findUserByEmail(db, email);
     // Always run a hash so response time doesn't reveal whether the email exists.
     const ok = row ? await verifyPassword(password, row.password_hash) : (await verifyPassword(password, "scrypt$AAAA$AAAA"), false);
@@ -269,6 +341,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     const t = consumeEmailToken(db, req.body?.token, "verify");
     if (!t) return res.status(400).json({ ok: false, error: "This link has expired or was already used. Sign in and send a new one from your account page." });
     markEmailVerified(db, t.userId);
+    if (ownerEmails.length) applyOwnerEmails(db, ownerEmails); // a confirmed owner address gets its role now
     res.json({ ok: true, email: t.email });
   });
 
@@ -296,6 +369,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     if (!t) return res.status(400).json({ ok: false, error: "This reset link has expired or was already used. Ask for a new one." });
     await setPassword(db, t.userId, password); // also signs out every other device
     markEmailVerified(db, t.userId); // the link proves they read this inbox
+    if (ownerEmails.length) applyOwnerEmails(db, ownerEmails);
     const s = createSession(db, t.userId);
     setSessionCookie(res, s.token, s.maxAgeMs);
     res.json({ ok: true });
@@ -402,6 +476,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     }
   };
   const createLimiter = new AttemptLimiter(10, 60 * 60_000);
+  const auditFailLimiter = new AttemptLimiter(200, 60 * 60_000);
 
   app.get("/api/tournaments", (req: Req, res) => {
     res.json(listTournaments(db, req.user?.id));
@@ -480,7 +555,9 @@ export function createApp(db: DB, opts: AppOptions = {}) {
       const status = e instanceof HttpError ? e.status : 500;
       const error = e instanceof HttpError ? e.message : "Something went wrong.";
       if (!(e instanceof HttpError)) console.error(e);
-      audit(db, tid, req.user?.id ?? null, req.body, error);
+      // Record refused actions only for signed-in users on real tournaments, and only so
+      // many per hour: otherwise anyone could fill the disk with junk audit rows.
+      if (req.user && status !== 404 && auditFailLimiter.allow(req.user.id)) audit(db, tid, req.user.id, req.body, error);
       res.status(status).json({ ok: false, error });
     }
   });
@@ -615,7 +692,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     }),
   );
 
-  mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail, sms, platformFeeCents: feeCents });
+  mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail, sms, platformFeeCents: feeCents, partnerEmailsPerUser: opts.limits?.partnerEmailsPerUser });
 
   // ---- Push notifications (no account needed) ----
   app.get("/api/push/key", (_req, res) => {

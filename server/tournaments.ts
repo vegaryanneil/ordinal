@@ -377,8 +377,14 @@ export function setSiteRole(db: DB, actorId: string, userId: unknown, roleRaw: u
 }
 
 /** Makes the accounts with these emails site owners (from the OWNER_EMAILS setting). */
+/**
+ * Makes the accounts with these emails site owners, but only once the address is
+ * confirmed: otherwise whoever signs up first with an owner's email would get the
+ * keys to the whole site.
+ */
 export function applyOwnerEmails(db: DB, emails: string[]) {
-  for (const e of emails) db.prepare("UPDATE users SET site_role = 'owner' WHERE lower(email) = ?").run(e.trim().toLowerCase());
+  for (const e of emails)
+    db.prepare("UPDATE users SET site_role = 'owner' WHERE lower(email) = ? AND email_verified_at IS NOT NULL").run(e.trim().toLowerCase());
 }
 
 /** Deletes a tournament and everything in it. Refused once money has changed hands, and for the demo. */

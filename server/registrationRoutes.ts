@@ -10,6 +10,7 @@ import { dashboard, paymentsCsv, registrationsCsv } from "./dashboard";
 import { emails, sendQuietly, type Mailer } from "./mail";
 import { StripeProvider, type PaymentProvider } from "./payments";
 import * as reg from "./registration";
+import { AttemptLimiter } from "./auth";
 import type { Permission } from "../src/shared/permissions";
 import { audit, HttpError, requirePerm } from "./tournaments";
 
@@ -88,8 +89,15 @@ export function mountRegistration(
   db: DB,
   hub: Hub,
   provider: PaymentProvider | null,
-  opts: { publicUrl?: string; push?: PushService | null; mail?: Mailer | null; sms?: SmsSender | null; platformFeeCents?: number },
+  opts: { publicUrl?: string; push?: PushService | null; mail?: Mailer | null; sms?: SmsSender | null; platformFeeCents?: number; partnerEmailsPerUser?: number },
 ) {
+  // Invite emails go to any address a player types, from our sending domain: cap them so
+  // nobody can use the site to send spam.
+  const inviteEmailLimiter = new AttemptLimiter(opts.partnerEmailsPerUser ?? 20, 60 * 60_000);
+  const checkInviteQuota = (user: PublicUser, email: unknown) => {
+    if (opts.mail && typeof email === "string" && email.trim() && !inviteEmailLimiter.allow(user.id))
+      throw new HttpError(429, "You've sent a lot of invites in the last hour. Try again later, or copy the invite link instead.");
+  };
   const base = (req: Request) => opts.publicUrl ?? `${req.protocol}://${req.headers.host}`;
   const mail = opts.mail ?? null;
   /** Emails the partner their invite link, when the captain gave an address. */
@@ -136,6 +144,7 @@ export function mountRegistration(
   app.post(
     `${R}/register`,
     handle((req) => {
+      checkInviteQuota(needUser(req), req.body?.partnerEmail);
       const out = reg.register(db, tidOf(req), needUser(req), req.body ?? {});
       emailInvite(req, req.body?.partnerEmail, out.inviteUrl);
       return { ...out, invitedByEmail: !!mail && !!out.inviteUrl };
@@ -145,6 +154,7 @@ export function mountRegistration(
   app.post(
     `${R}/entries/:id/partner`,
     handle((req) => {
+      checkInviteQuota(needUser(req), req.body?.email);
       const out = reg.invitePartner(db, tidOf(req), needUser(req), idOf(req), req.body?.email);
       emailInvite(req, req.body?.email, out.inviteUrl);
       return { ...out, invitedByEmail: !!mail && typeof req.body?.email === "string" && !!req.body.email.trim() };
