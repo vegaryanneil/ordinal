@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "../nav";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
-import type { ClubBrand, ClubDetail, ClubInviteInfo, ClubMember, ClubRole, PendingClubInvite } from "../shared/api";
+import { formatMoney, type ClubBrand, type ClubDetail, type ClubInviteInfo, type ClubMember, type ClubPayouts, type ClubRole, type PendingClubInvite } from "../shared/api";
 import { CLUB_COLORS, CLUB_ROLE_HELP, CLUB_ROLE_LABELS, CLUB_ROLES, clubInitials, textOn } from "../shared/clubs";
 import { TournamentSections } from "./TournamentsPage";
 
@@ -161,6 +161,7 @@ export function ClubPage() {
         <TournamentSections list={club.tournaments} />
       )}
 
+      {club.myRole === "admin" && <PayoutsCard slug={club.slug} name={club.name} />}
       {club.myRole === "admin" && (
         <BrandCard
           club={club}
@@ -500,5 +501,113 @@ export function MyClubsCard() {
         Start a club
       </Link>
     </div>
+  );
+}
+
+const PAYOUT_PILL = { none: ["Not set up", "pill-ev-done"], incomplete: ["Setup not finished", "pill-ready"], ready: ["Ready", "pill-ev-live"] } as const;
+
+/** Club admins: connect a Stripe account so entry fees go to the club. */
+function PayoutsCard({ slug, name }: { slug: string; name: string }) {
+  const [p, setP] = useState<ClubPayouts | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [params] = useSearchParams();
+  const path = `/api/clubs/${encodeURIComponent(slug)}/payouts`;
+  useEffect(() => {
+    api<Res<{ payouts: ClubPayouts }>>("GET", path).then(({ data }) => (data.ok ? setP(data.payouts) : setError(data.error)));
+  }, [path]);
+  if (!p) return error ? <p className="note error">{error}</p> : null;
+
+  const go = async (what: "onboard" | "dashboard") => {
+    setBusy(true);
+    const { data } = await api<Res<{ url: string | null }>>("POST", `${path}/${what}`, {});
+    setBusy(false);
+    if (!data.ok) return setError(data.error);
+    if (data.url) window.location.assign(data.url);
+  };
+  const [label, cls] = PAYOUT_PILL[p.state];
+  const fee = formatMoney(p.feeCents);
+  return (
+    <>
+      <h2 className="section-title">Payouts</h2>
+      <div className="card form payouts-card">
+        <div className="row director-row">
+          <span>
+            <strong>Card payments go to {name}</strong>
+            <br />
+            <span className="muted small">
+              {p.mode === "test" ? "Test mode: no real money moves." : "Through Stripe. Stripe pays out to the club's bank account on its own schedule."}
+            </span>
+          </span>
+          <span className={`pill ${cls}`}>{label}</span>
+        </div>
+        {!p.available ? (
+          <p className="muted small">Online payments aren&apos;t turned on for this site yet. Players can still pay at the desk.</p>
+        ) : (
+          <>
+            {params.get("payouts") === "done" && p.state !== "ready" && (
+              <p className="note">Stripe still needs a few details before the club can take payments. Continue setup to finish.</p>
+            )}
+            {params.get("payouts") === "retry" && <p className="note">That setup link expired. Continue setup to get a new one.</p>}
+            {p.state !== "ready" && (
+              <p className="muted small">Until this is done, players in the club&apos;s tournaments can&apos;t pay online; directors can still mark desk payments.</p>
+            )}
+            {p.state === "ready" && !p.payoutsEnabled && <p className="note">Payments work, but Stripe needs more details before it can send money to the bank.</p>}
+            <p className="muted small">
+              Ordinal&apos;s fee is {fee} per player per tournament, taken from the first payment each player makes. Refunds return the player&apos;s money from the
+              club&apos;s balance, and Ordinal&apos;s fee is refunded in proportion.
+            </p>
+            {error && <p className="note error">{error}</p>}
+            <div className="row gap">
+              {p.state !== "ready" && (
+                <button type="button" className="btn primary" disabled={busy} onClick={() => go("onboard")}>
+                  {p.state === "none" ? "Set up payouts with Stripe" : "Continue setup"}
+                </button>
+              )}
+              {p.state !== "none" && p.mode === "stripe" && (
+                <button type="button" className="btn" disabled={busy} onClick={() => go("dashboard")}>
+                  Open Stripe dashboard
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** /pay/test/connect/:slug: test-mode stand-in for Stripe's payout onboarding form. */
+export function TestConnectPage() {
+  const { slug = "" } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [error, setError] = useState<string | null>(null);
+  const back = params.get("return") ?? `/clubs/${slug}`;
+  const safeBack = back.startsWith("/") && !back.startsWith("//") ? back : `/clubs/${slug}`;
+  return (
+    <section className="auth">
+      <h1>Test payout setup</h1>
+      <div className="card form">
+        <p className="note">Development test mode. With Stripe set up, club admins fill in Stripe&apos;s form here (business details and a bank account). No real money moves.</p>
+        {error && <p className="note error">{error}</p>}
+        <div className="row">
+          <button
+            type="button"
+            className="btn primary"
+            onClick={async () => {
+              const { data } = await api<Res<object>>("POST", `/api/payments/test/connect/${encodeURIComponent(slug)}`, {});
+              if (!data.ok) return setError(data.error);
+              navigate(safeBack, { replace: true });
+            }}
+          >
+            Finish test setup
+          </button>
+          <Link to={safeBack} className="btn ghost">
+            Not now
+          </Link>
+        </div>
+      </div>
+    </section>
   );
 }

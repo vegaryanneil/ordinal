@@ -1,3 +1,4 @@
+import { accountUpdated } from "./payouts";
 import express, { type Express, type Request, type Response } from "express";
 import type { PublicUser } from "../src/shared/api";
 import type { DB } from "./db";
@@ -66,6 +67,10 @@ export function mountStripeWebhook(app: Express, db: DB, provider: PaymentProvid
       } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
         const orderId = event.data.object.metadata?.orderId;
         if (orderId) reg.cancelOrder(db, orderId);
+      } else if (event.type === "account.updated") {
+        // A club's Stripe account finished (or lost) the ability to take payments.
+        const a = event.data.object;
+        accountUpdated(db, a.id, { chargesEnabled: !!a.charges_enabled, payoutsEnabled: !!a.payouts_enabled, detailsSubmitted: !!a.details_submitted });
       }
       res.json({ received: true });
     } catch (e) {
@@ -80,7 +85,7 @@ export function mountRegistration(
   db: DB,
   hub: Hub,
   provider: PaymentProvider | null,
-  opts: { publicUrl?: string; push?: PushService | null; mail?: Mailer | null },
+  opts: { publicUrl?: string; push?: PushService | null; mail?: Mailer | null; platformFeeCents?: number },
 ) {
   const base = (req: Request) => opts.publicUrl ?? `${req.protocol}://${req.headers.host}`;
   const mail = opts.mail ?? null;
@@ -148,7 +153,7 @@ export function mountRegistration(
 
   app.post(
     `${R}/checkout`,
-    handle((req) => reg.checkout(db, tidOf(req), needUser(req), provider, base(req))),
+    handle((req) => reg.checkout(db, tidOf(req), needUser(req), provider, base(req), Date.now(), opts.platformFeeCents ?? 0)),
   );
 
   // ---- Partner invites (token in the link is the only proof) ----

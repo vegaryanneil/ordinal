@@ -2049,3 +2049,76 @@ details.tournament-section[open] > summary .section-title::before {
   flex: 1;
   min-width: 0;
 }
+
+/* ---- Check-in desk ---- */
+.toggle-row,
+.form label.toggle-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.toggle-row input {
+  margin-top: 4px;
+  flex: none;
+}
+.inline-field,
+.form label.inline-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.inline-field input {
+  width: 5rem;
+}
+.checkin-tools {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.checkin-tools input[type="search"] {
+  flex: 1;
+  min-width: 12rem;
+}
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.segmented button {
+  border: 0;
+  background: none;
+  color: var(--text);
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.segmented button + button {
+  border-left: 1px solid var(--border);
+}
+.segmented button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.checkin-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.checkin-waits {
+  display: grid;
+  gap: 8px;
+}
+.checkin-wait {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.checkin-wait.no-show {
+  border-left: 4px solid var(--danger, #c2410c);
+}

@@ -8,6 +8,8 @@ export type Id = string;
 export interface Player {
   id: Id;
   name: string;
+  /** When the desk checked them in (ms); absent = not checked in. */
+  checkedInAt?: number;
 }
 
 export interface Team {
@@ -132,6 +134,10 @@ export interface Settings {
   restMinutes: number;
   /** Minutes before an unconfirmed score auto-confirms. */
   autoConfirmMinutes: number;
+  /** Matches are only called once everyone in them has checked in at the desk. Absent = off. */
+  requireCheckIn?: boolean;
+  /** Minutes a ready match waits on someone's check-in before they're flagged as a no-show. Absent = 10. */
+  noShowMinutes?: number;
 }
 
 export interface TournamentState {

@@ -42,7 +42,9 @@ export type ClientAction =
   | { type: "setEventSchedule"; eventId: Id; callFrom?: number | null; paused?: boolean; courtIds?: Id[] | null }
   | { type: "simulateOnCourt" }
   | { type: "updateTournament"; input: Partial<TournamentInput> }
-  | { type: "resetDemo" };
+  | { type: "resetDemo" }
+  | { type: "checkIn"; playerIds: Id[]; checkedIn: boolean }
+  | { type: "resetCheckIns" };
 
 export interface PublicUser {
   id: Id;
@@ -359,7 +361,11 @@ export interface RegistrationAdmin {
   divisions: AdminDivision[];
   collectedCents: number;
   refundedCents: number;
+  /** Ordinal's fees kept (club tournaments paid by card). */
+  feesCents: number;
   payments: "stripe" | "test" | "off";
+  /** Where card payments go: null = the site itself (no club); otherwise the club and whether it can be paid. */
+  payout: { club: string; state: PayoutState } | null;
 }
 
 export interface NewDivisionInput {
@@ -421,4 +427,33 @@ export interface ClubDetail extends ClubBrand {
   members: ClubMember[] | null;
   /** Admins only: invites not yet accepted. */
   invites: ClubInviteInfo[] | null;
+}
+
+// ---- Club payouts (Stripe Connect) ----
+
+/** none = not started; incomplete = Stripe still needs details; ready = can take card payments. */
+export type PayoutState = "none" | "incomplete" | "ready";
+
+export interface ClubPayouts {
+  /** Online payments (and so payouts) are set up on this site. */
+  available: boolean;
+  mode: "stripe" | "test" | "off";
+  state: PayoutState;
+  chargesEnabled: boolean;
+  payoutsEnabled: boolean;
+  detailsSubmitted: boolean;
+  /** Ordinal's fee per player per tournament. */
+  feeCents: number;
+}
+
+// ---- Check-in ----
+
+/** A ready match held up by players who haven't checked in. */
+export interface CheckInWaitInfo {
+  matchId: Id;
+  playerId: Id;
+  /** When the server first saw this player holding the match up (ms). */
+  since: number;
+  /** Waited longer than the tournament's no-show time. */
+  noShow: boolean;
 }

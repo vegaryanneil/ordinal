@@ -1,3 +1,4 @@
+import { checkInReason, missingCheckIns } from "./checkin";
 import { Resolver } from "./resolve";
 import type { CourtAssignment, Id, MatchView, TournamentState } from "./types";
 
@@ -158,6 +159,13 @@ export function dispatch(s: TournamentState, now: number): DispatchResult {
         matchId: v.def.id,
         reason: `${s.players[onCourt]?.name ?? "A player"} is ${where ? `playing #${s.matches[where].number} in another event` : "already being called"}`,
       });
+      continue;
+    }
+    // Someone on a court right now is clearly here, so only the others need to check in.
+    const missing = missingCheckIns(s, players.filter((p) => !busy.has(p)));
+    if (missing.length) {
+      // Skip it: the court goes to the next match whose players are here.
+      held.push({ matchId: v.def.id, reason: checkInReason(s, missing) });
       continue;
     }
     const resting = players.find((p) => last.has(p) && now - last.get(p)! < restMs);

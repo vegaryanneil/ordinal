@@ -48,9 +48,15 @@ export function DirectorPage() {
         <h1>
           Director <span className="muted small">· {role ? ROLE_LABELS[role] : ""}</span>
         </h1>
-        <Link to="/director/settings" className="btn small">
-          Tournament settings
-        </Link>
+        <span className="row gap">
+          <Link to="/director/check-in" className="btn small">
+            Check-in
+            {state.settings.requireCheckIn && ` (${Object.values(state.players).filter((p) => p.checkedInAt).length}/${Object.keys(state.players).length})`}
+          </Link>
+          <Link to="/director/settings" className="btn small">
+            Tournament settings
+          </Link>
+        </span>
       </div>
 
       {state.events.length === 0 && (

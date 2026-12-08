@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import Stripe from "stripe";
 
 // Payment providers.
@@ -10,6 +11,13 @@ import Stripe from "stripe";
 //
 // Live keys (sk_live_...) are refused unless ALLOW_LIVE_PAYMENTS=1, so a
 // development machine can't take real money by accident.
+//
+// Clubs get paid through Stripe Connect (Express accounts). A club's
+// tournaments use destination charges: the player pays, the money goes to the
+// club's connected account, and Ordinal's fee is kept as an application fee.
+// Refunds reverse the transfer (the club gives the money back) and refund
+// Ordinal's fee in proportion. Stripe pays clubs out to their bank on its own
+// schedule; the club manages that in its Stripe Express dashboard.
 
 export interface CheckoutRequest {
   orderId: string;
@@ -18,12 +26,37 @@ export interface CheckoutRequest {
   lineItems: { name: string; amountCents: number }[];
   successUrl: string;
   cancelUrl: string;
+  /** Pay a club's connected account, keeping Ordinal's fee. Absent = the money stays with the platform. */
+  destination?: { accountId: string; feeCents: number; statementName: string };
+}
+
+export interface RefundOptions {
+  /** The payment went to a connected account: take it back from there, and refund Ordinal's fee in proportion. */
+  connected?: boolean;
+}
+
+export interface ConnectStatus {
+  chargesEnabled: boolean;
+  payoutsEnabled: boolean;
+  detailsSubmitted: boolean;
+}
+
+/** Stripe Connect: onboarding clubs so they can be paid. */
+export interface ConnectApi {
+  createAccount(c: { email: string; clubName: string; clubId: string; url: string }): Promise<string>;
+  onboardingUrl(accountId: string, returnUrl: string, refreshUrl: string): Promise<string>;
+  /** Live status from the provider; null = the provider doesn't track it (test mode keeps it in the database). */
+  status(accountId: string): Promise<ConnectStatus | null>;
+  /** Where the club sees its balance and payouts; null = none in this mode. */
+  dashboardUrl(accountId: string): Promise<string | null>;
 }
 
 export interface PaymentProvider {
   name: "stripe" | "test";
   createCheckout(req: CheckoutRequest): Promise<{ url: string; providerRef: string }>;
-  refund(paymentRef: string | null, amountCents: number): Promise<{ ok: true } | { ok: false; error: string }>;
+  refund(paymentRef: string | null, amountCents: number, opts?: RefundOptions): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Absent = clubs can't be paid directly on this setup. */
+  connect?: ConnectApi;
 }
 
 export class TestProvider implements PaymentProvider {
@@ -31,9 +64,16 @@ export class TestProvider implements PaymentProvider {
   async createCheckout(req: CheckoutRequest) {
     return { url: `/pay/test/${req.orderId}`, providerRef: `test_${req.orderId}` };
   }
-  async refund() {
+  async refund(_paymentRef: string | null, _amountCents: number, _opts?: RefundOptions): Promise<{ ok: true } | { ok: false; error: string }> {
     return { ok: true as const };
   }
+  // Test payouts: the "Stripe onboarding" is a page in this app (/pay/test/connect/<club>).
+  connect: ConnectApi = {
+    createAccount: async () => `acct_test_${randomBytes(8).toString("hex")}`,
+    onboardingUrl: async (_accountId, returnUrl) => `/pay/test/connect?return=${encodeURIComponent(returnUrl)}`,
+    status: async () => null,
+    dashboardUrl: async () => null,
+  };
 }
 
 export class StripeProvider implements PaymentProvider {
@@ -42,8 +82,11 @@ export class StripeProvider implements PaymentProvider {
   constructor(
     secretKey: string,
     readonly webhookSecret: string,
+    /** Connect webhooks (account.updated) are signed with their own secret. */
+    readonly connectWebhookSecret: string | null = null,
+    stripe?: Stripe,
   ) {
-    this.stripe = new Stripe(secretKey);
+    this.stripe = stripe ?? new Stripe(secretKey);
   }
   async createCheckout(req: CheckoutRequest) {
     const session = await this.stripe.checkout.sessions.create({
@@ -51,7 +94,15 @@ export class StripeProvider implements PaymentProvider {
       customer_email: req.customerEmail,
       client_reference_id: req.orderId,
       metadata: { orderId: req.orderId },
-      payment_intent_data: { metadata: { orderId: req.orderId } },
+      payment_intent_data: {
+        metadata: { orderId: req.orderId },
+        ...(req.destination && {
+          application_fee_amount: req.destination.feeCents,
+          transfer_data: { destination: req.destination.accountId },
+          on_behalf_of: req.destination.accountId, // the club is the merchant on the card statement
+          statement_descriptor_suffix: req.destination.statementName.replace(/[^A-Za-z0-9 ]/g, "").slice(0, 22) || undefined,
+        }),
+      },
       line_items: req.lineItems.map((li) => ({
         quantity: 1,
         price_data: { currency: req.currency, unit_amount: li.amountCents, product_data: { name: li.name } },
@@ -63,18 +114,46 @@ export class StripeProvider implements PaymentProvider {
     if (!session.url) throw new Error("Stripe did not return a checkout URL");
     return { url: session.url, providerRef: session.id };
   }
-  async refund(paymentRef: string | null, amountCents: number) {
+  async refund(paymentRef: string | null, amountCents: number, opts: RefundOptions = {}) {
     if (!paymentRef) return { ok: false as const, error: "No Stripe payment to refund." };
     try {
-      await this.stripe.refunds.create({ payment_intent: paymentRef, amount: amountCents });
+      await this.stripe.refunds.create({
+        payment_intent: paymentRef,
+        amount: amountCents,
+        ...(opts.connected && { reverse_transfer: true, refund_application_fee: true }),
+      });
       return { ok: true as const };
     } catch (e) {
       return { ok: false as const, error: e instanceof Error ? e.message : "Stripe refund failed." };
     }
   }
-  /** Verifies the Stripe-Signature header. Throws if the payload wasn't sent by Stripe. */
+  connect: ConnectApi = {
+    createAccount: async (c) => {
+      const account = await this.stripe.accounts.create({
+        type: "express",
+        email: c.email,
+        business_profile: { name: c.clubName, url: c.url, mcc: "7941" }, // sports clubs / promoters
+        capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
+        metadata: { clubId: c.clubId },
+      });
+      return account.id;
+    },
+    onboardingUrl: async (accountId, returnUrl, refreshUrl) =>
+      (await this.stripe.accountLinks.create({ account: accountId, type: "account_onboarding", return_url: returnUrl, refresh_url: refreshUrl })).url,
+    status: async (accountId) => {
+      const a = await this.stripe.accounts.retrieve(accountId);
+      return { chargesEnabled: !!a.charges_enabled, payoutsEnabled: !!a.payouts_enabled, detailsSubmitted: !!a.details_submitted };
+    },
+    dashboardUrl: async (accountId) => (await this.stripe.accounts.createLoginLink(accountId)).url,
+  };
+  /** Verifies the Stripe-Signature header (platform or Connect endpoint secret). Throws if the payload wasn't sent by Stripe. */
   verifyWebhook(rawBody: Buffer, signature: string | undefined): Stripe.Event {
-    return this.stripe.webhooks.constructEvent(rawBody, signature ?? "", this.webhookSecret);
+    try {
+      return this.stripe.webhooks.constructEvent(rawBody, signature ?? "", this.webhookSecret);
+    } catch (e) {
+      if (!this.connectWebhookSecret) throw e;
+      return this.stripe.webhooks.constructEvent(rawBody, signature ?? "", this.connectWebhookSecret);
+    }
   }
 }
 
@@ -84,9 +163,18 @@ export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): PaymentPr
     if (key.startsWith("sk_live_") && env.ALLOW_LIVE_PAYMENTS !== "1")
       throw new Error("Refusing to start with a live Stripe key. Set ALLOW_LIVE_PAYMENTS=1 if you really mean to take real payments.");
     if (!env.STRIPE_WEBHOOK_SECRET) throw new Error("STRIPE_WEBHOOK_SECRET is required with STRIPE_SECRET_KEY.");
-    return new StripeProvider(key, env.STRIPE_WEBHOOK_SECRET);
+    return new StripeProvider(key, env.STRIPE_WEBHOOK_SECRET, env.STRIPE_CONNECT_WEBHOOK_SECRET || null);
   }
   // No fake payments in production, unless a test deployment opts in explicitly.
   if (env.NODE_ENV === "production" && env.ALLOW_TEST_PAYMENTS !== "1") return null;
   return new TestProvider();
+}
+
+/** Ordinal's fee per player per tournament, in cents (PLATFORM_FEE_CENTS, default $3). */
+export function platformFeeFromEnv(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.PLATFORM_FEE_CENTS;
+  if (raw === undefined || raw === "") return 300;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0 || n > 10_000) throw new Error("PLATFORM_FEE_CENTS must be a whole number of cents between 0 and 10000.");
+  return n;
 }

@@ -38,6 +38,8 @@ import {
 } from "./clubs";
 import { CLUB_ROLE_LABELS } from "../src/shared/clubs";
 import type { DB } from "./db";
+import { listNoShows, trackNoShows } from "./noShows";
+import { clubPayouts, dashboardLink, finishTestOnboarding, startOnboarding } from "./payouts";
 import { emails, OutboxMailer, sendQuietly, type Mailer } from "./mail";
 import { confirmPhone, MatchNotifier, notifySettings, removePhone, startPhoneVerification, updateNotifySettings } from "./matchNotify";
 import { OutboxSms, type SmsSender } from "./sms";
@@ -131,6 +133,8 @@ export interface AppOptions {
   mail?: Mailer | null;
   /** Outgoing texts; null/absent = off. */
   sms?: SmsSender | null;
+  /** Ordinal's fee per player per tournament on club card payments, in cents (default 300). */
+  platformFeeCents?: number;
   /** How long to wait after a change before recalculating ratings (tests use 0). */
   ratingDelayMs?: number;
 }
@@ -482,6 +486,12 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     }
   });
 
+  app.get("/api/tournaments/:tid/checkin", (req: Req, res) => {
+    if (!allowed(req, res, "checkin")) return;
+    const t = loadTournament(db, tidOf(req))!;
+    res.json({ ok: true, waits: listNoShows(db, tidOf(req), t.state, Date.now()) });
+  });
+
   app.get("/api/tournaments/:tid/roster", (req: Req, res) => {
     if (!allowed(req, res, "players.codes")) return;
     res.json(roster(db, tidOf(req)));
@@ -565,7 +575,35 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.post("/api/club-invites/pending/:inviteId/accept", signedIn((req, u) => ({ club: acceptInviteById(db, req.params.inviteId, u) })));
   app.delete("/api/club-invites/pending/:inviteId", signedIn((req, u) => (declineInvite(db, req.params.inviteId, u.email), {})));
 
-  mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail });
+  // ---- Club payouts (Stripe Connect) ----
+  const feeCents = opts.platformFeeCents ?? 300;
+  const signedInAsync = (fn: (req: Req, user: PublicUser) => Promise<unknown>) => async (req: Req, res: Response) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
+    try {
+      res.json({ ok: true, ...((await fn(req, req.user)) as object) });
+    } catch (e) {
+      fail(res, e);
+    }
+  };
+  app.get("/api/clubs/:slug/payouts", signedInAsync(async (req, u) => ({ payouts: await clubPayouts(db, req.params.slug, u.id, payments, feeCents) })));
+  app.post(
+    "/api/clubs/:slug/payouts/onboard",
+    signedInAsync(async (req, u) => {
+      const url = await startOnboarding(db, req.params.slug, u, payments, baseUrl(req));
+      audit(db, "", u.id, { type: "startPayoutOnboarding", slug: req.params.slug }, null);
+      return { url };
+    }),
+  );
+  app.post("/api/clubs/:slug/payouts/dashboard", signedInAsync(async (req, u) => ({ url: await dashboardLink(db, req.params.slug, u.id, payments) })));
+  app.post(
+    "/api/payments/test/connect/:slug",
+    signedIn((req, u) => {
+      finishTestOnboarding(db, req.params.slug, u.id, payments);
+      return {};
+    }),
+  );
+
+  mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail, platformFeeCents: feeCents });
 
   // ---- Push notifications (no account needed) ----
   app.get("/api/push/key", (_req, res) => {
@@ -596,12 +634,28 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     res.status(status).json({ ok: false, error: status === 400 ? "Invalid request." : "Something went wrong." });
   });
 
+  /** Check-in reminders: first when a match is waiting on someone, then a last call at the no-show time. */
+  const nudgeNoShows = async (tid: string, now: number) => {
+    const t = loadTournament(db, tid);
+    if (!t) return;
+    try {
+      for (const n of trackNoShows(db, tid, t.state, now)) {
+        await matchNotifier.notifyPlayer(tid, t.state.name, n.playerId, n.notice, now);
+        if (push)
+          await push.notifyPlayer(tid, n.playerId, { title: t.state.name, body: `${n.notice.text}. ${n.notice.details.join(" ")}`, url: n.notice.path, tag: `${tid}:${n.notice.tag}` }, now);
+      }
+    } catch (e) {
+      console.error("no-show alerts failed", e);
+    }
+  };
+
   /** Auto-confirm, court dispatch and registration holds for every tournament; broadcasts changes. */
   const runTick = async (now = Date.now()) => {
     const signupsBefore = push ? signupSnapshot(db) : null;
     for (const tid of listTournamentIds(db)) {
       const out = tick(db, tid, now);
       if (out) hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state });
+      await nudgeNoShows(tid, now);
       try {
         await expireHolds(db, tid, payments, now);
       } catch (e) {

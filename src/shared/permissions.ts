@@ -38,7 +38,8 @@ export const PERMISSIONS = {
   courts: STAFF, // call matches to courts, close courts, auto-dispatch now
   "brackets.create": STAFF, // add brackets, set start times, pause
   "brackets.delete": LEADS,
-  "play.settings": STAFF, // auto-dispatch, rest, auto-confirm times
+  "play.settings": STAFF, // auto-dispatch, rest, auto-confirm times, require check-in
+  checkin: STAFF, // check players in at the desk
   "players.codes": STAFF, // see player claim codes
   // Registration and money
   "registration.desk": STAFF, // view entries, mark paid at the desk, promote, extend holds, seeds, draw brackets

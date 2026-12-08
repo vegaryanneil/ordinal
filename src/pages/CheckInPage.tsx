@@ -1,0 +1,225 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { DEFAULT_NO_SHOW_MINUTES } from "../engine/checkin";
+import type { Id } from "../engine/types";
+import { Link } from "../nav";
+import { api } from "../session";
+import type { CheckInWaitInfo } from "../shared/api";
+import { useStore } from "../store";
+import { EmptyState } from "../ui/components";
+
+// Check-in desk: mark players present, see who is holding up a ready match,
+// and turn on "require check-in" so the dispatcher skips teams that aren't here.
+
+type Filter = "missing" | "here" | "all";
+
+export function CheckInPage() {
+  const { tid, state, resolver, perform, notify, can } = useStore();
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("missing");
+  const [waits, setWaits] = useState<CheckInWaitInfo[]>([]);
+  const [now, setNow] = useState(() => Date.now());
+  const required = !!state.settings.requireCheckIn;
+
+  const loadWaits = useCallback(() => {
+    api<{ ok: boolean; waits?: CheckInWaitInfo[] }>("GET", `/api/tournaments/${encodeURIComponent(tid)}/checkin`).then(({ data }) => data.ok && setWaits(data.waits ?? []));
+    setNow(Date.now());
+  }, [tid]);
+  useEffect(() => {
+    if (!can("checkin")) return;
+    loadWaits();
+    const t = setInterval(loadWaits, 20_000);
+    return () => clearInterval(t);
+  }, [loadWaits, state, can]);
+
+  // Brackets each player is in.
+  const brackets = useMemo(() => {
+    const out = new Map<Id, string[]>();
+    for (const t of Object.values(state.teams)) {
+      const ev = state.events.find((e) => e.id === t.eventId)?.name;
+      if (ev) for (const p of t.playerIds) out.set(p, [...(out.get(p) ?? []), ev]);
+    }
+    return out;
+  }, [state.teams, state.events]);
+
+  if (!can("checkin")) return <EmptyState>Only this tournament&apos;s staff can check players in.</EmptyState>;
+
+  const players = Object.values(state.players).sort((a, b) => a.name.localeCompare(b.name));
+  const here = players.filter((p) => p.checkedInAt).length;
+  const needle = q.trim().toLowerCase();
+  const shown = players.filter(
+    (p) => (filter === "all" || (filter === "here") === !!p.checkedInAt) && (!needle || p.name.toLowerCase().includes(needle)),
+  );
+
+  const checkIn = async (ids: Id[], on = true) => {
+    const res = await perform({ type: "checkIn", playerIds: ids, checkedIn: on });
+    notify(res.ok ? (res.message ?? "Done") : res.error);
+    if (res.ok) loadWaits();
+  };
+  const setSetting = async (settings: { requireCheckIn?: boolean; noShowMinutes?: number }) => {
+    const res = await perform({ type: "updateSettings", settings });
+    if (!res.ok) notify(res.error);
+  };
+
+  // No-show list grouped by match.
+  const byMatch = new Map<Id, CheckInWaitInfo[]>();
+  for (const w of waits) byMatch.set(w.matchId, [...(byMatch.get(w.matchId) ?? []), w]);
+  const waitingMatches = [...byMatch.entries()].filter(([, ws]) => ws.some((w) => !state.players[w.playerId]?.checkedInAt));
+
+  return (
+    <section>
+      <div className="page-head">
+        <h1>Check-in</h1>
+        <Link to="/director" className="small">
+          ‹ Director
+        </Link>
+      </div>
+
+      <div className="card form checkin-settings">
+        <label className="toggle-row">
+          <input type="checkbox" checked={required} disabled={!can("play.settings")} onChange={(e) => setSetting({ requireCheckIn: e.target.checked })} />
+          <span>
+            <strong>Require check-in before matches are called</strong>
+            <br />
+            <span className="muted small">
+              {required
+                ? "Auto-dispatch skips any match with someone who hasn't checked in and gives the court to the next match. You can still send a match to a court by hand."
+                : "Check-ins are recorded, but matches are called whether or not players have checked in."}
+            </span>
+          </span>
+        </label>
+        {required && (
+          <label className="inline-field">
+            Flag as a no-show after
+            <input
+              type="number"
+              min={1}
+              max={120}
+              defaultValue={state.settings.noShowMinutes ?? DEFAULT_NO_SHOW_MINUTES}
+              key={`ns-${state.settings.noShowMinutes}`}
+              disabled={!can("play.settings")}
+              onBlur={(e) => setSetting({ noShowMinutes: Math.min(120, Math.max(1, Number(e.target.value) || DEFAULT_NO_SHOW_MINUTES)) })}
+            />
+            min of a match waiting on them
+          </label>
+        )}
+        <p className="muted small">
+          Players who turned on alerts get a reminder when their match is waiting on their check-in, and a last call when they reach the no-show time.
+        </p>
+      </div>
+
+      <div className="stats">
+        <div className="card stat">
+          <span className="muted small">Checked in</span>
+          <strong>
+            {here} / {players.length}
+          </strong>
+        </div>
+        <div className="card stat">
+          <span className="muted small">Matches waiting on check-in</span>
+          <strong>{waitingMatches.length}</strong>
+        </div>
+      </div>
+
+      {waitingMatches.length > 0 && (
+        <>
+          <h2 className="section-title">Waiting on check-in</h2>
+          <ul className="event-list checkin-waits">
+            {waitingMatches.map(([matchId, ws]) => {
+              const v = resolver.view(matchId);
+              const ev = state.events.find((e) => e.id === v.def.eventId);
+              const missing = ws.filter((w) => !state.players[w.playerId]?.checkedInAt);
+              const since = Math.min(...missing.map((w) => w.since));
+              const noShow = missing.some((w) => w.noShow);
+              return (
+                <li key={matchId} className={`card checkin-wait ${noShow ? "no-show" : ""}`}>
+                  <div>
+                    <strong>{missing.map((w) => state.players[w.playerId]?.name ?? "Player").join(" & ")}</strong>
+                    {noShow && <span className="pill pill-ev-done"> No-show</span>}
+                    <br />
+                    <span className="muted small">
+                      <Link to={`/events/${encodeURIComponent(v.def.eventId)}?match=${encodeURIComponent(matchId)}`}>
+                        {ev?.name} #{v.def.number}
+                      </Link>{" "}
+                      · waiting {Math.max(0, Math.round((now - since) / 60_000))} min
+                    </span>
+                  </div>
+                  <button type="button" className="btn small primary" onClick={() => checkIn(missing.map((w) => w.playerId))}>
+                    Check in{missing.length === 2 ? " both" : missing.length > 2 ? ` all ${missing.length}` : ""}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="muted small">
+            Still no-shows? Enter the score as a forfeit from the match, or withdraw the team, so the bracket can move on.
+          </p>
+        </>
+      )}
+
+      <h2 className="section-title">Players</h2>
+      <div className="row gap checkin-tools">
+        <input type="search" placeholder="Find a player" aria-label="Find a player" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="segmented" role="group" aria-label="Show">
+          {(
+            [
+              ["missing", `Not here (${players.length - here})`],
+              ["here", `Here (${here})`],
+              ["all", "All"],
+            ] as const
+          ).map(([k, label]) => (
+            <button key={k} type="button" className={filter === k ? "on" : ""} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {shown.length === 0 ? (
+        <p className="empty">{players.length === 0 ? "No players yet. Players appear here once brackets are drawn." : filter === "missing" && !needle ? "Everyone is checked in." : "Nobody matches."}</p>
+      ) : (
+        <ul className="plain-list checkin-list">
+          {shown.map((p) => (
+            <li key={p.id} className="row director-row checkin-row">
+              <span>
+                <Link to={`/players/${encodeURIComponent(p.id)}`}>
+                  <strong>{p.name}</strong>
+                </Link>
+                <br />
+                <span className="muted small">{(brackets.get(p.id) ?? []).join(" · ") || "No bracket"}</span>
+              </span>
+              {p.checkedInAt ? (
+                <span className="row gap">
+                  <span className="pill pill-ev-live">
+                    Here · {new Date(p.checkedInAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                  </span>
+                  <button type="button" className="btn small ghost" onClick={() => checkIn([p.id], false)} aria-label={`Undo check-in for ${p.name}`}>
+                    Undo
+                  </button>
+                </span>
+              ) : (
+                <button type="button" className="btn small primary" onClick={() => checkIn([p.id])}>
+                  Check in
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {here > 0 && (
+        <p>
+          <button
+            type="button"
+            className="btn small ghost danger"
+            onClick={async () => {
+              if (!confirm("Clear every check-in? Use this before another day of play.")) return;
+              const res = await perform({ type: "resetCheckIns" });
+              notify(res.ok ? (res.message ?? "Done") : res.error);
+            }}
+          >
+            Clear all check-ins
+          </button>
+        </p>
+      )}
+    </section>
+  );
+}

@@ -14,6 +14,7 @@ import {
   unassignCourt,
   type Actor,
 } from "../src/engine/actions";
+import { resetCheckIns, setCheckedIn } from "../src/engine/checkin";
 import { FORMAT_LABELS, type FormatKind } from "../src/engine/formats";
 import { dispatch } from "../src/engine/scheduler";
 import { finishOnCourt, settle } from "../src/engine/settle";
@@ -584,6 +585,11 @@ function checkSettings(v: unknown, current: Settings): Settings {
     if (!isInt(s.autoConfirmMinutes, 1, 120)) throw new HttpError(400, "Auto-confirm must be 1–120 minutes.");
     next.autoConfirmMinutes = s.autoConfirmMinutes;
   }
+  if (s.requireCheckIn !== undefined) next.requireCheckIn = !!s.requireCheckIn;
+  if (s.noShowMinutes !== undefined) {
+    if (!isInt(s.noShowMinutes, 1, 120)) throw new HttpError(400, "No-show time must be 1–120 minutes.");
+    next.noShowMinutes = s.noShowMinutes;
+  }
   return next;
 }
 
@@ -611,6 +617,8 @@ const ACTION_PERM: Record<ClientAction["type"], Permission> = {
   removeEvent: "brackets.delete",
   updateTournament: "tournament.edit",
   resetDemo: "tournament.delete",
+  checkIn: "checkin",
+  resetCheckIns: "checkin",
 };
 
 export interface Applied {
@@ -701,6 +709,19 @@ export function applyAction(db: DB, tournamentId: string, user: PublicUser | nul
       break;
     case "updateSettings":
       next = { ...s, settings: checkSettings(action.settings, s.settings) };
+      break;
+    case "checkIn": {
+      const ids = action.playerIds;
+      if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || !ids.every((id) => isStr(id, 100))) throw new HttpError(400, "Pick who to check in.");
+      if (ids.some((id) => !s.players[id])) throw new HttpError(404, "Player not found.");
+      next = setCheckedIn(s, ids, action.checkedIn !== false, now);
+      const names = ids.map((id) => s.players[id].name).join(" & ");
+      message = action.checkedIn !== false ? `${names} checked in` : `${names} no longer checked in`;
+      break;
+    }
+    case "resetCheckIns":
+      next = resetCheckIns(s);
+      message = "Check-ins cleared";
       break;
     case "dispatchNow": {
       const d = dispatch(s, now);

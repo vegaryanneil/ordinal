@@ -290,6 +290,16 @@ export function openDb(path: string): DB {
     );
     CREATE INDEX IF NOT EXISTS club_invites_email ON club_invites (email);
 
+    -- Players holding up a ready match by not checking in (see server/noShows.ts).
+    CREATE TABLE IF NOT EXISTS checkin_waits (
+      tournament_id TEXT NOT NULL,
+      match_id TEXT NOT NULL,
+      player_id TEXT NOT NULL,
+      since INTEGER NOT NULL,
+      no_show_at INTEGER,                            -- when they crossed the no-show time (and got the last call)
+      PRIMARY KEY (tournament_id, match_id, player_id)
+    );
+
     CREATE TABLE IF NOT EXISTS app_kv (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -342,6 +352,17 @@ function migrate(db: DB) {
   }
   if (!cols("users").has("email_verified_at")) db.exec("ALTER TABLE users ADD COLUMN email_verified_at INTEGER"); // ms; null = not confirmed
   if (!cols("tournaments").has("club_id")) db.exec("ALTER TABLE tournaments ADD COLUMN club_id TEXT REFERENCES clubs(id)"); // hosting club, if any
+  if (!cols("clubs").has("stripe_account_id")) {
+    // Stripe Connect: where a club's entry fees go.
+    db.exec("ALTER TABLE clubs ADD COLUMN stripe_account_id TEXT");
+    db.exec("ALTER TABLE clubs ADD COLUMN charges_enabled INTEGER NOT NULL DEFAULT 0");
+    db.exec("ALTER TABLE clubs ADD COLUMN payouts_enabled INTEGER NOT NULL DEFAULT 0");
+    db.exec("ALTER TABLE clubs ADD COLUMN details_submitted INTEGER NOT NULL DEFAULT 0");
+  }
+  if (!cols("orders").has("destination_account")) {
+    db.exec("ALTER TABLE orders ADD COLUMN destination_account TEXT"); // club's connected account; null = platform kept it
+    db.exec("ALTER TABLE orders ADD COLUMN platform_fee_cents INTEGER NOT NULL DEFAULT 0"); // Ordinal's application fee
+  }
   // Sign-up alerts are opt-in per device.
   if (!cols("push_subscriptions").has("signup_alerts")) db.exec("ALTER TABLE push_subscriptions ADD COLUMN signup_alerts INTEGER NOT NULL DEFAULT 0");
 }

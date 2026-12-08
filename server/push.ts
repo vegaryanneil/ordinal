@@ -179,6 +179,21 @@ export class PushService {
     return sent;
   }
 
+  /** Sends one alert to the devices of a player who turned on alerts for themself in this tournament. */
+  async notifyPlayer(tournamentId: string, playerId: string, msg: { title: string; body: string; url: string; tag: string }, now = Date.now()): Promise<number> {
+    const subs = this.db.prepare("SELECT * FROM push_subscriptions WHERE tournament_id = ? AND me_player_id = ?").all(tournamentId, playerId) as unknown as SubRow[];
+    let sent = 0;
+    for (const sub of subs) {
+      const res = await this.sender.send({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, msg);
+      if (res === "gone") this.unsubscribe(sub.endpoint);
+      if (res === "ok") {
+        sent++;
+        this.db.prepare("UPDATE push_subscriptions SET last_sent_at = ? WHERE endpoint = ? AND tournament_id = ?").run(now, sub.endpoint, tournamentId);
+      }
+    }
+    return sent;
+  }
+
   /** Sends sign-up alerts (new teams or players) to devices following those brackets that turned sign-up alerts on. */
   async notifySignups(alerts: SignupAlert[], now = Date.now()): Promise<number> {
     if (!alerts.length) return 0;

@@ -6,7 +6,7 @@ import { createApp } from "./app";
 import { openDb } from "./db";
 import { mailerFromEnv } from "./mail";
 import { smsFromEnv } from "./sms";
-import { providerFromEnv } from "./payments";
+import { platformFeeFromEnv, providerFromEnv } from "./payments";
 import { PushService, vapidKeys, WebPushSender } from "./push";
 import { seedDemo, seedDemoClub, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
 
@@ -28,7 +28,9 @@ if (process.env.SEED_DEMO !== "0") {
 }
 
 const payments = providerFromEnv();
-console.log(payments ? `Payments: ${payments.name}` : "Payments: off (set STRIPE_SECRET_KEY to take payments online)");
+const platformFeeCents = platformFeeFromEnv();
+const feeLabel = `Ordinal fee ${(platformFeeCents / 100).toFixed(2)} per player on club tournaments`;
+console.log(payments ? `Payments: ${payments.name} (${feeLabel})` : "Payments: off (set STRIPE_SECRET_KEY to take payments online)");
 
 const mail = mailerFromEnv(db);
 console.log(mail ? `Email: ${mail.name}${mail.name === "outbox" ? " (not sent; read them at /dev/mail)" : ""}` : "Email: off (set RESEND_API_KEY and MAIL_FROM to send email)");
@@ -43,6 +45,7 @@ const push = process.env.PUSH === "0" ? null : new PushService(db, new WebPushSe
 const { app, hub, runTick } = createApp(db, {
   secureCookies: PROD,
   payments,
+  platformFeeCents,
   publicUrl: process.env.PUBLIC_URL,
   push,
   trustProxy: process.env.TRUST_PROXY === "1",

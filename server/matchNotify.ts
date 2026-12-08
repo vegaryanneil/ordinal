@@ -192,29 +192,42 @@ export class MatchNotifier {
          WHERE l.tournament_id = ? AND ((u.notify_email = 1 AND u.email_verified_at IS NOT NULL) OR (u.notify_sms = 1 AND u.phone IS NOT NULL))`,
       )
       .all(tid) as unknown as (UserRow & { player_id: string })[];
-    const tournament = after.name;
-    const log = this.db.prepare("INSERT OR IGNORE INTO notify_log (user_id, tag, channel, at) VALUES (?, ?, ?, ?)");
     const jobs: Promise<void>[] = [];
-    for (const u of rows) {
-      for (const n of noticesFor(before, after, tid, u.player_id, now).slice(0, MAX_PER_CHANGE)) {
-        const url = this.publicUrl ? `${this.publicUrl}${n.path}` : null;
-        const tag = `${tid}:${n.tag}`;
-        if (this.mail && u.notify_email && u.email_verified_at && log.run(u.id, tag, "email", now).changes) {
-          jobs.push(this.mail.send(emails.match(u.email, u.name, { tournament, text: n.text, details: n.details, url })).catch((e) => console.error("match email failed:", e instanceof Error ? e.message : e)));
-        }
-        if (this.sms && u.notify_sms && u.phone && log.run(u.id, tag, "sms", now).changes) {
-          const body = [`Ordinal: ${n.text}.`, ...n.details, url ?? ""].filter(Boolean).join(" ");
-          jobs.push(
-            this.sms.send({ to: u.phone, body }).catch((e) => {
-              if (e instanceof SmsError && e.optedOut) this.db.prepare("UPDATE users SET notify_sms = 0 WHERE id = ?").run(u.id); // replied STOP
-              console.error("match text failed:", e instanceof Error ? e.message : e);
-            }),
-          );
-        }
-      }
-    }
+    for (const u of rows)
+      for (const n of noticesFor(before, after, tid, u.player_id, now).slice(0, MAX_PER_CHANGE)) this.deliver(u, tid, after.name, n, now, jobs);
     await Promise.all(jobs);
     // Keep the log to the last 30 days.
     this.db.prepare("DELETE FROM notify_log WHERE at < ?").run(now - 30 * 86_400_000);
+  }
+
+  /** Sends one notice to a player's linked account (e.g. a check-in reminder), if they opted in. */
+  async notifyPlayer(tid: string, tournament: string, playerId: string, n: MatchNotice, now = Date.now()) {
+    if (!this.mail && !this.sms) return;
+    const u = this.db
+      .prepare("SELECT u.* FROM player_links l JOIN users u ON u.id = l.user_id WHERE l.tournament_id = ? AND l.player_id = ?")
+      .get(tid, playerId) as unknown as UserRow | undefined;
+    if (!u) return;
+    const jobs: Promise<void>[] = [];
+    this.deliver(u, tid, tournament, n, now, jobs);
+    await Promise.all(jobs);
+  }
+
+  /** Email and/or text, each at most once per tag. */
+  private deliver(u: UserRow, tid: string, tournament: string, n: MatchNotice, now: number, jobs: Promise<void>[]) {
+    const log = this.db.prepare("INSERT OR IGNORE INTO notify_log (user_id, tag, channel, at) VALUES (?, ?, ?, ?)");
+    const url = this.publicUrl ? `${this.publicUrl}${n.path}` : null;
+    const tag = `${tid}:${n.tag}`;
+    if (this.mail && u.notify_email && u.email_verified_at && log.run(u.id, tag, "email", now).changes) {
+      jobs.push(this.mail.send(emails.match(u.email, u.name, { tournament, text: n.text, details: n.details, url })).catch((e) => console.error("match email failed:", e instanceof Error ? e.message : e)));
+    }
+    if (this.sms && u.notify_sms && u.phone && log.run(u.id, tag, "sms", now).changes) {
+      const body = [`Ordinal: ${n.text}.`, ...n.details, url ?? ""].filter(Boolean).join(" ");
+      jobs.push(
+        this.sms.send({ to: u.phone, body }).catch((e) => {
+          if (e instanceof SmsError && e.optedOut) this.db.prepare("UPDATE users SET notify_sms = 0 WHERE id = ?").run(u.id); // replied STOP
+          console.error("match text failed:", e instanceof Error ? e.message : e);
+        }),
+      );
+    }
   }
 }

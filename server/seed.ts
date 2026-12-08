@@ -214,7 +214,16 @@ async function sampleRegistrations(db: DB, tid: string, divisions: string[]) {
  */
 export function seedDemoClub(db: DB, now = Date.now()) {
   const slug = "lakeside-pickleball-club";
-  if (db.prepare("SELECT 1 FROM clubs WHERE slug = ?").get(slug)) return false;
+  // Test payouts already set up, so the demo's card checkout works in test mode
+  // (a real Stripe setup ignores test accounts and asks the admin to connect one).
+  const testPayouts = () =>
+    db
+      .prepare("UPDATE clubs SET stripe_account_id = 'acct_test_demo', charges_enabled = 1, payouts_enabled = 1, details_submitted = 1 WHERE slug = ? AND stripe_account_id IS NULL")
+      .run(slug);
+  if (db.prepare("SELECT 1 FROM clubs WHERE slug = ?").get(slug)) {
+    testPayouts();
+    return false;
+  }
   const admin = findUserByEmail(db, DEMO_ACCOUNTS[0].email);
   if (!admin) return false;
   const id = randomUUID();
@@ -231,5 +240,6 @@ export function seedDemoClub(db: DB, now = Date.now()) {
   const staff = findUserByEmail(db, "cohost@courtside.test");
   if (staff) db.prepare("INSERT INTO club_members (club_id, user_id, role, added_at) VALUES (?, ?, 'staff', ?)").run(id, staff.id, now);
   db.prepare("UPDATE tournaments SET club_id = ? WHERE id IN ('lakeside-spring-open', 'autumn-invitational') AND club_id IS NULL").run(id);
+  testPayouts();
   return true;
 }

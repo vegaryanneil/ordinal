@@ -67,11 +67,24 @@ export function DirectorRegistrationPage() {
           <span className="muted small">Confirmed teams</span>
           <strong>{data.divisions.reduce((n, d) => n + d.entries.filter((e) => e.confirmed).length, 0)}</strong>
         </div>
+        {data.payout && (
+          <div className="card stat">
+            <span className="muted small">Ordinal fee</span>
+            <strong>{formatMoney(data.feesCents, s.currency)}</strong>
+          </div>
+        )}
         <div className="card stat">
           <span className="muted small">Payments</span>
           <strong>{data.payments === "stripe" ? "Stripe" : data.payments === "test" ? "Test mode" : "Off"}</strong>
         </div>
       </div>
+      {data.payout && data.payments !== "off" && (
+        <p className={data.payout.state === "ready" ? "muted small" : "note"}>
+          {data.payout.state === "ready"
+            ? `Card payments go straight to ${data.payout.club}, less Ordinal's fee. Refunds come back out of the club's Stripe balance.`
+            : `${data.payout.club} hasn't finished payout setup, so players can't pay online yet. A club admin can finish it on the club page.`}
+        </p>
+      )}
 
       {canSetup ? (
         <SettingsCard settings={s} save={(patch) => call("PUT", `${R}/settings`, patch)} />

@@ -18,10 +18,11 @@ import { PlayerPage } from "./pages/PlayerPage";
 import { FollowingPage } from "./pages/FollowingPage";
 import { CourtsPage } from "./pages/CourtsPage";
 import { DirectorPage } from "./pages/DirectorPage";
+import { CheckInPage } from "./pages/CheckInPage";
 import { NewEventPage } from "./pages/NewEventPage";
 import { InvitePage, RegisterPage, TestPayPage } from "./pages/RegisterPage";
 import { DirectorRegistrationPage } from "./pages/DirectorRegistrationPage";
-import { ClubBadge, ClubJoinPage, ClubPage, NewClubPage } from "./pages/ClubPages";
+import { ClubBadge, ClubJoinPage, ClubPage, NewClubPage, TestConnectPage } from "./pages/ClubPages";
 
 function GlobalSearch() {
   const { state, ratings } = useStore();
@@ -307,6 +308,7 @@ const router = createBrowserRouter([
           { path: "/clubs/new", element: <NewClubPage /> },
           { path: "/clubs/join/:token", element: <ClubJoinPage /> },
           { path: "/clubs/:slug", element: <ClubPage /> },
+          { path: "/pay/test/connect/:slug", element: <TestConnectPage /> },
           { path: "/pay/test/:orderId", element: <TestPayPage /> },
           ...["/events/*", "/players/*", "/following", "/courts", "/director/*", "/register"].map((path) => ({ path, element: <LegacyRedirect /> })),
           { path: "*", element: notFound },
@@ -324,6 +326,7 @@ const router = createBrowserRouter([
           { path: "courts", element: <CourtsPage /> },
           { path: "director", element: <DirectorPage /> },
           { path: "director/new-event", element: <NewEventPage /> },
+          { path: "director/check-in", element: <CheckInPage /> },
           { path: "director/registration", element: <DirectorRegistrationPage /> },
           { path: "director/settings", element: <TournamentSettingsPage /> },
           { path: "register", element: <RegisterPage /> },

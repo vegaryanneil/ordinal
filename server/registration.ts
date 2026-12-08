@@ -22,6 +22,7 @@ import type {
 } from "../src/shared/api";
 import { tx, type DB } from "./db";
 import type { PaymentProvider } from "./payments";
+import { feeForOrder, feesKept, payoutTarget } from "./payouts";
 import { checkCallFrom, HttpError, linkedPlayerId, linkPlayer, mutateTournament, type Applied } from "./tournaments";
 
 // Registration rules
@@ -88,6 +89,9 @@ interface OrderRow {
   payment_ref: string | null;
   created_at: number;
   paid_at: number | null;
+  /** The club's connected account the money went to; null = the platform kept it. */
+  destination_account: string | null;
+  platform_fee_cents: number;
 }
 interface ItemRow {
   id: string;
@@ -607,13 +611,20 @@ export async function checkout(
   provider: PaymentProvider | null,
   baseUrl: string,
   now = Date.now(),
+  platformFeeCents = 0,
 ): Promise<{ url: string; orderId: string }> {
   if (!provider) throw new HttpError(503, "Online payments aren't set up. Pay the director at check-in.");
   const owed = owedFor(db, tid, user.id) as (OwedItem & { memberId?: string })[];
   if (!owed.length) throw new HttpError(400, "You have nothing to pay right now.");
+  // A club's tournament pays the club; it needs finished payout setup first.
+  const target = payoutTarget(db, tid, provider);
+  if (target.club && target.club.state !== "ready")
+    throw new HttpError(503, `${target.club.name} hasn't finished setting up online payments yet. Pay the director at check-in, or try again later.`);
   const settings = getSettings(db, tid);
   const orderId = randomUUID();
   const total = owed.reduce((s, i) => s + i.amountCents, 0);
+  const destination = target.club ? target.club.accountId! : null;
+  const fee = destination ? feeForOrder(db, tid, user.id, total, platformFeeCents) : 0;
   tx(db, () => {
     // Only one open checkout per player: cancel older ones. (If an older one is
     // paid anyway, markOrderPaid refunds the duplicate.)
@@ -622,15 +633,9 @@ export async function checkout(
       db.prepare("UPDATE orders SET status = 'canceled' WHERE id = ?").run(o.id);
       db.prepare("UPDATE order_items SET status = 'void' WHERE order_id = ? AND status = 'pending'").run(o.id);
     }
-    db.prepare("INSERT INTO orders (id, tournament_id, user_id, amount_cents, currency, status, provider, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)").run(
-      orderId,
-      tid,
-      user.id,
-      total,
-      settings.currency,
-      provider.name,
-      now,
-    );
+    db.prepare(
+      "INSERT INTO orders (id, tournament_id, user_id, amount_cents, currency, status, provider, created_at, destination_account, platform_fee_cents) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)",
+    ).run(orderId, tid, user.id, total, settings.currency, provider.name, now, destination, fee);
     for (const i of owed)
       db.prepare("INSERT INTO order_items (id, order_id, kind, member_id, description, amount_cents) VALUES (?, ?, ?, ?, ?, ?)").run(
         randomUUID(),
@@ -648,6 +653,7 @@ export async function checkout(
     lineItems: owed.map((i) => ({ name: i.description, amountCents: i.amountCents })),
     successUrl: `${baseUrl}/t/${encodeURIComponent(tid)}/register?paid=${orderId}`,
     cancelUrl: `${baseUrl}/t/${encodeURIComponent(tid)}/register?canceled=${orderId}`,
+    destination: destination && target.club ? { accountId: destination, feeCents: fee, statementName: target.club.name } : undefined,
   });
   db.prepare("UPDATE orders SET provider_ref = ? WHERE id = ?").run(session.providerRef, orderId);
   return { url: session.url, orderId };
@@ -693,7 +699,7 @@ export async function markOrderPaid(db: DB, orderId: string, paymentRef: string 
     refreshConfirmations(db, order.tournament_id);
   });
   for (const i of dupes) {
-    const res = await (provider ?? new NoopRefunds()).refund(paymentRef ?? order.payment_ref, i.amount_cents);
+    const res = await (provider ?? new NoopRefunds()).refund(paymentRef ?? order.payment_ref, i.amount_cents, { connected: !!order.destination_account });
     db.prepare("UPDATE order_items SET status = ? WHERE id = ?").run(res.ok ? "refunded" : "paid", i.id);
   }
   return true;
@@ -773,7 +779,7 @@ async function refundItem(db: DB, item: ItemRow, provider: PaymentProvider | nul
   let res: { ok: true } | { ok: false; error: string };
   if (order.provider === "manual") res = { ok: true }; // cash: director hands it back
   else if (!provider || provider.name !== order.provider) res = { ok: false, error: `Can't refund a ${order.provider} payment with the current payment setup.` };
-  else res = await provider.refund(order.payment_ref, item.amount_cents);
+  else res = await provider.refund(order.payment_ref, item.amount_cents, { connected: !!order.destination_account });
   if (!res.ok) return res.error;
   db.prepare("UPDATE order_items SET status = 'refunded' WHERE id = ?").run(item.id);
   return null;
@@ -921,7 +927,12 @@ export function adminView(db: DB, tid: string, provider: PaymentProvider | null)
     divisions,
     collectedCents: money.taken - money.refunded,
     refundedCents: money.refunded,
+    feesCents: feesKept(db, tid),
     payments: provider?.name ?? "off",
+    payout: (() => {
+      const t = payoutTarget(db, tid, provider);
+      return t.club ? { club: t.club.name, state: t.club.state } : null;
+    })(),
   };
 }
 
