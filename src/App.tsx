@@ -12,6 +12,7 @@ import { AdminPage } from "./pages/AdminPage";
 import { ROLE_LABELS } from "./shared/permissions";
 import { AccountPage, DevMailPage, ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage, VerifyEmailBanner, VerifyEmailPage } from "./pages/AuthPages";
 import { HomePage } from "./pages/HomePage";
+import { LandingPage } from "./pages/LandingPage";
 import { EventsPage } from "./pages/EventsPage";
 import { EventPage } from "./pages/EventPage";
 import { PlayerPage } from "./pages/PlayerPage";
@@ -158,7 +159,7 @@ function TournamentLayout() {
     <div className="app">
       <header className={`topbar ${club ? "club-branded" : ""}`} style={club ? ({ "--club-color": club.color } as React.CSSProperties) : undefined}>
         <span className="row gap topbar-links">
-          <SiteLink to="/" className="all-tournaments small">
+          <SiteLink to="/tournaments" className="all-tournaments small">
             ‹ All tournaments
           </SiteLink>
           {club && (
@@ -209,7 +210,7 @@ function SiteLayout() {
     <div className="app">
       <header className="topbar">
         <div className="topbar-row">
-          <SiteLink to="/" className="brand" aria-label="Ordinal home">
+          <SiteLink to="/tournaments" className="brand" aria-label="Ordinal: all tournaments">
             <Wordmark />
           </SiteLink>
           <div className="account">
@@ -275,7 +276,7 @@ function TournamentRoot() {
                   <p>{message}</p>
                 )}
                 <p>
-                  <SiteLink to="/">See all tournaments</SiteLink>
+                  <SiteLink to="/tournaments">See all tournaments</SiteLink>
                 </p>
               </div>
             </main>
@@ -286,6 +287,13 @@ function TournamentRoot() {
       </StoreProvider>
     </TidContext.Provider>
   );
+}
+
+/** "/": the landing page for visitors; signed-in people go straight to their tournaments. */
+function Home() {
+  const { user } = useSession();
+  if (user === undefined) return null; // still finding out; avoids flashing the landing page
+  return user ? <Navigate to="/tournaments" replace /> : <LandingPage />;
 }
 
 /** Links from before there were several tournaments point at the demo. */
@@ -304,10 +312,11 @@ const router = createBrowserRouter([
   {
     element: <Shell />,
     children: [
+      { path: "/", element: <Home /> },
       {
         element: <SiteLayout />,
         children: [
-          { path: "/", element: <TournamentsPage /> },
+          { path: "/tournaments", element: <TournamentsPage /> },
           { path: "/new", element: <NewTournamentPage /> },
           { path: "/login", element: <LoginPage /> },
           { path: "/signup", element: <SignupPage /> },

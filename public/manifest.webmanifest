@@ -2,7 +2,7 @@
   "name": "Ordinal",
   "short_name": "Ordinal",
   "description": "Tournament brackets, registration, courts and live scores",
-  "start_url": "/",
+  "start_url": "/tournaments",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0b0d12",
