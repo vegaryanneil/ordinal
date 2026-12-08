@@ -139,11 +139,11 @@ export function setCourtAvailable(s: TournamentState, courtId: Id, available: bo
   return { ...s, assignments, courts: s.courts.map((c) => (c.id === courtId ? { ...c, available } : c)) };
 }
 
-/** Change when an event's matches may be called to courts, or pause/resume it. */
+/** Change when (start time, pause) and where (court block) an event's matches may be called to courts. */
 export function setEventSchedule(
   s: TournamentState,
   eventId: Id,
-  change: { callFrom?: number | null; paused?: boolean },
+  change: { callFrom?: number | null; paused?: boolean; courtIds?: Id[] | null },
 ): { ok: true; state: TournamentState } | { ok: false; error: string } {
   const i = s.events.findIndex((e) => e.id === eventId);
   if (i < 0) return { ok: false, error: "Bracket not found." };
@@ -155,6 +155,14 @@ export function setEventSchedule(
   if (change.paused !== undefined) {
     if (change.paused) e.paused = true;
     else delete e.paused;
+  }
+  if (change.courtIds !== undefined) {
+    const wanted = new Set(change.courtIds ?? []);
+    for (const id of wanted) if (!s.courts.some((c) => c.id === id)) return { ok: false, error: "Court not found." };
+    // Every court = no block.
+    const ids = s.courts.filter((c) => wanted.has(c.id)).map((c) => c.id);
+    if (ids.length && ids.length < s.courts.length) e.courtIds = ids;
+    else delete e.courtIds;
   }
   const events = [...s.events];
   events[i] = e;

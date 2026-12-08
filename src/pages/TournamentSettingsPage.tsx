@@ -1,3 +1,4 @@
+import { CLUB_ROLE_LABELS } from "../shared/clubs";
 import { useEffect, useState } from "react";
 import { useNavigate as useSiteNavigate } from "react-router-dom";
 import { Link, useNavigate } from "../nav";
@@ -105,9 +106,15 @@ export function TournamentSettingsPage() {
                     {self && <span className="muted small"> (you)</span>}
                     <br />
                     <span className="pill">{ROLE_LABELS[d.role]}</span>
+                    {d.clubRole && me.club && (
+                      <span className="muted small">
+                        {" "}
+                        · {CLUB_ROLE_LABELS[d.clubRole]} of <Link to={`/clubs/${me.club.slug}`}>{me.club.name}</Link>
+                      </span>
+                    )}
                   </span>
                   <span className="row gap">
-                    {can("staff.directors") && !lastLead && (
+                    {can("staff.directors") && !lastLead && !d.clubRole && (
                       <select
                         className="staff-role-select"
                         aria-label={`Role for ${d.name}`}
@@ -120,7 +127,7 @@ export function TournamentSettingsPage() {
                         <option value="co_director">{ROLE_LABELS.co_director}</option>
                       </select>
                     )}
-                    {canAssign(d.role) && !lastLead && (
+                    {canAssign(d.role) && !lastLead && !d.clubRole && (
                       <button
                         type="button"
                         className="btn small ghost danger"

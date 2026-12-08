@@ -1,3 +1,4 @@
+import { placeOnCourt } from "../src/engine/courts";
 import { kindForTeamSize, ratingTags } from "./ratings";
 import { formatDateRange, isIsoDate, parseDateText } from "../src/shared/dates";
 import { randomBytes } from "node:crypto";
@@ -21,6 +22,7 @@ import type { GameScore, Player, ScoringRules, Settings, TournamentState } from 
 import { can, isStaff, type Permission, type SiteRole, type StaffRole, type TournamentRole } from "../src/shared/permissions";
 import { DEMO_TOURNAMENT_ID, type AdminUser, type BracketSignup, type ClientAction, type DirectorEntry, type NewEventInput, type PlayerRosterEntry, type PublicUser, type TournamentInput, type TournamentSummary } from "../src/shared/api";
 import { tx, type DB } from "./db";
+import { canCreateInSomeClub, clubForNewTournament, clubForTournament, clubStaffFor, clubStaffRoleIn } from "./clubs";
 
 export class HttpError extends Error {
   constructor(
@@ -61,13 +63,14 @@ export function mutateTournament(db: DB, id: string, fn: (s: TournamentState) =>
   return { state: next, version };
 }
 
-export function createTournament(db: DB, state: TournamentState, createdBy: string | null = null, now = Date.now()) {
-  db.prepare("INSERT INTO tournaments (id, state_json, version, updated_at, created_by, created_at) VALUES (?, ?, 1, ?, ?, ?)").run(
+export function createTournament(db: DB, state: TournamentState, createdBy: string | null = null, now = Date.now(), clubId: string | null = null) {
+  db.prepare("INSERT INTO tournaments (id, state_json, version, updated_at, created_by, created_at, club_id) VALUES (?, ?, 1, ?, ?, ?, ?)").run(
     state.id,
     JSON.stringify(state),
     now,
     createdBy,
     now,
+    clubId,
   );
   ensureClaimCodes(db, state);
 }
@@ -149,17 +152,23 @@ function tournamentSlug(name: string) {
 
 /** Creates an empty tournament; the creator becomes its director. */
 export function createNewTournament(db: DB, user: PublicUser, raw: unknown, now = Date.now()): TournamentSummary {
+  const clubSlug = raw && typeof raw === "object" ? (raw as { club?: unknown }).club : undefined;
+  // In a club: its admins and directors. Without one: site-wide Tournament Directors and the owner.
+  const clubId = clubSlug ? clubForNewTournament(db, user.id, clubSlug) : null;
   const sr = siteRoleOf(db, user.id);
-  if (sr !== "owner" && sr !== "director")
-    throw new HttpError(403, "Creating tournaments needs the Tournament Director role. Ask the site owner to give it to you.");
+  if (!clubId && sr !== "owner" && sr !== "director")
+    throw new HttpError(
+      403,
+      canCreateInSomeClub(db, user.id) ? "Pick which of your clubs hosts this tournament." : "Start a club first; its tournaments are run by the club's admins and directors.",
+    );
   const input = checkTournamentInput(raw, false) as TournamentInput;
   const mine = (db.prepare("SELECT COUNT(*) AS n FROM tournaments WHERE created_by = ?").get(user.id) as { n: number }).n;
   if (mine >= MAX_TOURNAMENTS_PER_USER) throw new HttpError(429, `You can create up to ${MAX_TOURNAMENTS_PER_USER} tournaments. Delete an old one first.`);
   let id = tournamentSlug(input.name);
   while (loadTournament(db, id)) id = tournamentSlug(input.name);
   const state = emptyTournament({ id, ...input });
-  createTournament(db, state, user.id, now);
-  addDirector(db, id, user.id);
+  createTournament(db, state, user.id, now, clubId);
+  if (!clubId) addDirector(db, id, user.id); // in a club, the club role already makes them Tournament Director
   return summarize(db, id, state, user.id)!;
 }
 
@@ -196,6 +205,7 @@ function summarize(db: DB, id: string, state: TournamentState, userId: string | 
     brackets: state.events.length,
     ...signupCounts(db, id, state),
     role: staffRoleOf(db, id, userId) ?? (linkedPlayerId(db, id, userId) ? "player" : null),
+    club: clubForTournament(db, id),
     registrationOpen: !!reg?.open,
     isDemo: id === DEMO_TOURNAMENT_ID,
     createdAt: row.created_at,
@@ -274,7 +284,10 @@ export function listDirectors(db: DB, tournamentId: string): DirectorEntry[] {
         "SELECT u.id AS userId, u.name, u.email, d.role FROM tournament_directors d JOIN users u ON u.id = d.user_id WHERE d.tournament_id = ? ORDER BY d.role = 'co_director', u.name",
       )
       .all(tournamentId) as unknown as DirectorEntry[]
-  ).map((d) => ({ ...d }));
+  )
+    .map((d) => ({ ...d }))
+    .concat(clubStaffFor(db, tournamentId).filter((c) => !assignedStaffRole(db, tournamentId, c.userId)))
+    .sort((a, b) => Number(a.role === "co_director") - Number(b.role === "co_director") || a.name.localeCompare(b.name));
 }
 
 export function checkStaffRole(v: unknown): StaffRole {
@@ -286,7 +299,8 @@ export function checkStaffRole(v: unknown): StaffRole {
 const staffPerm = (role: StaffRole): Permission => (role === "director" ? "staff.directors" : "staff.coDirectors");
 
 const leadCount = (db: DB, tid: string) =>
-  (db.prepare("SELECT COUNT(*) AS n FROM tournament_directors WHERE tournament_id = ? AND role = 'director'").get(tid) as { n: number }).n;
+  (db.prepare("SELECT COUNT(*) AS n FROM tournament_directors WHERE tournament_id = ? AND role = 'director'").get(tid) as { n: number }).n +
+  clubStaffFor(db, tid).filter((c) => c.role === "director" && !assignedStaffRole(db, tid, c.userId)).length;
 
 /** Gives the account with this email a staff role here (or changes their role). */
 export function addDirectorByEmail(db: DB, tournamentId: string, actorId: string, emailRaw: unknown, roleRaw: unknown = "co_director"): DirectorEntry {
@@ -296,7 +310,7 @@ export function addDirectorByEmail(db: DB, tournamentId: string, actorId: string
   if (!email || email.length > 200) throw new HttpError(400, "Enter their email address.");
   const u = db.prepare("SELECT id, name, email FROM users WHERE lower(email) = ?").get(email) as { id: string; name: string; email: string } | undefined;
   if (!u) throw new HttpError(404, "No account uses that email. Ask them to sign up first, then add them.");
-  const current = staffRoleOf(db, tournamentId, u.id);
+  const current = assignedStaffRole(db, tournamentId, u.id);
   if (current === "director" && role !== "director") {
     requirePerm(db, tournamentId, actorId, "staff.directors", "change a Tournament Director's role");
     if (leadCount(db, tournamentId) <= 1) throw new HttpError(400, "A tournament needs at least one Tournament Director.");
@@ -307,8 +321,11 @@ export function addDirectorByEmail(db: DB, tournamentId: string, actorId: string
 
 export function removeDirector(db: DB, tournamentId: string, actorId: string, userId: unknown) {
   if (typeof userId !== "string") throw new HttpError(400, "Invalid request.");
-  const role = staffRoleOf(db, tournamentId, userId);
-  if (!role) throw new HttpError(404, "That person isn't on this tournament's staff.");
+  const role = assignedStaffRole(db, tournamentId, userId);
+  if (!role) {
+    if (clubStaffRoleIn(db, tournamentId, userId)) throw new HttpError(400, "Their role comes from the club. Change it on the club's page.");
+    throw new HttpError(404, "That person isn't on this tournament's staff.");
+  }
   requirePerm(db, tournamentId, actorId, staffPerm(role), role === "director" ? "remove Tournament Directors (only the site owner can)" : "remove co-directors");
   if (role === "director" && leadCount(db, tournamentId) <= 1) throw new HttpError(400, "A tournament needs at least one Tournament Director.");
   db.prepare("DELETE FROM tournament_directors WHERE tournament_id = ? AND user_id = ?").run(tournamentId, userId);
@@ -411,13 +428,20 @@ export function siteRoleOf(db: DB, userId: string | undefined): SiteRole {
   return row?.site_role === "owner" || row?.site_role === "director" ? row.site_role : null;
 }
 
-/** The staff role a user was given in this tournament, if any. */
-export function staffRoleOf(db: DB, tournamentId: string, userId: string | undefined): StaffRole | null {
-  if (!userId) return null;
+/** The staff role a user was given in this tournament only (not through its club). */
+function assignedStaffRole(db: DB, tournamentId: string, userId: string): StaffRole | null {
   const row = db.prepare("SELECT role FROM tournament_directors WHERE tournament_id = ? AND user_id = ?").get(tournamentId, userId) as
     | { role: string }
     | undefined;
   return row ? (row.role === "co_director" ? "co_director" : "director") : null;
+}
+
+/** A user's staff role here: given in this tournament or through the club hosting it, whichever is higher. */
+export function staffRoleOf(db: DB, tournamentId: string, userId: string | undefined): StaffRole | null {
+  if (!userId) return null;
+  const own = assignedStaffRole(db, tournamentId, userId);
+  const viaClub = clubStaffRoleIn(db, tournamentId, userId);
+  return own === "director" || viaClub === "director" ? "director" : (own ?? viaClub);
 }
 
 /** A user's effective role in a tournament: site owner, then staff role, then linked player. */
@@ -543,6 +567,7 @@ function checkNewEvent(v: unknown): NewEventInput {
     gfReset: !!i.gfReset,
     doubleRoundRobin: !!i.doubleRoundRobin,
     callFrom: checkCallFrom(i.callFrom),
+    courtIds: checkCourtIds(i.courtIds) ?? undefined,
     teams,
   };
 }
@@ -576,6 +601,7 @@ const ACTION_PERM: Record<ClientAction["type"], Permission> = {
   clearResult: "scores.any",
   assignCourt: "courts",
   unassignCourt: "courts",
+  placeOnCourt: "courts",
   setCourtAvailable: "courts",
   dispatchNow: "courts",
   simulateOnCourt: "courts",
@@ -597,6 +623,13 @@ export interface Applied {
  * Applies one client action for a user. Permission checks happen here, not in
  * the browser: the UI only hides buttons, the server decides.
  */
+/** A court block from the client: undefined = unchanged, null = any court. */
+function checkCourtIds(v: unknown): string[] | null | undefined {
+  if (v === undefined || v === null) return v;
+  if (!Array.isArray(v) || v.length > 200 || !v.every((c) => isStr(c, 100))) throw new HttpError(400, "Invalid court list.");
+  return v as string[];
+}
+
 export function applyAction(db: DB, tournamentId: string, user: PublicUser | null, raw: unknown, now = Date.now()): Applied {
   const action = raw as ClientAction;
   if (!action || typeof action !== "object" || typeof action.type !== "string") throw new HttpError(400, "Invalid request.");
@@ -654,6 +687,14 @@ export function applyAction(db: DB, tournamentId: string, user: PublicUser | nul
     case "unassignCourt":
       next = unassignCourt(s, match(action.matchId));
       break;
+    case "placeOnCourt": {
+      if (!isStr(action.courtId, 100)) throw new HttpError(404, "Court not found.");
+      const res = placeOnCourt(s, match(action.matchId), action.courtId, now);
+      if (!res.ok) throw new HttpError(400, res.error);
+      next = res.state;
+      message = res.message;
+      break;
+    }
     case "setCourtAvailable":
       if (!s.courts.some((c) => c.id === action.courtId)) throw new HttpError(404, "Court not found.");
       next = setCourtAvailable(s, action.courtId, !!action.available);
@@ -685,9 +726,10 @@ export function applyAction(db: DB, tournamentId: string, user: PublicUser | nul
         }),
       );
       for (const e of entries) if (new Set(e).size !== e.length) throw new HttpError(400, "A team can't list the same player twice.");
-      const { teams, ...cfg } = input;
+      const { teams, courtIds, ...cfg } = input;
       void teams;
       next = addEvent(addPlayers(s, newPlayers), { ...cfg, id }, entries);
+      if (courtIds?.length) next = engine(setEventSchedule(next, id, { courtIds }));
       message = id; // client navigates to the new event
       break;
     }
@@ -701,6 +743,7 @@ export function applyAction(db: DB, tournamentId: string, user: PublicUser | nul
         setEventSchedule(s, action.eventId, {
           callFrom: action.callFrom === undefined ? undefined : checkCallFrom(action.callFrom),
           paused: action.paused === undefined ? undefined : !!action.paused,
+          courtIds: checkCourtIds(action.courtIds),
         }),
       );
       break;

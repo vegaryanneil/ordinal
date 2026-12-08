@@ -396,15 +396,26 @@ interface OutboxEmail {
 }
 
 /** Development inbox: emails the site would have sent. */
+interface OutboxText {
+  id: string;
+  to_phone: string;
+  body: string;
+  created_at: number;
+}
+
 export function DevMailPage() {
+  const [texts, setTexts] = useState<OutboxText[]>([]);
   const [emails, setEmails] = useState<OutboxEmail[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const load = () =>
-    api<{ ok: true; emails: OutboxEmail[] } | { ok: false; error: string }>("GET", "/api/dev/mail").then(({ data }) =>
+  const load = () => {
+    // Texts have their own outbox; it's absent (404) when texting is off or real.
+    void api<{ ok: true; texts: OutboxText[] } | { ok: false }>("GET", "/api/dev/sms").then(({ data }) => setTexts(data.ok ? data.texts : []));
+    return api<{ ok: true; emails: OutboxEmail[] } | { ok: false; error: string }>("GET", "/api/dev/mail").then(({ data }) =>
       data.ok ? (setEmails(data.emails), setError(null)) : setError(data.error),
     );
+  };
   useEffect(() => {
     void load();
   }, []);
@@ -420,6 +431,22 @@ export function DevMailPage() {
         </button>
       </div>
       <p className="muted small">Email isn&apos;t being sent from this site yet. Everything it would have sent shows up here instead.</p>
+      {texts.length > 0 && (
+        <>
+          <h2 className="section-title">Texts ({texts.length})</h2>
+          <ul className="dev-mail-list">
+            {texts.map((t) => (
+              <li key={t.id} className="card dev-text">
+                <span className="muted small">
+                  To {t.to_phone} · {new Date(t.created_at).toLocaleString()}
+                </span>
+                <p>{t.body}</p>
+              </li>
+            ))}
+          </ul>
+          <h2 className="section-title">Emails</h2>
+        </>
+      )}
       {emails.length === 0 ? (
         <p className="empty">No emails yet.</p>
       ) : (

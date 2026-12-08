@@ -5,9 +5,10 @@ import express from "express";
 import { createApp } from "./app";
 import { openDb } from "./db";
 import { mailerFromEnv } from "./mail";
+import { smsFromEnv } from "./sms";
 import { providerFromEnv } from "./payments";
 import { PushService, vapidKeys, WebPushSender } from "./push";
-import { seedDemo, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
+import { seedDemo, seedDemoClub, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
 
 const PROD = process.env.NODE_ENV === "production";
 // In development the web app (Vite) owns PORT and proxies /api to API_PORT.
@@ -22,6 +23,7 @@ if (process.env.SEED_DEMO !== "0") {
   if (process.env.SEED_SAMPLES !== "0") {
     const added = await seedSamples(db);
     if (added.length) console.log(`Seeded sample tournaments: ${added.join(", ")}`);
+    if (seedDemoClub(db)) console.log("Seeded demo club: Lakeside Pickleball Club.");
   }
 }
 
@@ -30,6 +32,8 @@ console.log(payments ? `Payments: ${payments.name}` : "Payments: off (set STRIPE
 
 const mail = mailerFromEnv(db);
 console.log(mail ? `Email: ${mail.name}${mail.name === "outbox" ? " (not sent; read them at /dev/mail)" : ""}` : "Email: off (set RESEND_API_KEY and MAIL_FROM to send email)");
+const sms = smsFromEnv(db);
+console.log(sms ? `Texts: ${sms.name}${sms.name === "outbox" ? " (not sent; read them at /dev/mail)" : ""}` : "Texts: off (set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM to send texts)");
 
 // Push service operators may contact this address about misbehaving senders.
 const vapidSubject = process.env.VAPID_SUBJECT ?? (process.env.PUBLIC_URL?.startsWith("https://") ? process.env.PUBLIC_URL : "mailto:push@example.com");
@@ -43,6 +47,7 @@ const { app, hub, runTick } = createApp(db, {
   push,
   trustProxy: process.env.TRUST_PROXY === "1",
   mail,
+  sms,
   ownerEmails: (process.env.OWNER_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean),
 });
 

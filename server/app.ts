@@ -20,8 +20,27 @@ import {
   validateSignup,
   verifyPassword,
 } from "./auth";
+import {
+  acceptInviteById,
+  acceptInviteByToken,
+  cancelInvite,
+  clubDetail,
+  clubForTournament,
+  createClub,
+  declineInvite,
+  describeInvite,
+  inviteToClub,
+  myClubs,
+  pendingInvitesFor,
+  removeMember,
+  setMemberRole,
+  updateClub,
+} from "./clubs";
+import { CLUB_ROLE_LABELS } from "../src/shared/clubs";
 import type { DB } from "./db";
 import { emails, OutboxMailer, sendQuietly, type Mailer } from "./mail";
+import { confirmPhone, MatchNotifier, notifySettings, removePhone, startPhoneVerification, updateNotifySettings } from "./matchNotify";
+import { OutboxSms, type SmsSender } from "./sms";
 import { ratingsForTournament, ratingsForUser, RatingService, setDupr } from "./ratings";
 import type { PaymentProvider } from "./payments";
 import type { PushService } from "./push";
@@ -110,6 +129,8 @@ export interface AppOptions {
   ownerEmails?: string[];
   /** Outgoing email; null/absent = off. */
   mail?: Mailer | null;
+  /** Outgoing texts; null/absent = off. */
+  sms?: SmsSender | null;
   /** How long to wait after a change before recalculating ratings (tests use 0). */
   ratingDelayMs?: number;
 }
@@ -121,6 +142,8 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   const payments = opts.payments ?? null;
   const push = opts.push ?? null;
   const mail = opts.mail ?? null;
+  const sms = opts.sms ?? null;
+  const matchNotifier = new MatchNotifier(db, mail, sms, opts.publicUrl);
   const baseUrl = (req: Request) => opts.publicUrl ?? `${req.protocol}://${req.headers.host}`;
   for (const tid of listTournamentIds(db)) {
     const t = loadTournament(db, tid);
@@ -132,6 +155,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     ratings.schedule(); // results may have changed
     if (push)
       push.notify(tid, before, after).catch((e) => console.error("push notify failed", e));
+    matchNotifier.notify(tid, before, after).catch((e) => console.error("match notify failed", e));
     };
   const pushLimiter = new AttemptLimiter(30, 10 * 60_000);
   const ownerEmails = opts.ownerEmails ?? [];
@@ -177,6 +201,8 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     role: tid ? roleIn(db, tid, req.user?.id) : null,
     isDirector: !!tid && isDirector(db, tid, req.user?.id),
     playerId: linkedPlayerId(db, tid, req.user?.id),
+    clubs: myClubs(db, req.user?.id),
+    club: tid ? clubForTournament(db, tid) : null,
     mail: mail?.name ?? null,
   });
 
@@ -277,6 +303,38 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     if (opts.secureCookies && siteRoleOf(db, req.user?.id) !== "owner") return res.status(403).json({ ok: false, error: "Only site owners can see the test outbox." });
     res.json({ ok: true, emails: mail.list() });
   });
+
+  app.get("/api/dev/sms", (req: Req, res) => {
+    if (!(sms instanceof OutboxSms)) return res.status(404).json({ ok: false, error: "Not found." });
+    if (opts.secureCookies && siteRoleOf(db, req.user?.id) !== "owner") return res.status(403).json({ ok: false, error: "Only site owners can see the test outbox." });
+    res.json({ ok: true, texts: sms.list() });
+  });
+
+  // ---- Match notifications (email and text) ----
+  const phoneLimiter = new AttemptLimiter(4, 60 * 60_000);
+  const notifyRoute =
+    (fn: (req: Req, userId: string) => unknown | Promise<unknown>) =>
+    async (req: Req, res: Response) => {
+      if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
+      try {
+        const extra = await fn(req, req.user.id);
+        res.json({ ok: true, ...(extra && typeof extra === "object" ? extra : {}), settings: notifySettings(db, req.user.id, mail, sms) });
+      } catch (e) {
+        if (e instanceof HttpError) return res.status(e.status).json({ ok: false, error: e.message });
+        throw e;
+      }
+    };
+  app.get("/api/notify", notifyRoute(() => null));
+  app.put("/api/notify", notifyRoute((req, uid) => updateNotifySettings(db, uid, req.body)));
+  app.post(
+    "/api/notify/phone",
+    notifyRoute(async (req, uid) => {
+      if (!phoneLimiter.allow(uid)) throw new HttpError(429, "Too many codes sent. Try again in an hour.");
+      return { sentTo: await startPhoneVerification(db, sms, uid, req.body?.phone, req.body?.consent) };
+    }),
+  );
+  app.post("/api/notify/phone/confirm", notifyRoute((req, uid) => confirmPhone(db, uid, req.body?.code)));
+  app.delete("/api/notify/phone", notifyRoute((_req, uid) => removePhone(db, uid)));
 
   // ---- Ordinal Rating System ----
   app.get("/api/ratings/me", (req: Req, res) => {
@@ -449,6 +507,63 @@ export function createApp(db: DB, opts: AppOptions = {}) {
       fail(res, e);
     }
   });
+
+  // ---- Clubs (organizations) ----
+  const clubLimiter = new AttemptLimiter(5, 60 * 60_000);
+  const inviteLimiter = new AttemptLimiter(30, 60 * 60_000);
+  /** Runs fn for a signed-in user, sending its result or the error. */
+  const signedIn = (fn: (req: Req, user: PublicUser) => unknown) => (req: Req, res: Response) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
+    try {
+      res.json({ ok: true, ...(fn(req, req.user) as object) });
+    } catch (e) {
+      fail(res, e);
+    }
+  };
+
+  app.get("/api/clubs/mine", signedIn((_req, u) => ({ clubs: myClubs(db, u.id), invites: pendingInvitesFor(db, u.email) })));
+  app.post(
+    "/api/clubs",
+    signedIn((req, u) => {
+      if (!clubLimiter.allow(u.id)) throw new HttpError(429, "Too many new clubs. Try again later.");
+      const club = createClub(db, u.id, req.body);
+      audit(db, "", u.id, { type: "createClub", slug: club.slug }, null);
+      return { club };
+    }),
+  );
+  app.get("/api/clubs/:slug", (req: Req, res) => {
+    try {
+      res.json({ ok: true, club: clubDetail(db, req.params.slug, req.user?.id) });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+  app.put("/api/clubs/:slug", signedIn((req, u) => ({ club: updateClub(db, req.params.slug, u.id, req.body) })));
+  app.put("/api/clubs/:slug/members/:userId", signedIn((req, u) => ({ members: setMemberRole(db, req.params.slug, u.id, req.params.userId, req.body?.role) })));
+  app.delete("/api/clubs/:slug/members/:userId", signedIn((req, u) => ({ members: removeMember(db, req.params.slug, u.id, req.params.userId) })));
+  app.post(
+    "/api/clubs/:slug/invites",
+    signedIn((req, u) => {
+      if (!inviteLimiter.allow(u.id)) throw new HttpError(429, "Too many invites. Try again later.");
+      const inv = inviteToClub(db, req.params.slug, u.id, req.body?.email, req.body?.role);
+      const url = `${baseUrl(req)}/clubs/join/${inv.token}`;
+      if (mail) sendQuietly(mail, emails.clubInvite(inv.email, { inviter: inv.inviter, club: inv.club.name, role: CLUB_ROLE_LABELS[inv.role], url }));
+      audit(db, "", u.id, { type: "inviteToClub", slug: inv.club.slug, email: inv.email, role: inv.role }, null);
+      // Without email, admins copy the link themselves.
+      return { invites: inv.invites, link: mail ? null : url };
+    }),
+  );
+  app.delete("/api/clubs/:slug/invites/:inviteId", signedIn((req, u) => ({ invites: cancelInvite(db, req.params.slug, u.id, req.params.inviteId) })));
+  app.get("/api/club-invites/:token", (req: Req, res) => {
+    try {
+      res.json({ ok: true, invite: describeInvite(db, req.params.token, req.user?.email) });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+  app.post("/api/club-invites/:token/accept", signedIn((req, u) => ({ club: acceptInviteByToken(db, req.params.token, u) })));
+  app.post("/api/club-invites/pending/:inviteId/accept", signedIn((req, u) => ({ club: acceptInviteById(db, req.params.inviteId, u) })));
+  app.delete("/api/club-invites/pending/:inviteId", signedIn((req, u) => (declineInvite(db, req.params.inviteId, u.email), {})));
 
   mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail });
 

@@ -3,6 +3,7 @@ import type { FormatKind } from "../engine/formats";
 import type { MatchExplanation } from "./ors";
 import type { GameScore, Id, ScoringRules, Settings, TournamentState } from "../engine/types";
 import type { SiteRole, StaffRole, TournamentRole } from "./permissions";
+import type { ClubRole } from "./clubs";
 export type { Permission, SiteRole, StaffRole, TournamentRole } from "./permissions";
 
 export interface NewEventInput {
@@ -18,6 +19,8 @@ export interface NewEventInput {
   doubleRoundRobin?: boolean;
   /** Courts open at (ms since epoch); null/absent = matches can be called right away. */
   callFrom?: number | null;
+  /** Court block: the only courts this bracket uses. Absent/empty = any court. */
+  courtIds?: Id[];
   /** One entry per team, best seed first; each is the players' names. */
   teams: string[][];
 }
@@ -29,12 +32,14 @@ export type ClientAction =
   | { type: "clearResult"; matchId: Id }
   | { type: "assignCourt"; matchId: Id; courtId: Id }
   | { type: "unassignCourt"; matchId: Id }
+  /** Drag and drop: put a match on a court, swapping with or bumping what's there. */
+  | { type: "placeOnCourt"; matchId: Id; courtId: Id }
   | { type: "setCourtAvailable"; courtId: Id; available: boolean }
   | { type: "updateSettings"; settings: Partial<Settings> }
   | { type: "dispatchNow" }
   | { type: "createEvent"; input: NewEventInput }
   | { type: "removeEvent"; eventId: Id }
-  | { type: "setEventSchedule"; eventId: Id; callFrom?: number | null; paused?: boolean }
+  | { type: "setEventSchedule"; eventId: Id; callFrom?: number | null; paused?: boolean; courtIds?: Id[] | null }
   | { type: "simulateOnCourt" }
   | { type: "updateTournament"; input: Partial<TournamentInput> }
   | { type: "resetDemo" };
@@ -56,6 +61,10 @@ export interface Me {
   /** Any staff role here (owner, director or co-director): runs the day. */
   isDirector: boolean;
   playerId: Id | null;
+  /** Clubs the signed-in user belongs to. */
+  clubs?: MyClub[];
+  /** The club hosting the current tournament (for its branding). */
+  club?: ClubBrand | null;
   /** How this site sends email: "resend" (real), "outbox" (test inbox at /dev/mail) or null (off). */
   mail?: "resend" | "outbox" | null;
 }
@@ -110,6 +119,8 @@ export interface TournamentSummary {
   bracketSignups: BracketSignup[];
   /** Signed-in user's own role here (director, co_director or player); site owners see null unless also assigned. */
   role: Exclude<TournamentRole, "owner">;
+  /** The club hosting it, if any. */
+  club: ClubBrand | null;
   registrationOpen: boolean;
   isDemo: boolean;
   createdAt: number;
@@ -170,6 +181,13 @@ export interface OrsHistoryEntry {
   why: MatchExplanation | null;
 }
 
+/** Match alerts by email and text, from the Account page. */
+export interface NotifySettings {
+  email: { available: boolean; on: boolean; address: string; verified: boolean };
+  /** phone: confirmed number (formatted); pendingPhone: waiting for its texted code. */
+  sms: { available: boolean; on: boolean; phone: string | null; pendingPhone: string | null };
+}
+
 export interface RatingsMe {
   /** Self-reported DUPR, used as the ORS starting point. */
   dupr: { id: string | null; doubles: number | null; singles: number | null };
@@ -194,6 +212,8 @@ export interface DirectorEntry {
   name: string;
   email: string;
   role: StaffRole;
+  /** Set when the role comes from the hosting club (managed on the club page, not here). */
+  clubRole?: ClubRole;
 }
 
 /** A user as the site owner sees them. */
@@ -354,4 +374,51 @@ export interface NewDivisionInput {
 
 export function formatMoney(cents: number, currency = "usd"): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
+}
+
+// ---- Clubs (organizations) ----
+
+export type { ClubRole } from "./clubs";
+
+/** What a club shows on its pages and events. */
+export interface ClubBrand {
+  slug: string;
+  name: string;
+  /** "#rrggbb" */
+  color: string;
+  tagline: string;
+}
+
+export interface MyClub extends ClubBrand {
+  role: ClubRole;
+}
+
+export interface ClubMember {
+  userId: Id;
+  name: string;
+  email: string;
+  role: ClubRole;
+}
+
+export interface ClubInviteInfo {
+  id: Id;
+  email: string;
+  role: ClubRole;
+  expiresAt: number;
+}
+
+export interface PendingClubInvite {
+  id: Id;
+  role: ClubRole;
+  club: ClubBrand;
+}
+
+export interface ClubDetail extends ClubBrand {
+  /** The signed-in user's role here, or null. */
+  myRole: ClubRole | null;
+  tournaments: TournamentSummary[];
+  /** Members only. */
+  members: ClubMember[] | null;
+  /** Admins only: invites not yet accepted. */
+  invites: ClubInviteInfo[] | null;
 }

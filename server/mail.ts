@@ -132,6 +132,29 @@ ${l.lines.map(p).join("\n")}${rows}${button}
 }
 
 export const emails = {
+  match: (to: string, name: string, m: { tournament: string; text: string; details: string[]; url: string | null }) =>
+    layout({
+      to,
+      subject: m.text,
+      heading: m.text,
+      lines: [`Hi ${name},`, ...m.details, m.tournament].filter(Boolean),
+      button: m.url ? { label: "Open in Ordinal", url: m.url } : undefined,
+      footer: "You get these because you turned on match emails. Turn them off on your Account page in Ordinal.",
+    }),
+
+  clubInvite: (to: string, i: { inviter: string; club: string; role: string; url: string }) =>
+    layout({
+      to,
+      subject: `${i.inviter} invited you to ${i.club} on Ordinal`,
+      heading: `Join ${i.club}`,
+      lines: [
+        `${i.inviter} invited you to help run ${i.club}'s tournaments as ${i.role}.`,
+        "Open the link to accept. Sign in (or create an account) with this email address.",
+      ],
+      button: { label: "View invite", url: i.url },
+      footer: "This link works for 14 days. If you weren't expecting it, ignore this email.",
+    }),
+
   verify: (to: string, name: string, url: string) =>
     layout({
       to,

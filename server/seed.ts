@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { buildDemo } from "../src/demo";
 import { DEMO_TOURNAMENT_ID as TOURNAMENT_ID } from "../src/shared/api";
 import { createUser, findUserByEmail } from "./auth";
@@ -206,4 +206,30 @@ async function sampleRegistrations(db: DB, tid: string, divisions: string[]) {
     await team(first, "uma@courtside.test", null, false);
     if (second) await team(second, "wes@courtside.test", "sara@courtside.test", false);
   }
+}
+
+/**
+ * A demo club hosting the Lakeside sample tournaments: the demo director is its
+ * admin and the demo co-director its staff. Added once, if missing.
+ */
+export function seedDemoClub(db: DB, now = Date.now()) {
+  const slug = "lakeside-pickleball-club";
+  if (db.prepare("SELECT 1 FROM clubs WHERE slug = ?").get(slug)) return false;
+  const admin = findUserByEmail(db, DEMO_ACCOUNTS[0].email);
+  if (!admin) return false;
+  const id = randomUUID();
+  db.prepare("INSERT INTO clubs (id, slug, name, color, tagline, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    id,
+    slug,
+    "Lakeside Pickleball Club",
+    "#0f766e",
+    "Tournaments at Lakeside Rec Center",
+    admin.id,
+    now,
+  );
+  db.prepare("INSERT INTO club_members (club_id, user_id, role, added_at) VALUES (?, ?, 'admin', ?)").run(id, admin.id, now);
+  const staff = findUserByEmail(db, "cohost@courtside.test");
+  if (staff) db.prepare("INSERT INTO club_members (club_id, user_id, role, added_at) VALUES (?, ?, 'staff', ?)").run(id, staff.id, now);
+  db.prepare("UPDATE tournaments SET club_id = ? WHERE id IN ('lakeside-spring-open', 'autumn-invitational') AND club_id IS NULL").run(id);
+  return true;
 }

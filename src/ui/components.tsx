@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Link } from "../nav";
 import { canScore } from "../engine/actions";
 import { describeSource } from "../engine/resolve";
-import { formatCallFrom, freeCourts, startLabel } from "../engine/scheduler";
+import { courtAllowed, courtBlockLabel, eventCourtIds, formatCallFrom, freeCourts, startLabel } from "../engine/scheduler";
 import { describeRules, validateMatch } from "../engine/scoring";
 import { BYE, type GameScore, type Id, type MatchStatus, type MatchView, type Resolved, type SlotSource } from "../engine/types";
 import { useStore, type PerformResult } from "../store";
@@ -281,7 +281,9 @@ export function MatchCard({
           {isDirector && v.status === "ready" && (
             <CourtPicker
               onPick={(courtId) => run({ type: "assignCourt", matchId: v.def.id, courtId })}
-              courts={freeCourts(state).map((c) => ({ id: c.id, name: c.name }))}
+              courts={freeCourts(state)
+                .map((c) => ({ id: c.id, name: c.name, outside: !courtAllowed(state, v.def.eventId, c.id) }))
+                .sort((a, b) => Number(a.outside) - Number(b.outside))}
             />
           )}
           {isDirector && v.status === "called" && (
@@ -310,7 +312,7 @@ export function MatchCard({
   );
 }
 
-function CourtPicker({ courts, onPick }: { courts: { id: Id; name: string }[]; onPick: (id: Id) => void }) {
+function CourtPicker({ courts, onPick }: { courts: { id: Id; name: string; outside?: boolean }[]; onPick: (id: Id) => void }) {
   if (!courts.length) return <span className="muted small">No free courts</span>;
   return (
     <select
@@ -325,6 +327,7 @@ function CourtPicker({ courts, onPick }: { courts: { id: Id; name: string }[]; o
       {courts.map((c) => (
         <option key={c.id} value={c.id}>
           {c.name}
+          {c.outside ? " (outside this bracket's courts)" : ""}
         </option>
       ))}
     </select>
@@ -438,6 +441,25 @@ export function EmptyState({ children }: { children: React.ReactNode }) {
 export const toLocalInput = (ms: number | null | undefined) =>
   ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "";
 
+/** Pick a court block: tap courts on/off. Nothing picked = any court. */
+export function CourtBlockPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  const { state } = useStore();
+  const on = new Set(value);
+  const toggle = (id: string) => onChange(state.courts.filter((c) => (c.id === id ? !on.has(id) : on.has(c.id))).map((c) => c.id));
+  return (
+    <div className="court-picker" role="group" aria-label="Courts">
+      {state.courts.map((c) => (
+        <button key={c.id} type="button" className={`court-chip ${on.has(c.id) ? "on" : ""}`} aria-pressed={on.has(c.id)} onClick={() => toggle(c.id)}>
+          {c.name.replace(/^Court\s+/i, "")}
+        </button>
+      ))}
+      <button type="button" className="btn small ghost" onClick={() => onChange([])} disabled={!value.length}>
+        Any court
+      </button>
+    </div>
+  );
+}
+
 /**
  * When an event's matches may go on court, with director controls
  * (start now, pause, change time). Shown at the top of a bracket.
@@ -447,15 +469,21 @@ export function EventScheduleBar({ eventId }: { eventId: string }) {
   const event = state.events.find((e) => e.id === eventId);
   const [editing, setEditing] = useState(false);
   const [when, setWhen] = useState("");
+  const [editingCourts, setEditingCourts] = useState(false);
+  const [courts, setCourts] = useState<string[]>([]);
   if (!event) return null;
   const isDirector = viewer.role === "director";
   const waiting = !!event.callFrom && now < event.callFrom;
-  if (!event.paused && !waiting && !isDirector) return null;
+  const block = eventCourtIds(state, eventId);
+  if (!event.paused && !waiting && !block && !isDirector) return null;
 
-  const run = async (change: { callFrom?: number | null; paused?: boolean }, done: string) => {
+  const run = async (change: { callFrom?: number | null; paused?: boolean; courtIds?: string[] | null }, done: string) => {
     const res = await perform({ type: "setEventSchedule", eventId, ...change });
     notify(res.ok ? done : res.error);
-    if (res.ok) setEditing(false);
+    if (res.ok) {
+      setEditing(false);
+      setEditingCourts(false);
+    }
   };
 
   return (
@@ -496,6 +524,43 @@ export function EventScheduleBar({ eventId }: { eventId: string }) {
             {event.callFrom ? "Change time" : "Set start time"}
           </button>
         </span>
+      )}
+      <div className="schedule-courts">
+        <span>
+          <strong>{block ? courtBlockLabel(state, block) : "Any court"}.</strong>{" "}
+          <span className="muted">{block ? `${event.name} is only called to these courts.` : "Matches can be called to any open court."}</span>
+        </span>
+        {isDirector && !editingCourts && (
+          <button
+            type="button"
+            className="btn small ghost"
+            onClick={() => {
+              setCourts(block ?? []);
+              setEditingCourts(true);
+            }}
+          >
+            {block ? "Change courts" : "Set courts"}
+          </button>
+        )}
+      </div>
+      {isDirector && editingCourts && (
+        <form
+          className="schedule-court-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run({ courtIds: courts.length ? courts : null }, courts.length ? `${event.name} uses ${courtBlockLabel(state, courts)}` : `${event.name} can use any court`);
+          }}
+        >
+          <CourtBlockPicker value={courts} onChange={setCourts} />
+          <span className="row gap">
+            <button type="submit" className="btn small primary">
+              Save courts
+            </button>
+            <button type="button" className="btn small ghost" onClick={() => setEditingCourts(false)}>
+              Cancel
+            </button>
+          </span>
+        </form>
       )}
       {isDirector && editing && (
         <form

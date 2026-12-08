@@ -89,6 +89,12 @@ export interface TournamentEvent {
   callFrom?: number | null;
   /** Director paused the event: no matches are called automatically. */
   paused?: boolean;
+  /**
+   * Court block: the only courts this event's matches are called to (e.g.
+   * Mixed uses Courts 1–4). Unset or empty = any court. callFrom gates when;
+   * this gates where.
+   */
+  courtIds?: Id[];
 }
 
 export type GameScore = [number, number];

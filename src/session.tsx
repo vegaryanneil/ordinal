@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import type { Me, PublicUser, SiteRole } from "./shared/api";
+import type { Me, MyClub, PublicUser, SiteRole } from "./shared/api";
+import { canCreateTournaments } from "./shared/permissions";
 
 // Site-wide state: who is signed in, and the toast messages. Tournament data
 // lives in StoreProvider (store.tsx), one per tournament page.
@@ -37,6 +38,10 @@ interface Session {
   user: PublicUser | null | undefined;
   /** Site-wide role: owner, director (may create tournaments) or null. */
   siteRole: SiteRole;
+  /** Clubs the signed-in user belongs to. */
+  clubs: MyClub[];
+  /** May create tournaments: a site-wide Tournament Director, or an admin/director of a club. */
+  canCreate: boolean;
   /** How the site sends email (null = off). */
   mail: Me["mail"];
   login: (email: string, password: string) => Promise<PerformResult>;
@@ -54,6 +59,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null | undefined>(undefined);
   const [siteRole, setSiteRole] = useState<SiteRole>(null);
   const [mail, setMail] = useState<Me["mail"]>(null);
+  const [clubs, setClubs] = useState<MyClub[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
 
@@ -69,9 +75,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setUser(data && "user" in data ? data.user : null);
       setSiteRole(data?.siteRole ?? null);
       setMail(data?.mail ?? null);
+      setClubs(data?.clubs ?? []);
     } catch {
       setUser(null);
       setSiteRole(null);
+      setClubs([]);
     }
   }, []);
 
@@ -103,11 +111,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await api("POST", "/api/auth/logout", {});
     setUser(null);
     setSiteRole(null);
+    setClubs([]);
   }, []);
 
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
-  return <Ctx.Provider value={{ user, siteRole, mail, login, signup, logout, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;
+  const canCreate = canCreateTournaments(siteRole) || clubs.some((c) => c.role !== "staff");
+  return <Ctx.Provider value={{ user, siteRole, clubs, canCreate, mail, login, signup, logout, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;
 }
 
 export function useSession(): Session {

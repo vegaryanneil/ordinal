@@ -1,18 +1,19 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "../nav";
 import { buildEvent, FORMAT_LABELS, type FormatKind } from "../engine/formats";
-import { startLabel } from "../engine/scheduler";
+import { courtBlockLabel, startLabel } from "../engine/scheduler";
 import { describeRules } from "../engine/scoring";
 import type { ScoringRules } from "../engine/types";
 import { useStore } from "../store";
-import { EmptyState } from "../ui/components";
+import { CourtBlockPicker, EmptyState } from "../ui/components";
 
 export function NewEventPage() {
-  const { viewer, perform, notify } = useStore();
+  const { state, viewer, perform, notify } = useStore();
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [startsAt, setStartsAt] = useState(""); // datetime-local; blank = start now
+  const [courtIds, setCourtIds] = useState<string[]>([]); // court block; empty = any court
   const [format, setFormat] = useState<FormatKind>("pools_se");
   const [pools, setPools] = useState(2);
   const [advance, setAdvance] = useState(2);
@@ -71,6 +72,7 @@ export function NewEventPage() {
         name: name.trim(),
         startsAt: startsAt ? startLabel(new Date(startsAt).getTime()) : "",
         callFrom: startsAt ? new Date(startsAt).getTime() : null,
+        courtIds,
         format,
         rules,
         playoffRules,
@@ -105,6 +107,13 @@ export function NewEventPage() {
             {startsAt ? "Matches won't be called to courts before this time." : "Blank: matches go on courts as soon as the bracket is created."}
           </span>
         </label>
+        <div className="field">
+          <span>Courts (optional)</span>
+          <CourtBlockPicker value={courtIds} onChange={setCourtIds} />
+          <span className="muted small">
+            {courtIds.length ? `Only called to ${courtBlockLabel(state, courtIds)}.` : "None picked: matches can go on any open court."} The start time sets when; this sets where.
+          </span>
+        </div>
         <label>
           Format
           <select value={format} onChange={(e) => setFormat(e.target.value as FormatKind)}>

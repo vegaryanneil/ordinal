@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "../nav";
+import { Link, useLocation, useNavigate, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
 import type { BracketSignup, TournamentInput, TournamentSummary } from "../shared/api";
 import { canCreateTournaments, SITE_ROLE_LABELS } from "../shared/permissions";
+import { ClubChip, MyClubsCard } from "./ClubPages";
 import type { TournamentTiming } from "../shared/dates";
 import { sectionTournaments } from "../shared/sections";
-import { MyRatingsCard , NameList } from "../ui/Ratings";
+import { MatchNotificationsCard } from "../ui/Notifications";
+import { MyRatingsCard, NameList } from "../ui/Ratings";
 
 // Site-wide pages: every tournament on this server, and creating a new one.
 
@@ -74,6 +76,7 @@ function TournamentRow({ t, timing }: { t: TournamentSummary; timing: Tournament
       <Link to={`/t/${encodeURIComponent(t.id)}`} className="event-row">
         <div className="event-row-main">
           <strong>{t.name}</strong>
+          {t.club && <ClubChip club={t.club} />}
           <span className="muted small">{[t.dates || "Dates not set", t.venue].filter(Boolean).join(" · ")}</span>
         </div>
         <div className="event-row-side">
@@ -112,36 +115,11 @@ function TournamentRow({ t, timing }: { t: TournamentSummary; timing: Tournament
   );
 }
 
-export function TournamentsPage() {
-  const { user, siteRole } = useSession();
-  const { list, error } = useTournaments();
-  const location = useLocation();
-  const sections = list ? sectionTournaments(list) : [];
-
+/** Tournaments grouped into Active, Playing, Completed, Upcoming and Past. */
+export function TournamentSections({ list }: { list: TournamentSummary[] }) {
+  const sections = sectionTournaments(list);
   return (
-    <section>
-      <div className="page-head">
-        <h1>Tournaments</h1>
-        {user ? (
-          canCreateTournaments(siteRole) && (
-            <Link to="/new" className="btn primary small">
-              New tournament
-            </Link>
-          )
-        ) : (
-          <Link to="/login" state={{ from: "/new" }} className="btn small">
-            Sign in to run a tournament
-          </Link>
-        )}
-      </div>
-      {error && <p className="note error">{error}</p>}
-      {!list && !error && <p className="muted">Loading…</p>}
-      {list && list.length === 0 && (
-        <p className="empty">No tournaments yet. {canCreateTournaments(siteRole) ? <Link to="/new">Create the first one</Link> : null}</p>
-      )}
-      {user && !canCreateTournaments(siteRole) && (
-        <p className="muted small">Want to run a tournament? Ask the site owner to give your account the Tournament Director role.</p>
-      )}
+    <>
       {sections.map((s) => {
         const items = (
           <ul className="event-list">
@@ -168,6 +146,38 @@ export function TournamentsPage() {
           </div>
         );
       })}
+    </>
+  );
+}
+
+export function TournamentsPage() {
+  const { user, canCreate } = useSession();
+  const { list, error } = useTournaments();
+  const location = useLocation();
+
+  return (
+    <section>
+      <div className="page-head">
+        <h1>Tournaments</h1>
+        {user ? (
+          <Link to={canCreate ? "/new" : "/clubs/new"} className="btn primary small">
+            {canCreate ? "New tournament" : "Start a club"}
+          </Link>
+        ) : (
+          <Link to="/login" state={{ from: "/clubs/new" }} className="btn small">
+            Sign in to run a tournament
+          </Link>
+        )}
+      </div>
+      {error && <p className="note error">{error}</p>}
+      {!list && !error && <p className="muted">Loading…</p>}
+      {list && list.length === 0 && <p className="empty">No tournaments yet. {canCreate ? <Link to="/new">Create the first one</Link> : null}</p>}
+      {user && !canCreate && (
+        <p className="muted small">
+          Want to run a tournament? <Link to="/clubs/new">Start a club</Link>; it takes a minute, and you can invite your directors and staff.
+        </p>
+      )}
+      {list && <TournamentSections list={list} />}
       {!user && list && list.length > 0 && (
         <p className="muted small">
           You can follow players and brackets in any tournament without an account.{" "}
@@ -224,8 +234,15 @@ export function TournamentFields({ value, onChange }: { value: TournamentInput; 
 }
 
 export function NewTournamentPage() {
-  const { user, siteRole } = useSession();
+  const { user, siteRole, clubs } = useSession();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const hosts = clubs.filter((c) => c.role !== "staff");
+  const siteDirector = canCreateTournaments(siteRole);
+  const wanted = params.get("club");
+  const [club, setClub] = useState<string>("");
+  // "-" = no club (site-wide Tournament Directors only).
+  const pick = club === "-" ? "" : club || (hosts.some((c) => c.slug === wanted) ? wanted! : (hosts[0]?.slug ?? ""));
   const [form, setForm] = useState<TournamentInput>({ name: "", venue: "", dates: "", startDate: "", endDate: "", courts: 4 });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -241,8 +258,13 @@ export function NewTournamentPage() {
       </p>
     );
 
-  if (!canCreateTournaments(siteRole))
-    return <p className="empty">Creating tournaments needs the Tournament Director role. Ask the site owner to give it to your account.</p>;
+  if (!siteDirector && hosts.length === 0)
+    return (
+      <p className="empty">
+        Tournaments are run by clubs. <Link to="/clubs/new">Start a club</Link>, or ask a club admin to make you one of its directors.
+      </p>
+    );
+  const host = hosts.find((c) => c.slug === pick);
 
   return (
     <section className="auth">
@@ -252,14 +274,32 @@ export function NewTournamentPage() {
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
-          const { data } = await api<{ ok: boolean; error?: string; tournament?: TournamentSummary }>("POST", "/api/tournaments", form);
+          const { data } = await api<{ ok: boolean; error?: string; tournament?: TournamentSummary }>("POST", "/api/tournaments", { ...form, club: pick || undefined });
           setBusy(false);
           if (!data.ok || !data.tournament) return setError(data.error ?? "Couldn't create the tournament.");
           navigate(`/t/${encodeURIComponent(data.tournament.id)}/director`, { replace: true });
         }}
       >
+        {(hosts.length > 1 || (hosts.length > 0 && siteDirector)) && (
+          <label>
+            Hosted by
+            <select value={pick || "-"} onChange={(e) => setClub(e.target.value)}>
+              {hosts.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.name}
+                </option>
+              ))}
+              {siteDirector && <option value="-">No club</option>}
+            </select>
+          </label>
+        )}
+        {hosts.length === 1 && !siteDirector && host && (
+          <p className="small">
+            Hosted by <ClubChip club={host} />
+          </p>
+        )}
         <TournamentFields value={form} onChange={setForm} />
-        <p className="muted small">You'll be its Tournament Director. Next you can add brackets directly, or open registration and draw brackets from the sign-ups.</p>
+        <p className="muted small">{host ? `${host.name}'s admins and directors run it as Tournament Directors; its staff as co-directors.` : "You'll be its Tournament Director."} Next you can add brackets directly, or open registration and draw brackets from the sign-ups.</p>
         {error && <p className="note error">{error}</p>}
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? "Creating…" : "Create tournament"}
@@ -323,6 +363,8 @@ export function SiteAccountPage() {
           Sign out
         </button>
       </div>
+      <MyClubsCard />
+      <MatchNotificationsCard />
       <MyRatingsCard />
     </section>
   );

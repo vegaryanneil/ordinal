@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from "../nav";
-import { startLabel } from "../engine/scheduler";
+import { courtBlockLabel, eventCourtIds, startLabel } from "../engine/scheduler";
 import { useStore } from "../store";
 import { FollowEventButton } from "../ui/components";
 import { eventProgress, teamsOfPlayer, type EventStatus } from "../ui/helpers";
@@ -53,6 +53,7 @@ export function EventsPage() {
                 <strong>{e.name}</strong>
                 <span className="muted small">
                   {e.formatLabel} · {teamCount} teams · {e.startsAt}
+                  {eventCourtIds(state, e.id) && <> · {courtBlockLabel(state, eventCourtIds(state, e.id))}</>}
                 </span>
                 {followers && <span className="small follow-hint">★ {followers.join(", ")}</span>}
               </div>

@@ -16,6 +16,7 @@ const T = (id: string, startDate: string | null, endDate: string | null, mine: P
   players: 0,
   bracketSignups: [],
   role: null,
+  club: null,
   registrationOpen: false,
   isDemo: false,
   createdAt: 0,

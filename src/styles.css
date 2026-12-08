@@ -1767,3 +1767,285 @@ details.tournament-section[open] > summary .section-title::before {
 .ors-trend.steady {
   color: var(--muted);
 }
+
+/* Court board (drag and drop) */
+.drag-item {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  cursor: grab;
+}
+.drag-item a {
+  -webkit-user-drag: none;
+}
+.drag-item.dragging {
+  opacity: 0.45;
+}
+.drag-item.picked > .match,
+.drag-item.picked > :last-child {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: var(--radius, 10px);
+}
+.drag-handle {
+  justify-self: start;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 1px 10px;
+  cursor: grab;
+  font: inherit;
+}
+.drag-handle:hover,
+.drag-handle[aria-pressed="true"] {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+.court.droppable,
+.queue-zone.droppable {
+  outline: 2px dashed color-mix(in srgb, var(--brand) 45%, transparent);
+  outline-offset: 3px;
+}
+.court.drop-over,
+.queue-zone.drop-over {
+  outline: 2px solid var(--brand);
+  background: color-mix(in srgb, var(--brand) 8%, var(--card, transparent));
+}
+.queue-zone {
+  border-radius: 12px;
+  padding: 2px;
+  margin-top: 8px;
+}
+.drop-hint {
+  border: 1px dashed var(--brand);
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+  color: var(--brand);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.drop-hint.on {
+  background: var(--brand);
+  color: #fff;
+}
+.drop-hint.inline {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 8px;
+  font-weight: 500;
+  cursor: default;
+}
+.pick-bar {
+  position: sticky;
+  top: 64px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  border-color: var(--brand);
+}
+.board-hint {
+  max-width: 760px;
+}
+
+/* Court blocks */
+.schedule-bar {
+  flex-wrap: wrap;
+}
+.schedule-courts {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.schedule-court-form {
+  flex-basis: 100%;
+  display: grid;
+  gap: 8px;
+}
+.court-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.court-chip {
+  min-width: 38px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.court-chip.on {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.court-block {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  font-weight: 500;
+}
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+/* Match alerts (Account page) */
+.notify-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.notify-phone {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--brand) 5%, transparent);
+}
+.notify-phone .check {
+  align-items: flex-start;
+}
+.dev-text p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+
+/* ---- Clubs ---- */
+.club-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+.club-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+.club-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.club-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.club-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 8px 0 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-left: 6px solid;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.club-hero h1 {
+  margin: 0;
+}
+.club-hero p {
+  margin: 2px 0 6px;
+}
+.club-hero-action {
+  margin-left: auto;
+}
+.topbar.club-branded {
+  border-top: 4px solid var(--club-color);
+}
+.topbar-links {
+  max-width: 1200px;
+  margin: 0 auto;
+  flex-wrap: wrap;
+}
+.club-host {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+.club-host .club-badge {
+  border-radius: 6px;
+}
+.color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0;
+}
+.swatch {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+}
+.swatch.on {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.swatch input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.swatch:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.swatch.custom {
+  overflow: hidden;
+  background: conic-gradient(#e11d48, #f59e0b, #22c55e, #06b6d4, #6366f1, #e11d48);
+}
+.swatch.custom input {
+  position: absolute;
+  inset: -4px;
+  width: 40px;
+  height: 40px;
+  opacity: 0;
+  cursor: pointer;
+}
+.role-help {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+.invite-link input {
+  flex: 1;
+  min-width: 0;
+}

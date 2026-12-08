@@ -21,6 +21,7 @@ import { DirectorPage } from "./pages/DirectorPage";
 import { NewEventPage } from "./pages/NewEventPage";
 import { InvitePage, RegisterPage, TestPayPage } from "./pages/RegisterPage";
 import { DirectorRegistrationPage } from "./pages/DirectorRegistrationPage";
+import { ClubBadge, ClubJoinPage, ClubPage, NewClubPage } from "./pages/ClubPages";
 
 function GlobalSearch() {
   const { state, ratings } = useStore();
@@ -141,13 +142,22 @@ function Toasts() {
 }
 
 function TournamentLayout() {
-  const { state, viewer } = useStore();
+  const { state, viewer, me } = useStore();
+  const club = me.club;
   return (
     <div className="app">
-      <header className="topbar">
-        <SiteLink to="/" className="all-tournaments small">
-          ‹ All tournaments
-        </SiteLink>
+      <header className={`topbar ${club ? "club-branded" : ""}`} style={club ? ({ "--club-color": club.color } as React.CSSProperties) : undefined}>
+        <span className="row gap topbar-links">
+          <SiteLink to="/" className="all-tournaments small">
+            ‹ All tournaments
+          </SiteLink>
+          {club && (
+            <SiteLink to={`/clubs/${club.slug}`} className="club-host small">
+              <ClubBadge club={club} size={20} />
+              Hosted by {club.name}
+            </SiteLink>
+          )}
+        </span>
         <div className="topbar-row">
           <Link to="/" className="brand">
             <LogoMark size={32} />
@@ -294,6 +304,9 @@ const router = createBrowserRouter([
           { path: "/account", element: <SiteAccountPage /> },
           { path: "/admin", element: <AdminPage /> },
           { path: "/invite/:token", element: <InvitePage /> },
+          { path: "/clubs/new", element: <NewClubPage /> },
+          { path: "/clubs/join/:token", element: <ClubJoinPage /> },
+          { path: "/clubs/:slug", element: <ClubPage /> },
           { path: "/pay/test/:orderId", element: <TestPayPage /> },
           ...["/events/*", "/players/*", "/following", "/courts", "/director/*", "/register"].map((path) => ({ path, element: <LegacyRedirect /> })),
           { path: "*", element: notFound },

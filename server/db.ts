@@ -200,6 +200,28 @@ export function openDb(path: string): DB {
       html TEXT NOT NULL,
       created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS sms_outbox (
+      id TEXT PRIMARY KEY,
+      to_phone TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    -- A phone number waiting to be confirmed with a texted code (one per user).
+    CREATE TABLE IF NOT EXISTS phone_codes (
+      user_id TEXT PRIMARY KEY,
+      phone TEXT NOT NULL,
+      code_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0
+    );
+    -- Match notifications already sent, so a change is never announced twice.
+    CREATE TABLE IF NOT EXISTS notify_log (
+      user_id TEXT NOT NULL,
+      tag TEXT NOT NULL,
+      channel TEXT NOT NULL,                         -- email | sms
+      at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, tag, channel)
+    );
 
     -- Ordinal Rating System. Rebuilt from match results (see server/ratings.ts).
     -- player_key is "u:<userId>" for account holders, "g:<tournamentId>:<playerId>" for guests.
@@ -234,6 +256,39 @@ export function openDb(path: string): DB {
       expected REAL NOT NULL
     );
     CREATE INDEX IF NOT EXISTS ors_history_player ON ors_history (player_key, at);
+
+    -- ---- Clubs (organizations) ----
+    CREATE TABLE IF NOT EXISTS clubs (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      color TEXT NOT NULL,
+      tagline TEXT NOT NULL DEFAULT '',
+      created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS club_members (
+      club_id TEXT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role TEXT NOT NULL,                            -- admin | director | staff
+      added_at INTEGER NOT NULL,
+      PRIMARY KEY (club_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS club_members_user ON club_members (user_id);
+
+    CREATE TABLE IF NOT EXISTS club_invites (
+      id TEXT PRIMARY KEY,
+      club_id TEXT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,                           -- lower-cased
+      role TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,               -- sha256 of the link token
+      invited_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      accepted_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS club_invites_email ON club_invites (email);
 
     CREATE TABLE IF NOT EXISTS app_kv (
       key TEXT PRIMARY KEY,
@@ -278,7 +333,15 @@ function migrate(db: DB) {
   }
   if (!cols("ors_ratings").has("volatility")) db.exec("ALTER TABLE ors_ratings ADD COLUMN volatility REAL NOT NULL DEFAULT 0.06"); // Glicko-2 σ
   if (!cols("ors_history").has("detail")) db.exec("ALTER TABLE ors_history ADD COLUMN detail TEXT"); // JSON MatchExplanation
+  if (!cols("users").has("phone")) {
+    // Match notifications: a confirmed mobile number and what the player opted in to.
+    db.exec("ALTER TABLE users ADD COLUMN phone TEXT"); // E.164, confirmed by code
+    db.exec("ALTER TABLE users ADD COLUMN notify_email INTEGER NOT NULL DEFAULT 0");
+    db.exec("ALTER TABLE users ADD COLUMN notify_sms INTEGER NOT NULL DEFAULT 0");
+    db.exec("ALTER TABLE users ADD COLUMN sms_consent_at INTEGER"); // when they agreed to texts
+  }
   if (!cols("users").has("email_verified_at")) db.exec("ALTER TABLE users ADD COLUMN email_verified_at INTEGER"); // ms; null = not confirmed
+  if (!cols("tournaments").has("club_id")) db.exec("ALTER TABLE tournaments ADD COLUMN club_id TEXT REFERENCES clubs(id)"); // hosting club, if any
   // Sign-up alerts are opt-in per device.
   if (!cols("push_subscriptions").has("signup_alerts")) db.exec("ALTER TABLE push_subscriptions ADD COLUMN signup_alerts INTEGER NOT NULL DEFAULT 0");
 }
