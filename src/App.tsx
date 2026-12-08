@@ -13,6 +13,8 @@ import { ROLE_LABELS } from "./shared/permissions";
 import { AccountPage, DevMailPage, ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage, VerifyEmailBanner, VerifyEmailPage } from "./pages/AuthPages";
 import { HomePage } from "./pages/HomePage";
 import { LandingPage } from "./pages/LandingPage";
+import { FindPage } from "./pages/FindPage";
+import { ProfilePage } from "./pages/ProfilePage";
 import { onJumpClick } from "./ui/jump";
 import { EventsPage } from "./pages/EventsPage";
 import { EventPage } from "./pages/EventPage";
@@ -215,6 +217,9 @@ function SiteLayout() {
             <Wordmark />
           </SiteLink>
           <div className="account">
+            <SiteLink to="/find" className="btn small ghost">
+              Find events
+            </SiteLink>
             <DisplayMenu />
             {siteRole === "owner" && (
               <SiteLink to="/admin" className="btn small ghost">
@@ -318,6 +323,8 @@ const router = createBrowserRouter([
         element: <SiteLayout />,
         children: [
           { path: "/tournaments", element: <TournamentsPage /> },
+          { path: "/find", element: <FindPage /> },
+          { path: "/u/:id", element: <ProfilePage /> },
           { path: "/new", element: <NewTournamentPage /> },
           { path: "/login", element: <LoginPage /> },
           { path: "/signup", element: <SignupPage /> },

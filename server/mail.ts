@@ -169,6 +169,20 @@ export const emails = {
       footer: "You got this because your team joined the waitlist. If you no longer want the spot, open the link and pass so the next team can have it.",
     }),
 
+  clubNews: (to: string, n: { name: string; club: string; tournament: string; when: string; divisions: string[]; url: string; clubUrl: string }) =>
+    layout({
+      to,
+      subject: `${n.club}: registration is open for ${n.tournament}`,
+      heading: `${n.tournament} is open for registration`,
+      lines: [
+        `Hi ${n.name}, ${n.club} just opened registration for ${n.tournament}${n.when ? ` (${n.when})` : ""}.`,
+        ...(n.divisions.length ? [`Divisions: ${n.divisions.join(", ")}.`] : []),
+        "Spots go in the order players sign up.",
+      ],
+      button: { label: "See divisions and register", url: n.url },
+      footer: `You got this because you follow ${n.club} on Ordinal. To stop, unfollow the club: ${n.clubUrl}`,
+    }),
+
   verify: (to: string, name: string, url: string) =>
     layout({
       to,

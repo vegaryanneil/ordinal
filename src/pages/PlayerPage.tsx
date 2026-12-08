@@ -1,4 +1,9 @@
-import { Link, useParams } from "../nav";
+import { useContext, useEffect, useState } from "react";
+import { Link as SiteLink } from "react-router-dom";
+import { Link, TidContext, useParams } from "../nav";
+import { api } from "../session";
+import type { PlayerProfile } from "../shared/api";
+import { MedalCounts } from "./ProfilePage";
 import { estimateWaits } from "../engine/scheduler";
 import { useStore } from "../store";
 import { EmptyState, FollowStar, MatchCard } from "../ui/components";
@@ -6,6 +11,27 @@ import { playerEventState, playerMatches, sortForPlayer, teamsOfPlayer } from ".
 import { OrsExplainer, PlayerRatingBadges } from "../ui/Ratings";
 
 const MEDAL = { 1: "🥇 Gold", 2: "🥈 Silver", 3: "🥉 Bronze" } as const;
+
+/** Medal count from every tournament, and a link to the full profile, when this player has a linked, public account. */
+function CareerLine({ playerId }: { playerId: string }) {
+  const tid = useContext(TidContext);
+  const [info, setInfo] = useState<{ userId: string | null; medals: PlayerProfile["medals"] | null } | null>(null);
+  useEffect(() => {
+    if (!tid) return;
+    api<{ ok: boolean; userId: string | null; medals: PlayerProfile["medals"] | null }>(
+      "GET",
+      `/api/tournaments/${encodeURIComponent(tid)}/players/${encodeURIComponent(playerId)}/profile`,
+    ).then(({ data }) => setInfo(data?.ok ? { userId: data.userId, medals: data.medals } : null), () => setInfo(null));
+  }, [tid, playerId]);
+  if (!info?.userId) return null;
+  return (
+    <p className="career-line">
+      <span className="muted small">All tournaments:</span> <MedalCounts medals={info.medals} always size="sm" />{" "}
+      {/* Profiles live outside the tournament, so this link isn't tournament-scoped. */}
+      <SiteLink to={`/u/${encodeURIComponent(info.userId)}`}>Full profile and achievements ›</SiteLink>
+    </p>
+  );
+}
 
 export function PlayerPage() {
   const { playerId = "" } = useParams();
@@ -32,6 +58,7 @@ export function PlayerPage() {
         {ratings[playerId] ? <PlayerRatingBadges ratings={ratings[playerId]} /> : <span className="muted small">Not rated yet: a rating appears after their first finished match.</span>}
         <OrsExplainer />
       </div>
+      <CareerLine playerId={playerId} />
 
       <h2 className="section-title">Brackets</h2>
       <ul className="event-list">

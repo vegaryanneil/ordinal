@@ -378,6 +378,23 @@ function migrate(db: DB) {
   if (!cols("order_items").has("refunded_at")) db.exec("ALTER TABLE order_items ADD COLUMN refunded_at INTEGER"); // director dashboard: refunds over time
   // Eligibility: skill / age limits per division, and players' dates of birth to check ages.
   if (!cols("divisions").has("eligibility_json")) db.exec("ALTER TABLE divisions ADD COLUMN eligibility_json TEXT");
+  // Player discovery: public profiles, following clubs, and one alert per tournament.
+  if (!cols("users").has("profile_public")) db.exec("ALTER TABLE users ADD COLUMN profile_public INTEGER NOT NULL DEFAULT 1");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS club_follows (
+      club_id TEXT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (club_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS club_follows_user ON club_follows(user_id);
+    CREATE TABLE IF NOT EXISTS club_alerts (
+      tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,                            -- registration_open
+      sent_at INTEGER NOT NULL,
+      PRIMARY KEY (tournament_id, kind)
+    );
+  `);
   if (!cols("users").has("birth_date")) db.exec("ALTER TABLE users ADD COLUMN birth_date TEXT"); // YYYY-MM-DD, self-reported
   // Sign-up alerts are opt-in per device.
   if (!cols("push_subscriptions").has("signup_alerts")) db.exec("ALTER TABLE push_subscriptions ADD COLUMN signup_alerts INTEGER NOT NULL DEFAULT 0");

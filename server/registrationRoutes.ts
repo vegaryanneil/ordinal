@@ -11,6 +11,7 @@ import { emails, sendQuietly, type Mailer } from "./mail";
 import { StripeProvider, type PaymentProvider } from "./payments";
 import * as reg from "./registration";
 import { AttemptLimiter } from "./auth";
+import { announceRegistration } from "./discovery";
 import type { Permission } from "../src/shared/permissions";
 import { audit, HttpError, requirePerm } from "./tournaments";
 
@@ -233,7 +234,16 @@ export function mountRegistration(
     }),
   );
 
-  app.put(`${R}/settings`, handle((req) => (needPerm(db, req, "registration.setup"), { settings: reg.updateSettings(db, tidOf(req), req.body ?? {}) })));
+  app.put(
+    `${R}/settings`,
+    handle((req) => {
+      needPerm(db, req, "registration.setup");
+      const settings = reg.updateSettings(db, tidOf(req), req.body ?? {});
+      // Opening registration for a club's tournament tells the club's followers (once per tournament).
+      if (settings.open) announceRegistration(db, mail, base(req), tidOf(req));
+      return { settings };
+    }),
+  );
 
   app.post(`${R}/divisions`, handle((req) => (needPerm(db, req, "registration.setup"), { id: reg.createDivision(db, tidOf(req), req.body) })));
 

@@ -511,3 +511,82 @@ export interface CheckInWaitInfo {
   /** Waited longer than the tournament's no-show time. */
   noShow: boolean;
 }
+
+// ---- Player profiles (across every tournament) ----
+
+/** One bracket a player was in, on their profile. */
+export interface ProfileBracket {
+  eventId: Id;
+  name: string;
+  kind: import("./achievements").BracketKind;
+  partners: string[];
+  wins: number;
+  losses: number;
+  /** Medal, once the bracket is decided. */
+  place: 1 | 2 | 3 | null;
+}
+
+/** One tournament on a player's profile: brackets played, or divisions registered for (not drawn yet). */
+export interface ProfileTournament {
+  id: Id;
+  name: string;
+  dates: string;
+  startDate: string | null;
+  club: ClubBrand | null;
+  brackets: ProfileBracket[];
+  registeredFor: string[];
+}
+
+export interface PlayerProfile {
+  id: string;
+  name: string;
+  isMe: boolean;
+  /** Shown to everyone; when false only the player sees it. */
+  isPublic: boolean;
+  memberSince: number;
+  ratings: PlayerRatings;
+  medals: { gold: number; silver: number; bronze: number; total: number };
+  stats: { tournaments: number; matches: number; wins: number; losses: number };
+  tournaments: ProfileTournament[];
+  achievements: import("./achievements").Achievement[];
+  clubs: ClubBrand[];
+}
+
+// ---- Event finder and club follows ----
+
+export interface DiscoverDivision {
+  name: string;
+  kind: import("./achievements").BracketKind;
+  /** Per player, in the tournament's currency. */
+  feeCents: number;
+  spotsLeft: number | null;
+  status: "open" | "closed" | "drawn";
+  /** Skill range players must fall in, from the division's eligibility rules. */
+  minRating: number | null;
+  maxRating: number | null;
+  minAge: number | null;
+  maxAge: number | null;
+}
+
+export interface DiscoverEvent {
+  id: Id;
+  name: string;
+  venue: string;
+  dates: string;
+  startDate: string | null;
+  endDate: string | null;
+  club: ClubBrand | null;
+  registrationOpen: boolean;
+  currency: string;
+  entryFeeCents: number;
+  players: number;
+  divisions: DiscoverDivision[];
+  isDemo: boolean;
+}
+
+export interface ClubCard extends ClubBrand {
+  followers: number;
+  following: boolean;
+  /** Tournaments that haven't finished yet. */
+  upcoming: number;
+}

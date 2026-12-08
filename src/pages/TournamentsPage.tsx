@@ -330,6 +330,9 @@ export function SiteAccountPage() {
       <h1>Account</h1>
       <div className="card form">
         <p>
+          <Link to="/u/me">See your player profile, medals and achievements ›</Link>
+        </p>
+        <p>
           <strong>{user.name}</strong>
           <br />
           <span className="muted">{user.email}</span>

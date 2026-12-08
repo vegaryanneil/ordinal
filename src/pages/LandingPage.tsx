@@ -10,6 +10,7 @@ import { jumpTo, onJumpClick } from "../ui/jump";
 // Players go find a tournament; organizers start a club and host one.
 
 const APP = "/tournaments";
+const FIND = "/find";
 const HOST = "/clubs/new";
 const DEMO = `/t/${DEMO_TOURNAMENT_ID}`;
 
@@ -42,7 +43,7 @@ function OpenTournaments({ onLoaded }: { onLoaded: () => void }) {
     <section className="lp-section" aria-labelledby="lp-open">
       <div className="lp-section-head">
         <h2 id="lp-open">Open for registration</h2>
-        <SiteLink to={APP}>See every tournament</SiteLink>
+        <SiteLink to={FIND}>See every tournament</SiteLink>
       </div>
       <ul className="lp-open-list">
         {list.map((t) => (
@@ -108,7 +109,7 @@ const PLAYER_FEATURES = [
   { icon: "📣", title: "Know when you're up", body: "Get a push alert or text the moment your match is called, with the court number. No more hovering by the desk." },
   { icon: "📊", title: "Live brackets and scores", body: "Follow every bracket, court and score as it happens. Star your friends to see where they're playing next." },
   { icon: "🤝", title: "Sign up with your partner", body: "Register and pay online, then invite your partner by email. If a division is full, join the waitlist and we'll offer you the next spot." },
-  { icon: "⭐", title: "Your rating, next to your name", body: "See ORS and DUPR ratings across the draw, so seeding and divisions make sense." },
+  { icon: "🏅", title: "A profile that travels with you", body: "Your ratings, record and medals from every event in one place, plus achievements to unlock, up to the Triple Crown." },
 ];
 
 const DIRECTOR_FEATURES = [
@@ -170,7 +171,7 @@ export function LandingPage() {
                 playing, and directors get their Saturday back.
               </p>
               <div className="lp-ctas">
-                <SiteLink to={APP} className="btn primary lp-cta">
+                <SiteLink to={FIND} className="btn primary lp-cta">
                   Find a tournament
                 </SiteLink>
                 <SiteLink to={HOST} className="btn lp-cta">
@@ -202,7 +203,7 @@ export function LandingPage() {
                 </li>
               ))}
             </ul>
-            <SiteLink to={APP} className="btn primary">
+            <SiteLink to={FIND} className="btn primary">
               Browse tournaments
             </SiteLink>
           </section>
@@ -276,6 +277,7 @@ export function LandingPage() {
         <div className="lp-wrap lp-footer-row">
           <Wordmark />
           <nav aria-label="Footer">
+            <SiteLink to={FIND}>Find events</SiteLink>
             <SiteLink to={APP}>Tournaments</SiteLink>
             <SiteLink to={HOST}>Host a tournament</SiteLink>
             <SiteLink to={DEMO}>Demo</SiteLink>

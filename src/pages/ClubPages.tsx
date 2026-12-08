@@ -127,12 +127,23 @@ export function ClubPage() {
   const { user, refreshUser, notify } = useSession();
   const navigate = useNavigate();
   const [club, setClub] = useState<ClubDetail | null>(null);
+  const [follow, setFollow] = useState<{ following: boolean; followers: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const base = `/api/clubs/${encodeURIComponent(slug)}`;
 
   const load = useCallback(() => {
-    api<Res<{ club: ClubDetail }>>("GET", base).then(({ data }) => (data.ok ? setClub(data.club) : setError(data.error)));
+    api<Res<{ club: ClubDetail; follow: { following: boolean; followers: number } }>>("GET", base).then(({ data }) => {
+      if (!data.ok) return setError(data.error);
+      setClub(data.club);
+      setFollow(data.follow);
+    });
   }, [base]);
+  const toggleFollow = async () => {
+    const { data } = await api<Res<{ following: boolean; followers: number }>>("PUT", `${base}/follow`, { follow: !follow?.following });
+    if (!data.ok) return notify(data.error);
+    setFollow({ following: data.following, followers: data.followers });
+    notify(data.following ? `Following ${club?.name}. We'll email you when it opens registration.` : `Unfollowed ${club?.name}`);
+  };
   useEffect(load, [load, user?.id]);
 
   if (error) return <p className="empty">{error}</p>;
@@ -147,6 +158,22 @@ export function ClubPage() {
           <h1>{club.name}</h1>
           {club.tagline && <p className="muted">{club.tagline}</p>}
           {club.myRole && <span className="pill">You: {CLUB_ROLE_LABELS[club.myRole]}</span>}
+          {follow && (
+            <p className="club-follow small">
+              {user ? (
+                <button type="button" className={`btn small ${follow.following ? "" : "primary"}`} aria-pressed={follow.following} onClick={toggleFollow}>
+                  {follow.following ? "Following ✓" : "Follow club"}
+                </button>
+              ) : (
+                <Link to="/login" state={{ from: `/clubs/${club.slug}` }} className="btn small">
+                  Sign in to follow
+                </Link>
+              )}
+              <span className="muted">
+                {follow.followers} {follow.followers === 1 ? "follower" : "followers"} · followers get an email when registration opens
+              </span>
+            </p>
+          )}
         </div>
         {runs && (
           <Link to={`/new?club=${encodeURIComponent(club.slug)}`} className="btn primary small club-hero-action">

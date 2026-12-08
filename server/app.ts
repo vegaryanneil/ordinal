@@ -49,6 +49,8 @@ import type { PushService } from "./push";
 import { expireHolds, setBirthDate, signupAlerts, signupSnapshot } from "./registration";
 import { mountRegistration, mountStripeWebhook } from "./registrationRoutes";
 import { sendOffers } from "./waitlistOffers";
+import { discoverEvents, listClubs, setFollowClub } from "./discovery";
+import { buildProfile, profileForPlayer, setProfilePublic } from "./profiles";
 import {
   addDirectorByEmail,
   applyAction,
@@ -632,7 +634,9 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   );
   app.get("/api/clubs/:slug", (req: Req, res) => {
     try {
-      res.json({ ok: true, club: clubDetail(db, req.params.slug, req.user?.id) });
+      const club = clubDetail(db, req.params.slug, req.user?.id);
+      const card = listClubs(db, req.user?.id).find((c) => c.slug === club.slug);
+      res.json({ ok: true, club, follow: { following: !!card?.following, followers: card?.followers ?? 0 } });
     } catch (e) {
       fail(res, e);
     }
@@ -663,6 +667,34 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.post("/api/club-invites/:token/accept", signedIn((req, u) => ({ club: acceptInviteByToken(db, req.params.token, u) })));
   app.post("/api/club-invites/pending/:inviteId/accept", signedIn((req, u) => ({ club: acceptInviteById(db, req.params.inviteId, u) })));
   app.delete("/api/club-invites/pending/:inviteId", signedIn((req, u) => (declineInvite(db, req.params.inviteId, u.email), {})));
+
+  // ---- Player discovery: event finder, club follows, profiles ----
+  app.get("/api/discover", (req: Req, res) => {
+    res.json({ ok: true, events: discoverEvents(db), clubs: listClubs(db, req.user?.id) });
+  });
+  app.put(
+    "/api/clubs/:slug/follow",
+    signedIn((req, u) => setFollowClub(db, u.id, req.params.slug, req.body?.follow !== false)),
+  );
+  app.get("/api/profiles/:id", (req: Req, res) => {
+    const id = req.params.id === "me" ? req.user?.id : String(req.params.id);
+    if (!id) return res.status(401).json({ ok: false, error: "Sign in to see your profile." });
+    try {
+      res.json({ ok: true, profile: buildProfile(db, id, req.user?.id) });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+  app.put(
+    "/api/profiles/me",
+    signedIn((req, u) => {
+      setProfilePublic(db, u.id, req.body?.public);
+      return { profile: buildProfile(db, u.id, u.id) };
+    }),
+  );
+  app.get("/api/tournaments/:tid/players/:playerId/profile", (req: Req, res) => {
+    res.json({ ok: true, ...profileForPlayer(db, tidOf(req), String(req.params.playerId), req.user?.id) });
+  });
 
   // ---- Club payouts (Stripe Connect) ----
   const feeCents = opts.platformFeeCents ?? 300;
