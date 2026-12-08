@@ -31,7 +31,7 @@ beforeAll(async () => {
   await seedRegistration(db);
   await seedDemoStaff(db);
   await seedSamples(db);
-  const made = createApp(db, { ratingDelayMs: 0 });
+  const made = createApp(db, { requireAccount: false, ratingDelayMs: 0 });
   server = createServer(made.app);
   await new Promise<void>((r) => server.listen(0, r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;

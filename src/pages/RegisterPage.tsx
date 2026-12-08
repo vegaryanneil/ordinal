@@ -1,4 +1,5 @@
 import { FlyerCard, SponsorsSection } from "../ui/promo";
+import { eventGroupOf, STANDARD_EVENTS } from "../shared/standardBrackets";
 import { NameList } from "../ui/Ratings";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
@@ -54,6 +55,7 @@ export function RegisterPage() {
   const [params, setParams] = useSearchParams();
   const { overview, mine, error, reload } = useRegistration(!!me.user);
   const [paying, setPaying] = useState(false);
+  const [fitOnly, setFitOnly] = useState(false);
   // Your ratings and date of birth, to explain eligibility before you try (the server checks again).
   const { state } = useStore();
   const [myFacts, setMyFacts] = useState<RatingsMe | null>(null);
@@ -110,6 +112,11 @@ export function RegisterPage() {
     else window.location.assign(data.url);
   };
 
+  const shown = fitOnly ? overview.divisions.filter((d) => !problemFor(d)) : overview.divisions;
+  const groups = [
+    ...STANDARD_EVENTS.map((ev) => ({ key: ev.id, title: ev.name, divisions: shown.filter((d) => eventGroupOf(d.name)?.id === ev.id) })),
+    { key: "other", title: "Other divisions", divisions: shown.filter((d) => !eventGroupOf(d.name)) },
+  ].filter((g) => g.divisions.length > 0);
   const active = mine?.entries.filter((e) => e.state !== "withdrawn") ?? [];
   const past = mine?.entries.filter((e) => e.state === "withdrawn") ?? [];
 
@@ -209,19 +216,48 @@ export function RegisterPage() {
 
       <h2 className="section-title">Divisions</h2>
       {overview.divisions.length === 0 && <EmptyState>No divisions yet.</EmptyState>}
-      <div className="reg-divisions">
-        {overview.divisions.map((d) => (
-          <DivisionCard
-            key={d.id}
-            division={d}
-            currency={settings.currency}
-            canRegister={settings.open && !!me.user && !mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
-            registered={!!mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
-            problem={problemFor(d)}
-            onRegistered={reload}
-          />
-        ))}
-      </div>
+      {overview.divisions.length > 0 && me.user && (
+        <label className="check-row reg-fit-only">
+          <input type="checkbox" checked={fitOnly} onChange={(e) => setFitOnly(e.target.checked)} /> Only divisions I can enter (by my rating and age)
+        </label>
+      )}
+      {groups.map((g) => {
+        const cards = (
+          <div className="reg-divisions">
+            {g.divisions.map((d) => (
+              <DivisionCard
+                key={d.id}
+                division={d}
+                currency={settings.currency}
+                canRegister={settings.open && !!me.user && !mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
+                registered={!!mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
+                problem={problemFor(d)}
+                onRegistered={reload}
+              />
+            ))}
+          </div>
+        );
+        // A handful of divisions show as they are; dozens fold into one section per event.
+        return groups.length === 1 || shown.length <= 8 ? (
+          <div key={g.key}>
+            {groups.length > 1 && <h3 className="reg-group-title">{g.title}</h3>}
+            {cards}
+          </div>
+        ) : (
+          <details key={g.key} className="reg-group" open={g.divisions.some((d) => mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn"))}>
+            <summary>
+              <span className="reg-group-title">{g.title}</span>{" "}
+              <span className="muted small">
+                {g.divisions.length} {g.divisions.length === 1 ? "division" : "divisions"}
+              </span>
+            </summary>
+            {cards}
+          </details>
+        );
+      })}
+      {fitOnly && shown.length === 0 && overview.divisions.length > 0 && (
+        <p className="empty">No divisions match your rating and age. Untick the box to see them all, or check your ratings and birth date on your Account page.</p>
+      )}
 
       {overview.needPartners.length > 0 && (
         <>

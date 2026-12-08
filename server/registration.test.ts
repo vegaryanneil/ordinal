@@ -10,6 +10,7 @@ import { OutboxMailer } from "./mail";
 import { StripeProvider, type CheckoutRequest, type PaymentProvider } from "./payments";
 import { OutboxSms } from "./sms";
 import { expireHolds } from "./registration";
+import { STANDARD_BRACKETS } from "../src/shared/standardBrackets";
 import { addDirector, createTournament, linkedPlayerId, loadTournament } from "./tournaments";
 
 // Registration + payments, end to end over HTTP with an in-memory database.
@@ -87,7 +88,7 @@ beforeAll(async () => {
   provider = new FakeProvider();
   mail = new OutboxMailer(db);
   sms = new OutboxSms(db);
-  const made = createApp(db, { payments: provider, mail, sms });
+  const made = createApp(db, { requireAccount: false, payments: provider, mail, sms });
   runTick = made.runTick;
   server = createServer(made.app);
   made.hub.attach(server);
@@ -405,7 +406,7 @@ describe("stripe webhook", () => {
     const stripe = new StripeProvider("sk_test_dummy", "whsec_test_secret");
     const sdb = openDb(":memory:");
     createTournament(sdb, emptyTournament({ id: TID, name: "S", venue: "", dates: "", courts: 1 }));
-    const { app } = createApp(sdb, { payments: stripe });
+    const { app } = createApp(sdb, { requireAccount: false, payments: stripe });
     const s = createServer(app);
     await new Promise<void>((r) => s.listen(0, r));
     const url = `http://localhost:${(s.address() as AddressInfo).port}/api/payments/stripe/webhook`;
@@ -594,5 +595,35 @@ describe("eligibility", () => {
     await cat.req("PUT", "/api/ratings/me/birth-date", { birthDate: "1960-05-01" });
     expect((await cat.req("POST", cat.R("/register"), { divisionId: divId })).json.ok).toBe(true);
     await td.req("PATCH", td.R(`/divisions/${divId}`), { eligibility: null });
+  });
+});
+
+describe("standard brackets", () => {
+  it("adds every standard bracket once, in order, and only the missing ones", async () => {
+    const r = await td.req("POST", td.R("/divisions/standard"), {});
+    expect(r.json).toMatchObject({ ok: true, added: STANDARD_BRACKETS.length });
+    const names = ((await new Client().req("GET", td.R())).json as RegistrationOverview).divisions.map((d) => d.name);
+    expect(names).toEqual(["Mixed 3.5", ...STANDARD_BRACKETS.map((b) => b.name)]);
+    expect((await td.req("POST", td.R("/divisions/standard"), {})).json.added).toBe(0);
+  });
+
+  it("adds a chosen subset by key", async () => {
+    const r = await td.req("POST", td.R("/divisions/standard"), { keys: ["md-3.5-open", "ws-4.0-50"] });
+    expect(r.json.added).toBe(2);
+    const names = ((await new Client().req("GET", td.R())).json as RegistrationOverview).divisions.map((d) => d.name);
+    expect(names).toEqual(["Mixed 3.5", "Men's Doubles 3.5", "Women's Singles 4.0 50+"]);
+  });
+
+  it("removes empty brackets and keeps ones with players", async () => {
+    await td.req("POST", td.R("/divisions/standard"), { keys: ["md-3.5-open", "md-4.0-open"] });
+    await ann.req("POST", ann.R("/register"), { divisionId: divId });
+    const admin: RegistrationAdmin = (await td.req("GET", td.R("/admin"))).json;
+    const ids = admin.divisions.map((d) => d.id);
+    expect((await ann.req("POST", ann.R("/divisions/remove"), { ids })).status).toBe(403);
+    const r = await td.req("POST", td.R("/divisions/remove"), { ids });
+    expect(r.json.removed).toBe(2);
+    expect(r.json.kept).toEqual([{ name: "Mixed 3.5", reason: expect.any(String) }]);
+    const left = ((await new Client().req("GET", td.R())).json as RegistrationOverview).divisions.map((d) => d.name);
+    expect(left).toEqual(["Mixed 3.5"]);
   });
 });

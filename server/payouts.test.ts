@@ -62,7 +62,7 @@ beforeAll(async () => {
   db = openDb(":memory:");
   for (const u of ["admin", "staff", "pat"]) await createUser(db, `${u}@example.test`, u, PW);
   db.prepare("UPDATE users SET email_verified_at = 1").run();
-  const made = createApp(db, { payments: provider, platformFeeCents: FEE });
+  const made = createApp(db, { requireAccount: false, payments: provider, platformFeeCents: FEE });
   server = createServer(made.app);
   await new Promise<void>((r) => server.listen(0, r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;

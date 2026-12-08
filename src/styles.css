@@ -3911,3 +3911,146 @@ a.sponsor-face:hover {
   margin-top: auto;
   padding-top: 6px;
 }
+
+/* ---- Bracket grid (director registration) ---- */
+.bracket-grid {
+  margin-bottom: 18px;
+}
+.bracket-grid h3 {
+  margin: 0 0 4px;
+}
+.bracket-grid-table {
+  margin-top: 14px;
+}
+.bracket-grid-caption {
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.bracket-grid-caption h4 {
+  margin: 0;
+}
+.bracket-grid .table-scroll {
+  overflow-x: auto;
+}
+.bracket-grid table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 520px;
+}
+.bracket-grid th,
+.bracket-grid td {
+  border: 1px solid var(--border);
+  padding: 0;
+  text-align: center;
+}
+.bracket-grid thead th,
+.bracket-grid tbody th {
+  padding: 6px 8px;
+  background: var(--surface-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bracket-grid tbody th {
+  text-align: left;
+}
+.bracket-grid th .link-button {
+  margin: 0;
+  padding: 0;
+  font-weight: 600;
+}
+.bg-check {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 4px;
+  cursor: pointer;
+}
+.bg-check input {
+  width: 20px;
+  height: 20px;
+}
+.bg-note {
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.bg-picked {
+  background: var(--danger-soft);
+}
+.bg-missing {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--surface-2) 6px 12px);
+}
+.bg-missing .link-button {
+  margin: 0;
+  padding: 12px 6px;
+  display: block;
+  width: 100%;
+}
+.bracket-grid-custom {
+  margin-top: 14px;
+}
+.bracket-grid-custom legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.bracket-grid-actions {
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.empty-divisions {
+  margin-top: 12px;
+}
+.empty-divisions > summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-weight: 600;
+}
+.reg-fit-only {
+  margin: 4px 0 12px;
+}
+h3.reg-group-title {
+  margin: 18px 0 8px;
+  font-size: 1rem;
+}
+.reg-group {
+  border-top: 1px solid var(--border);
+}
+.reg-group > summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+.reg-group > summary .reg-group-title {
+  font-weight: 600;
+}
+.reg-group[open] > summary {
+  padding-bottom: 8px;
+}
+.auth-guest {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  text-align: center;
+}
+.auth-guest .btn {
+  width: 100%;
+}
+.auth-guest p {
+  margin: 0;
+}
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border);
+}

@@ -9,13 +9,14 @@ import { useStore } from "../store";
 function useReturnTo() {
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from;
-  return from && from.startsWith("/") && !from.startsWith("//") ? from : "/";
+  return from && from.startsWith("/") && !from.startsWith("//") ? from : "/tournaments";
 }
 
 export function LoginPage() {
-  const { login } = useSession();
+  const { login, continueAsGuest } = useSession();
   const navigate = useNavigate();
   const returnTo = useReturnTo();
+  const gated = !!(useLocation().state as { gated?: boolean } | null)?.gated;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -24,6 +25,7 @@ export function LoginPage() {
   return (
     <section className="auth">
       <h1>Sign in</h1>
+      {gated && <p className="muted">Sign in or create an account to use Ordinal, or continue as a guest to look around.</p>}
       <form
         className="card form"
         onSubmit={async (e) => {
@@ -59,6 +61,26 @@ export function LoginPage() {
           </Link>
         </p>
       </form>
+      <div className="auth-guest">
+        <p className="auth-or" aria-hidden="true">
+          <span>or</span>
+        </p>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            const res = await continueAsGuest();
+            setBusy(false);
+            if (!res.ok) return setError(res.error);
+            navigate(returnTo, { replace: true });
+          }}
+        >
+          Continue as a guest
+        </button>
+        <p className="muted small">Browse tournaments, brackets and live scores. You&apos;ll need an account to register, follow players or run a tournament.</p>
+      </div>
     </section>
   );
 }
@@ -281,7 +303,7 @@ export function ResetPasswordPage() {
           if (!data.ok) return setError(data.error);
           await refreshUser();
           notify("Password changed. You're signed in, and signed out on your other devices.");
-          navigate("/", { replace: true });
+          navigate("/tournaments", { replace: true });
         }}
       >
         <label>
@@ -333,7 +355,7 @@ export function VerifyEmailPage() {
         ) : (
           <p className="note error">{result.error}</p>
         )}
-        <SiteLink to="/" className="btn">
+        <SiteLink to="/tournaments" className="btn">
           Go to tournaments
         </SiteLink>
       </div>

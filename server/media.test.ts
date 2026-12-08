@@ -7,6 +7,7 @@ import { openDb, type DB } from "./db";
 import { OutboxMailer } from "./mail";
 import { cleanFileName } from "./media";
 import { sniffMime } from "../src/shared/media";
+import { STANDARD_BRACKETS } from "../src/shared/standardBrackets";
 
 // Tournament flyers and sponsors: only directors change them, only real images
 // and PDFs get in, and everyone can see them.
@@ -44,7 +45,7 @@ beforeAll(async () => {
   db = openDb(":memory:");
   await createUser(db, "ann@example.test", "Ann", PW);
   await createUser(db, "bob@example.test", "Bob", PW);
-  const { app } = createApp(db, { mail: new OutboxMailer(db), limits: { uploadsPerUser: 1000 } });
+  const { app } = createApp(db, { requireAccount: false, mail: new OutboxMailer(db), limits: { uploadsPerUser: 1000 } });
   server = createServer(app);
   await new Promise<void>((r) => server.listen(0, r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
@@ -180,5 +181,17 @@ describe("sponsors", () => {
     await req("ann", "PUT", `${T()}/flyer?name=f.png`, PNG);
     expect((await req("ann", "DELETE", T(), { confirmName: "Harbor Open" })).json.ok).toBe(true);
     expect((db.prepare("SELECT COUNT(*) AS n FROM uploads").get() as { n: number }).n).toBe(0);
+  });
+});
+
+describe("new tournaments", () => {
+  it("start with every standard bracket unless the director opts out", async () => {
+    const divs = async (id: string) => (await req(null, "GET", `/api/tournaments/${id}/registration`)).json.divisions as { name: string }[];
+    const full = (await req("ann", "POST", "/api/tournaments", { name: "Full Open", courts: 2, club: "harbor-paddle", address: ADDR })).json.tournament.id;
+    const all = await divs(full);
+    expect(all.length).toBe(STANDARD_BRACKETS.length);
+    expect(all[0].name).toBe(STANDARD_BRACKETS[0].name);
+    const bare = (await req("ann", "POST", "/api/tournaments", { name: "Bare Open", courts: 2, club: "harbor-paddle", address: ADDR, standardBrackets: false })).json.tournament.id;
+    expect(await divs(bare)).toEqual([]);
   });
 });

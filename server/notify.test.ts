@@ -80,7 +80,7 @@ beforeAll(async () => {
   }
   mail = new RecordingMailer();
   sms = new RecordingSms();
-  const made = createApp(db, { mail, sms, publicUrl: "https://ordinal.example" });
+  const made = createApp(db, { requireAccount: false, mail, sms, publicUrl: "https://ordinal.example" });
   server = createServer(made.app);
   await new Promise<void>((r) => server.listen(0, r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;

@@ -52,7 +52,7 @@ beforeAll(async () => {
     ["eve@example.test", "Eve"],
   ])
     await createUser(db, email, name, PW);
-  const { app } = createApp(db, { mail: new OutboxMailer(db) });
+  const { app } = createApp(db, { requireAccount: false, mail: new OutboxMailer(db) });
   server = createServer(app);
   await new Promise<void>((r) => server.listen(0, r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;

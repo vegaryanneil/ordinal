@@ -1,5 +1,6 @@
 import { US_STATES, cityState, emptyAddress, type Address } from "../shared/address";
 import { useEffect, useState } from "react";
+import { STANDARD_BRACKETS } from "../shared/standardBrackets";
 import { fileUrl, isImage } from "../shared/media";
 import { Link, useLocation, useNavigate, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
@@ -330,6 +331,7 @@ export function NewTournamentPage() {
   const [form, setForm] = useState<TournamentInput>({ name: "", venue: "", address: emptyAddress(), dates: "", startDate: "", endDate: "", courts: 4 });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [standard, setStandard] = useState(true);
 
   if (user === undefined) return <p className="muted">Loading…</p>;
   if (!user)
@@ -358,7 +360,7 @@ export function NewTournamentPage() {
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
-          const { data } = await api<{ ok: boolean; error?: string; tournament?: TournamentSummary }>("POST", "/api/tournaments", { ...form, club: pick || undefined });
+          const { data } = await api<{ ok: boolean; error?: string; tournament?: TournamentSummary }>("POST", "/api/tournaments", { ...form, club: pick || undefined, standardBrackets: standard });
           setBusy(false);
           if (!data.ok || !data.tournament) return setError(data.error ?? "Couldn't create the tournament.");
           navigate(`/t/${encodeURIComponent(data.tournament.id)}/director`, { replace: true });
@@ -383,7 +385,10 @@ export function NewTournamentPage() {
           </p>
         )}
         <TournamentFields value={form} onChange={setForm} />
-        <p className="muted small">{host ? `${host.name}'s admins and directors run it as Tournament Directors; its staff as co-directors.` : "You'll be its Tournament Director."} Next you can add brackets directly, or open registration and draw brackets from the sign-ups.</p>
+        <label className="check-row">
+          <input type="checkbox" checked={standard} onChange={(e) => setStandard(e.target.checked)} /> Start with the standard divisions ({STANDARD_BRACKETS.length}: doubles, mixed and singles, 2.5 to 5.0+, open and 50+)
+        </label>
+        <p className="muted small">{host ? `${host.name}'s admins and directors run it as Tournament Directors; its staff as co-directors.` : "You'll be its Tournament Director."} You can remove the divisions you won't run, or add your own, under Registration.</p>
         {error && <p className="note error" role="alert">{error}</p>}
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? "Creating…" : "Create tournament"}

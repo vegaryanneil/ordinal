@@ -176,7 +176,7 @@ describe("profile and follow routes", () => {
     db = openDb(":memory:");
     annId = (await createUser(db, "ann@example.test", "Ann", PW)).id;
     await createUser(db, "bob@example.test", "Bob", PW);
-    const { app } = createApp(db, { mail: new OutboxMailer(db) });
+    const { app } = createApp(db, { requireAccount: false, mail: new OutboxMailer(db) });
     server = createServer(app);
     await new Promise<void>((r) => server.listen(0, r));
     base = `http://localhost:${(server.address() as AddressInfo).port}`;

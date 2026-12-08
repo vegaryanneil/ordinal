@@ -17,8 +17,8 @@ the demo tournament and three demo accounts (a director and two players). Their
 logins are in `server/seed.ts`. Set `SEED_DEMO=0` to skip seeding.
 
 **Accounts and roles**
-- Anyone can view brackets without signing in.
-- **Spectators** can follow players, whole teams and brackets without an account (see Following below).
+- **The app needs an account or a guest session.** Signed-out visitors see the landing page and are sent to sign in; "Continue as a guest" there starts a read-only guest session (a `cs_guest` cookie, 30 days). The server enforces this: without either, the API answers 401 and live updates are refused. Open without either: sign in/up, password reset, email confirmation, partner and club invite links, `/api/me` and the landing page's teaser (`/api/landing`).
+- **Guests** can view brackets and follow players, whole teams and brackets (see Following below), but need an account to register or run a tournament.
 - **Players** create an account and enter the *claim code* the director gives
   them (Director page → Players and claim codes). That links the account to
   their player profile, so they can enter and confirm scores for their own matches.

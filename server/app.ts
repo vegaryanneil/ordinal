@@ -16,6 +16,11 @@ import {
   findUserByEmail,
   parseCookies,
   SESSION_COOKIE,
+  GUEST_COOKIE,
+  GUEST_DAYS,
+  createGuestSession,
+  endGuestSession,
+  isGuestToken,
   userForToken,
   validateSignup,
   verifyPassword,
@@ -46,7 +51,7 @@ import { OutboxSms, type SmsSender } from "./sms";
 import { ratingsForTournament, ratingsForUser, RatingService, setDupr } from "./ratings";
 import type { PaymentProvider } from "./payments";
 import type { PushService } from "./push";
-import { expireHolds, setBirthDate, signupAlerts, signupSnapshot } from "./registration";
+import { addStandardDivisions, expireHolds, setBirthDate, signupAlerts, signupSnapshot } from "./registration";
 import { mountMedia } from "./media";
 import { mountRegistration, mountStripeWebhook } from "./registrationRoutes";
 import { sendOffers } from "./waitlistOffers";
@@ -103,9 +108,12 @@ export class Hub {
     const fwd = this.trustProxy ? String(req.headers["x-forwarded-for"] ?? "").split(",").pop()?.trim() : "";
     return fwd || req.socket.remoteAddress || "";
   }
+  /** Who may watch live updates (set by createApp: signed in or a guest). */
+  allow?: (req: IncomingMessage) => boolean;
   attach(server: Server) {
     const wss = new WebSocketServer({ server, path: "/api/ws", maxPayload: 1024 });
     wss.on("connection", (ws, req: IncomingMessage) => {
+      if (this.allow && !this.allow(req)) return ws.close(1008, "Sign in or continue as a guest");
       const url = new URL(req.url ?? "", "http://x");
       const tid = url.searchParams.get("tournament") ?? "";
       // Only real tournaments (every one is primed), and only so many sockets per address.
@@ -175,7 +183,22 @@ export function securityHeaders(https: boolean): Record<string, string> {
 
 const tidOf = (req: Request) => String(req.params.tid);
 
-type Req = Request & { user?: PublicUser | null; sessionToken?: string };
+type Req = Request & { user?: PublicUser | null; sessionToken?: string; guest?: boolean; guestToken?: string };
+
+/**
+ * API paths anyone may use without an account or a guest session: signing in and
+ * up, password reset, email confirmation, invite links (opened before the person
+ * has an account), the landing page's teaser and the session check itself.
+ */
+const OPEN_API: RegExp[] = [
+  /^\/api\/auth\//,
+  /^\/api\/me$/,
+  /^\/api\/landing$/,
+  /^\/api\/dev\//,
+  /^\/api\/invites\/[^/]+$/,
+  /^\/api\/club-invites\/[^/]+$/,
+  /^\/api\/payments\/stripe\/webhook$/,
+];
 
 export interface AppOptions {
   secureCookies?: boolean;
@@ -197,8 +220,13 @@ export interface AppOptions {
   platformFeeCents?: number;
   /** How long to wait after a change before recalculating ratings (tests use 0). */
   ratingDelayMs?: number;
+  /**
+   * Refuse app data to people who are neither signed in nor guests (default on).
+   * Feature tests turn it off so they can read as an anonymous visitor.
+   */
+  requireAccount?: boolean;
   /** Override abuse limits (tests). */
-  limits?: { signupsPerIp?: number; loginsPerIp?: number; partnerEmailsPerUser?: number; socketsPerIp?: number; uploadsPerUser?: number };
+  limits?: { signupsPerIp?: number; loginsPerIp?: number; partnerEmailsPerUser?: number; socketsPerIp?: number; uploadsPerUser?: number; guestsPerIp?: number };
 }
 
 export function createApp(db: DB, opts: AppOptions = {}) {
@@ -249,8 +277,24 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
     req.sessionToken = token;
     req.user = userForToken(db, token);
+    const guestToken = parseCookies(req.headers.cookie)[GUEST_COOKIE];
+    req.guestToken = guestToken;
+    req.guest = !req.user && isGuestToken(db, guestToken);
     next();
   });
+
+  // The hard lock: the app is for people with accounts, or guests who chose to look around.
+  const requireAccount = opts.requireAccount ?? true;
+  const hasAccess = (req: Req) => !requireAccount || !!req.user || !!req.guest;
+  app.use("/api", (req: Req, res, next) => {
+    if (hasAccess(req) || OPEN_API.some((re) => re.test(req.originalUrl.split("?")[0]))) return next();
+    res.status(401).json({ ok: false, error: "Sign in or continue as a guest to use Ordinal.", needAccount: true });
+  });
+  hub.allow = (req) => {
+    if (!requireAccount) return true;
+    const cookies = parseCookies(req.headers.cookie);
+    return !!userForToken(db, cookies[SESSION_COOKIE]) || isGuestToken(db, cookies[GUEST_COOKIE]);
+  };
 
   // CSRF defence for cookie auth: writes must be JSON (forms can't send that
   // cross-site without a CORS preflight), and if the browser sends an Origin
@@ -459,12 +503,37 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.post("/api/auth/logout", (req: Req, res) => {
     deleteSession(db, req.sessionToken);
     res.clearCookie(SESSION_COOKIE, { path: "/" });
+    endGuestSession(db, req.guestToken);
+    res.clearCookie(GUEST_COOKIE, { path: "/" });
     res.json({ ok: true });
   });
 
+  // "Continue as a guest": read-only access without an account.
+  const guestLimiter = new AttemptLimiter(opts.limits?.guestsPerIp ?? 60, 60 * 60_000);
+  app.post("/api/auth/guest", (req: Req, res) => {
+    if (req.user) return res.json({ ok: true });
+    if (req.guest) return res.json({ ok: true });
+    if (!guestLimiter.allow(req.ip ?? "")) return res.status(429).json({ ok: false, error: "Too many guest visits from this network. Try again later." });
+    const token = createGuestSession(db);
+    res.cookie(GUEST_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: !!opts.secureCookies, maxAge: GUEST_DAYS * 86_400_000, path: "/" });
+    res.json({ ok: true });
+  });
+
+  // Landing page teaser: up to three tournaments open for registration, with only what the cards show.
+  app.get("/api/landing", (_req, res) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const open = listTournaments(db, undefined)
+      .filter((t) => t.registrationOpen && (!t.endDate || t.endDate >= today))
+      .sort((a, b) => Number(a.isDemo) - Number(b.isDemo) || (a.startDate ?? "9").localeCompare(b.startDate ?? "9"))
+      .slice(0, 3)
+      .map((t) => ({ id: t.id, name: t.name, dates: t.dates, venue: t.venue, address: t.address, brackets: t.brackets, players: t.players }));
+    res.json(open);
+  });
+
   app.get("/api/me", (req: Req, res) => {
-    const tid = typeof req.query.tournament === "string" ? req.query.tournament : "";
-    res.json(me(req, tid));
+    // Without access, say nothing about any one tournament.
+    const tid = typeof req.query.tournament === "string" && hasAccess(req) ? req.query.tournament : "";
+    res.json({ ...me(req, tid), guest: !!req.guest });
   });
 
   // ---- Tournaments ----
@@ -494,6 +563,8 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     try {
       // Counted only once the form is valid, so fixing a mistake (say, a ZIP code) doesn't use up an attempt.
       const t = createNewTournament(db, req.user, req.body, Date.now(), () => createLimiter.allow(req.user!.id));
+      // Every new tournament starts with the standard brackets; directors remove what they don't run.
+      if (req.body?.standardBrackets !== false) addStandardDivisions(db, t.id);
       const loaded = loadTournament(db, t.id)!;
       hub.prime(t.id, loaded.state);
       audit(db, t.id, req.user.id, { type: "createTournament", input: req.body }, null);

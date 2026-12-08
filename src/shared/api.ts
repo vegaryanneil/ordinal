@@ -59,6 +59,8 @@ export interface PublicUser {
 
 export interface Me {
   user: PublicUser | null;
+  /** Browsing as a guest ("Continue as a guest"); false when signed in. Only /api/me sets it. */
+  guest?: boolean;
   /** Site-wide role (owner / may create tournaments). */
   siteRole: SiteRole;
   /** Role in the current tournament (owner = site owner). */
@@ -106,6 +108,9 @@ export interface BracketSignup {
   status: "drawn" | "open" | "closed";
 }
 
+/** A tournament on the landing page's "Open for registration" teaser (public, no account needed). */
+export type LandingTournament = Pick<TournamentSummary, "id" | "name" | "dates" | "venue" | "address" | "brackets" | "players">;
+
 export interface TournamentSummary {
   id: Id;
   name: string;
@@ -124,7 +129,7 @@ export interface TournamentSummary {
   brackets: number;
   /** People signed up across every bracket, each counted once. */
   players: number;
-  /** Players signed up in each bracket: drawn brackets, then divisions still registering. */
+  /** Players signed up in each bracket: drawn brackets, then divisions still registering that have teams. */
   bracketSignups: BracketSignup[];
   /** Signed-in user's own role here (director, co_director or player); site owners see null unless also assigned. */
   role: Exclude<TournamentRole, "owner">;

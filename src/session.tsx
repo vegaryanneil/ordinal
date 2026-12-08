@@ -47,6 +47,9 @@ interface Session {
   login: (email: string, password: string) => Promise<PerformResult>;
   signup: (input: SignupInput) => Promise<PerformResult>;
   logout: () => Promise<void>;
+  /** Browsing without an account (remembered in this browser until they sign in). */
+  guest: boolean;
+  continueAsGuest: () => Promise<PerformResult>;
   refreshUser: () => Promise<void>;
   toasts: Toast[];
   notify: (text: string, href?: string) => void;
@@ -55,6 +58,7 @@ interface Session {
 
 const Ctx = createContext<Session | null>(null);
 
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null | undefined>(undefined);
   const [siteRole, setSiteRole] = useState<SiteRole>(null);
@@ -62,6 +66,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [clubs, setClubs] = useState<MyClub[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
+  // Guest mode is a server session too (a cookie), so the server knows to let guests read.
+  const [guest, setGuest] = useState(false);
 
   const notify = useCallback((text: string, href?: string) => {
     const id = ++toastId.current;
@@ -74,11 +80,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const { data } = await api<Me>("GET", "/api/me");
       setUser(data && "user" in data ? data.user : null);
+      setGuest(!!data?.guest);
       setSiteRole(data?.siteRole ?? null);
       setMail(data?.mail ?? null);
       setClubs(data?.clubs ?? []);
     } catch {
       setUser(null);
+      setGuest(false);
       setSiteRole(null);
       setClubs([]);
     }
@@ -108,9 +116,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [refreshUser],
   );
 
+  const continueAsGuest = useCallback(async (): Promise<PerformResult> => {
+    const { data } = await api<{ ok: boolean; error?: string }>("POST", "/api/auth/guest", {});
+    if (!data.ok) return { ok: false, error: data.error ?? "Couldn't continue as a guest." };
+    await refreshUser();
+    return { ok: true };
+  }, [refreshUser]);
+
   const logout = useCallback(async () => {
     await api("POST", "/api/auth/logout", {});
     setUser(null);
+    setGuest(false);
     setSiteRole(null);
     setClubs([]);
   }, []);
@@ -118,7 +134,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   const canCreate = canCreateTournaments(siteRole) || clubs.some((c) => c.role !== "staff");
-  return <Ctx.Provider value={{ user, siteRole, clubs, canCreate, mail, login, signup, logout, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, siteRole, clubs, canCreate, mail, login, signup, logout, guest, continueAsGuest, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;
 }
 
 export function useSession(): Session {

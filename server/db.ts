@@ -69,6 +69,12 @@ export function openDb(path: string): DB {
       expires_at INTEGER NOT NULL
     );
 
+    -- "Continue as a guest": lets someone without an account read the app.
+    CREATE TABLE IF NOT EXISTS guest_sessions (
+      token_hash TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS tournaments (
       id TEXT PRIMARY KEY,
       state_json TEXT NOT NULL,

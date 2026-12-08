@@ -35,7 +35,7 @@ beforeAll(async () => {
   db = openDb(":memory:");
   createTournament(db, emptyTournament({ id: TID, name: "Sec", venue: "", dates: "", courts: 1 }));
   mail = new OutboxMailer(db);
-  const { app, hub } = createApp(db, { mail, ownerEmails: [OWNER], limits: { signupsPerIp: 3, loginsPerIp: 4, socketsPerIp: 1 } });
+  const { app, hub } = createApp(db, { requireAccount: false, mail, ownerEmails: [OWNER], limits: { signupsPerIp: 3, loginsPerIp: 4, socketsPerIp: 1 } });
   server = createServer(app);
   hub.attach(server);
   await new Promise<void>((r) => server.listen(0, r));

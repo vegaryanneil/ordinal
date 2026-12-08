@@ -215,11 +215,14 @@ function SiteLayout() {
     <div className="app">
       <header className="topbar">
         <div className="topbar-row">
-          <SiteLink to="/tournaments" className="brand" aria-label="Ordinal: all tournaments">
+          <SiteLink to="/" className="brand" aria-label="Ordinal home">
             <Wordmark />
           </SiteLink>
           <div className="account">
-            <SiteLink to="/find" className="btn small ghost">
+            <SiteLink to="/tournaments" className="btn small ghost" aria-current={location.pathname === "/tournaments" ? "page" : undefined}>
+              Tournaments
+            </SiteLink>
+            <SiteLink to="/find" className="btn small ghost" aria-current={location.pathname === "/find" ? "page" : undefined}>
               Find events
             </SiteLink>
             <DisplayMenu />
@@ -297,11 +300,21 @@ function TournamentRoot() {
   );
 }
 
-/** "/": the landing page for visitors; signed-in people go straight to their tournaments. */
+/**
+ * The app is for people with accounts, or who chose "Continue as a guest" on the
+ * sign-in page. Everyone else is sent to sign in, then brought back here.
+ */
+function RequireAccount({ children }: { children?: React.ReactNode }) {
+  const { user, guest } = useSession();
+  const location = useRRLocation();
+  if (user === undefined) return null; // still checking; avoids a flash of the sign-in page
+  if (!user && !guest) return <Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash, gated: true }} />;
+  return <>{children ?? <Outlet />}</>;
+}
+
+/** "/": the landing page, for everyone (the Ordinal logo links here). */
 function Home() {
-  const { user } = useSession();
-  if (user === undefined) return null; // still finding out; avoids flashing the landing page
-  return user ? <Navigate to="/tournaments" replace /> : <LandingPage />;
+  return <LandingPage />;
 }
 
 /** Links from before there were several tournaments point at the demo. */
@@ -324,31 +337,40 @@ const router = createBrowserRouter([
       {
         element: <SiteLayout />,
         children: [
-          { path: "/tournaments", element: <TournamentsPage /> },
-          { path: "/find", element: <FindPage /> },
-          { path: "/u/:id", element: <ProfilePage /> },
-          { path: "/new", element: <NewTournamentPage /> },
           { path: "/login", element: <LoginPage /> },
           { path: "/signup", element: <SignupPage /> },
           { path: "/forgot", element: <ForgotPasswordPage /> },
           { path: "/reset/:token", element: <ResetPasswordPage /> },
           { path: "/verify/:token", element: <VerifyEmailPage /> },
           { path: "/dev/mail", element: <DevMailPage /> },
-          { path: "/account", element: <SiteAccountPage /> },
-          { path: "/admin", element: <AdminPage /> },
           { path: "/invite/:token", element: <InvitePage /> },
-          { path: "/clubs/new", element: <NewClubPage /> },
           { path: "/clubs/join/:token", element: <ClubJoinPage /> },
-          { path: "/clubs/:slug", element: <ClubPage /> },
-          { path: "/pay/test/connect/:slug", element: <TestConnectPage /> },
-          { path: "/pay/test/:orderId", element: <TestPayPage /> },
-          ...["/events/*", "/players/*", "/following", "/courts", "/director/*", "/register"].map((path) => ({ path, element: <LegacyRedirect /> })),
+          {
+            element: <RequireAccount />,
+            children: [
+              { path: "/tournaments", element: <TournamentsPage /> },
+              { path: "/find", element: <FindPage /> },
+              { path: "/u/:id", element: <ProfilePage /> },
+              { path: "/new", element: <NewTournamentPage /> },
+              { path: "/account", element: <SiteAccountPage /> },
+              { path: "/admin", element: <AdminPage /> },
+              { path: "/clubs/new", element: <NewClubPage /> },
+              { path: "/clubs/:slug", element: <ClubPage /> },
+              { path: "/pay/test/connect/:slug", element: <TestConnectPage /> },
+              { path: "/pay/test/:orderId", element: <TestPayPage /> },
+              ...["/events/*", "/players/*", "/following", "/courts", "/director/*", "/register"].map((path) => ({ path, element: <LegacyRedirect /> })),
+            ],
+          },
           { path: "*", element: notFound },
         ],
       },
       {
         path: "/t/:tid",
-        element: <TournamentRoot />,
+        element: (
+          <RequireAccount>
+            <TournamentRoot />
+          </RequireAccount>
+        ),
         children: [
           { index: true, element: <HomePage /> },
           { path: "events", element: <EventsPage /> },

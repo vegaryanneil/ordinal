@@ -24,6 +24,7 @@ import { tx, type DB } from "./db";
 import type { PaymentProvider } from "./payments";
 import { feeForOrder, feesKept, payoutTarget } from "./payouts";
 import { checkCallFrom, HttpError, linkedPlayerId, linkPlayer, mutateTournament, type Applied } from "./tournaments";
+import { STANDARD_BRACKETS } from "../src/shared/standardBrackets";
 import { ageOn, checkEligibility, hasRules, playerProblem, teamProblem, todayIso, type Eligibility, type PlayerFacts } from "../src/shared/eligibility";
 
 // Registration rules
@@ -181,7 +182,7 @@ function checkFormat(v: unknown): DivisionFormat {
   };
 }
 
-export function createDivision(db: DB, tid: string, input: NewDivisionInput): string {
+export function createDivision(db: DB, tid: string, input: NewDivisionInput, now = Date.now()): string {
   const i = input ?? ({} as NewDivisionInput);
   if (typeof i.name !== "string" || !i.name.trim() || i.name.length > 80) throw new HttpError(400, "Give the division a name.");
   if (i.teamSize !== 1 && i.teamSize !== 2) throw new HttpError(400, "Team size must be 1 (singles) or 2 (doubles).");
@@ -192,8 +193,72 @@ export function createDivision(db: DB, tid: string, input: NewDivisionInput): st
   db.prepare(
     "INSERT INTO divisions (id, tournament_id, name, team_size, fee_cents, max_teams, starts_at, call_from, format_json, status, created_at, eligibility_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)",
   ).run(id, tid, i.name.trim(), i.teamSize, i.feeCents, i.maxTeams, typeof i.startsAt === "string" ? i.startsAt.slice(0, 40) : "",
-    checkCallFrom(i.callFrom), JSON.stringify(checkFormat(i.format)), Date.now(), rules ? JSON.stringify(rules) : null);
+    checkCallFrom(i.callFrom), JSON.stringify(checkFormat(i.format)), now, rules ? JSON.stringify(rules) : null);
   return id;
+}
+
+// ---- Standard brackets ---------------------------------------------------------
+
+/** How standard brackets are played until the director changes them: two pools, top two into a playoff. */
+const STANDARD_FORMAT = {
+  format: "pools_se" as const,
+  rules: { gamesToWin: 1 as const, pointsToWin: 11, winBy: 2 },
+  playoffRules: { gamesToWin: 1 as const, pointsToWin: 15, winBy: 2 },
+  pools: 2,
+  advancePerPool: 2,
+  thirdPlace: true,
+  gfReset: false,
+};
+
+/**
+ * Adds standard brackets the tournament doesn't have yet (matched by name), in the
+ * standard order: all of them, or just `keys`. New tournaments start with all of them.
+ */
+export function addStandardDivisions(db: DB, tid: string, keys?: unknown, now = Date.now()): number {
+  const wanted = Array.isArray(keys) ? new Set(keys.filter((k): k is string => typeof k === "string")) : null;
+  const have = new Set((db.prepare("SELECT name FROM divisions WHERE tournament_id = ?").all(tid) as { name: string }[]).map((d) => d.name.trim().toLowerCase()));
+  const last = (db.prepare("SELECT MAX(created_at) AS t FROM divisions WHERE tournament_id = ?").get(tid) as { t: number | null }).t ?? 0;
+  let at = Math.max(now, last + 1);
+  let added = 0;
+  tx(db, () => {
+    for (const b of STANDARD_BRACKETS) {
+      if ((wanted && !wanted.has(b.key)) || have.has(b.name.toLowerCase())) continue;
+      // One millisecond apart, so they list in this order.
+      createDivision(db, tid, { name: b.name, teamSize: b.teamSize, feeCents: 0, maxTeams: 16, startsAt: "", format: STANDARD_FORMAT, eligibility: b.eligibility }, at++);
+      added++;
+    }
+  });
+  return added;
+}
+
+/**
+ * Removes several divisions at once. Ones that are drawn, or that still have teams
+ * signed up (or on the waitlist), are kept and listed with the reason.
+ */
+export function removeDivisions(db: DB, tid: string, ids: unknown): { removed: number; kept: { name: string; reason: string }[] } {
+  if (!Array.isArray(ids) || !ids.every((x) => typeof x === "string")) throw new HttpError(400, "Choose the divisions to remove.");
+  if (ids.length > 200) throw new HttpError(400, "Remove up to 200 divisions at a time.");
+  const kept: { name: string; reason: string }[] = [];
+  let removed = 0;
+  const teams = db.prepare("SELECT COUNT(*) AS n FROM entries WHERE division_id = ? AND state != 'withdrawn'");
+  tx(db, () => {
+    for (const id of new Set(ids as string[])) {
+      const d = db.prepare("SELECT id, name, status FROM divisions WHERE id = ? AND tournament_id = ?").get(id, tid) as { id: string; name: string; status: string } | undefined;
+      if (!d) continue;
+      if (d.status === "drawn") {
+        kept.push({ name: d.name, reason: "its bracket is already drawn" });
+        continue;
+      }
+      const n = (teams.get(id) as { n: number }).n;
+      if (n > 0) {
+        kept.push({ name: d.name, reason: `${n} ${n === 1 ? "team has" : "teams have"} signed up` });
+        continue;
+      }
+      deleteDivision(db, tid, id);
+      removed++;
+    }
+  });
+  return { removed, kept };
 }
 
 // ---- Eligibility -------------------------------------------------------------

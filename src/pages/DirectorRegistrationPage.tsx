@@ -6,6 +6,7 @@ import { formatCallFrom, startLabel } from "../engine/scheduler";
 import { formatMoney, type AdminDivision, type AdminEntry, type NewDivisionInput, type RegistrationAdmin } from "../shared/api";
 import { api, useStore } from "../store";
 import { EmptyState } from "../ui/components";
+import { BracketGrid } from "../ui/BracketGrid";
 import { EligibilityEditor, EligibilityFields, EligibilityLine } from "../ui/Eligibility";
 import type { Eligibility } from "../shared/eligibility";
 
@@ -47,6 +48,10 @@ export function DirectorRegistrationPage() {
   };
 
   const s = data.settings;
+  // Divisions with teams (or a drawn bracket) first; the rest fold away, since a new tournament has dozens.
+  const hasTeams = (d: AdminDivision) => d.status === "drawn" || d.entries.length > 0;
+  const busyDivisions = data.divisions.filter(hasTeams);
+  const emptyDivisions = data.divisions.filter((d) => !hasTeams(d));
   return (
     <section>
       <div className="page-head">
@@ -114,10 +119,21 @@ export function DirectorRegistrationPage() {
           }}
         />
       )}
+      {canSetup && <BracketGrid divisions={data.divisions} base={R} call={call} notify={notify} />}
       {data.divisions.length === 0 && !adding && <EmptyState>No divisions yet. Add one to open registration.</EmptyState>}
-      {data.divisions.map((d) => (
+      {busyDivisions.map((d) => (
         <DivisionAdmin key={d.id} d={d} currency={s.currency} now={now} call={call} />
       ))}
+      {emptyDivisions.length > 0 && (
+        <details className="empty-divisions" open={busyDivisions.length === 0 && emptyDivisions.length <= 6}>
+          <summary>
+            {emptyDivisions.length} {emptyDivisions.length === 1 ? "division" : "divisions"} with no sign-ups yet: fees, limits, format and start times
+          </summary>
+          {emptyDivisions.map((d) => (
+            <DivisionAdmin key={d.id} d={d} currency={s.currency} now={now} call={call} />
+          ))}
+        </details>
+      )}
     </section>
   );
 }

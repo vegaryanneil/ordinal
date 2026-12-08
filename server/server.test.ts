@@ -64,7 +64,7 @@ beforeAll(async () => {
   addDirector(db, TID, director.id);
   linkPlayer(db, TID, "p1", alice.id);
   linkPlayer(db, TID, "p3", carol.id);
-  const { app, hub } = createApp(db);
+  const { app, hub } = createApp(db, { requireAccount: false });
   server = createServer(app);
   hub.attach(server);
   await new Promise<void>((r) => server.listen(0, r));

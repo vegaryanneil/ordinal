@@ -6,6 +6,8 @@ import type { DB } from "./db";
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
 export const SESSION_COOKIE = "cs_session";
+export const GUEST_COOKIE = "cs_guest";
+export const GUEST_DAYS = 30;
 const SESSION_DAYS = 30;
 
 export async function hashPassword(password: string): Promise<string> {
@@ -171,4 +173,22 @@ export class AttemptLimiter {
     this.hits.set(key, recent);
     return true;
   }
+}
+
+/** Starts a guest session (read-only access without an account). Returns the cookie value. */
+export function createGuestSession(db: DB, now = Date.now()): string {
+  db.prepare("DELETE FROM guest_sessions WHERE expires_at < ?").run(now);
+  const token = randomBytes(32).toString("base64url");
+  db.prepare("INSERT INTO guest_sessions (token_hash, expires_at) VALUES (?, ?)").run(sha256(token), now + GUEST_DAYS * 86_400_000);
+  return token;
+}
+
+export function isGuestToken(db: DB, token: string | undefined, now = Date.now()): boolean {
+  if (!token) return false;
+  const row = db.prepare("SELECT expires_at FROM guest_sessions WHERE token_hash = ?").get(sha256(token)) as { expires_at: number } | undefined;
+  return !!row && row.expires_at >= now;
+}
+
+export function endGuestSession(db: DB, token: string | undefined) {
+  if (token) db.prepare("DELETE FROM guest_sessions WHERE token_hash = ?").run(sha256(token));
 }

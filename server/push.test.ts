@@ -53,7 +53,7 @@ beforeAll(async () => {
   const td = await createUser(db, "td@example.test", "TD", PW);
   addDirector(db, TID, td.id);
   sender = new FakeSender();
-  const { app, hub } = createApp(db, { push: new PushService(db, sender) });
+  const { app, hub } = createApp(db, { requireAccount: false, push: new PushService(db, sender) });
   server = createServer(app);
   hub.attach(server);
   await new Promise<void>((r) => server.listen(0, r));

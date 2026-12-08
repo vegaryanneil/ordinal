@@ -69,7 +69,7 @@ beforeAll(async () => {
   linkPlayer(db, TID, "p1", a.id);
   markEmailVerified(db, a.id);
   db.prepare("UPDATE users SET notify_email = 1 WHERE id = ?").run(a.id);
-  const made = createApp(db, { mail });
+  const made = createApp(db, { requireAccount: false, mail });
   runTick = made.runTick;
   server = createServer(made.app);
   await new Promise<void>((r) => server.listen(0, r));

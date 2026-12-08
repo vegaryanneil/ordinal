@@ -65,7 +65,7 @@ beforeAll(async () => {
     if (u === "td") addDirector(db, TID, user.id);
   }
   mail = new RecordingMailer();
-  const made = createApp(db, { payments: new TestProvider(), mail, publicUrl: "https://courtside.example" });
+  const made = createApp(db, { requireAccount: false, payments: new TestProvider(), mail, publicUrl: "https://courtside.example" });
   server = createServer(made.app);
   await new Promise<void>((r) => server.listen(0, r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;

@@ -2,7 +2,7 @@ import { cityState } from "../shared/address";
 import { useEffect, useState } from "react";
 import { Link as SiteLink } from "react-router-dom";
 import { api, useSession } from "../session";
-import { DEMO_TOURNAMENT_ID, type TournamentSummary } from "../shared/api";
+import { DEMO_TOURNAMENT_ID, type LandingTournament } from "../shared/api";
 import { DisplayMenu } from "../ui/display";
 import { Wordmark } from "../ui/Logo";
 import { jumpTo, onJumpClick } from "../ui/jump";
@@ -15,25 +15,15 @@ const FIND = "/find";
 const HOST = "/clubs/new";
 const DEMO = `/t/${DEMO_TOURNAMENT_ID}`;
 
-const todayLocal = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-
 /** Up to three tournaments people can sign up for right now. Hidden if there are none. */
 function OpenTournaments({ onLoaded }: { onLoaded: () => void }) {
-  const [list, setList] = useState<TournamentSummary[]>([]);
+  const [list, setList] = useState<LandingTournament[]>([]);
   useEffect(() => {
-    api<TournamentSummary[]>("GET", "/api/tournaments").then(
+    // A public teaser: the full list needs an account or a guest session.
+    api<LandingTournament[]>("GET", "/api/landing").then(
       ({ status, data }) => {
         if (status !== 200 || !Array.isArray(data)) return;
-        const today = todayLocal();
-        setList(
-          data
-            .filter((t) => t.registrationOpen && (!t.endDate || t.endDate >= today))
-            .sort((a, b) => Number(a.isDemo) - Number(b.isDemo) || (a.startDate ?? "9").localeCompare(b.startDate ?? "9"))
-            .slice(0, 3),
-        );
+        setList(data);
         onLoaded();
       },
       () => {},

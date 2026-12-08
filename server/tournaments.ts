@@ -274,6 +274,8 @@ function signupCounts(db: DB, id: string, state: TournamentState): Pick<Tourname
       };
     });
     ids.forEach((k) => everyone.add(k));
+    // Empty divisions (most of the standard set, early on) would only pad the list.
+    if (teams.length === 0) continue;
     bracketSignups.push({ id: d.id, name: d.name, status: d.status, teamSize: d.team_size, players: ids.size, teams });
   }
   return { players: everyone.size, bracketSignups };

@@ -246,6 +246,8 @@ export function mountRegistration(
   );
 
   app.post(`${R}/divisions`, handle((req) => (needPerm(db, req, "registration.setup"), { id: reg.createDivision(db, tidOf(req), req.body) })));
+  app.post(`${R}/divisions/standard`, handle((req) => (needPerm(db, req, "registration.setup"), { added: reg.addStandardDivisions(db, tidOf(req), req.body?.keys) })));
+  app.post(`${R}/divisions/remove`, handle((req) => (needPerm(db, req, "registration.setup"), reg.removeDivisions(db, tidOf(req), req.body?.ids))));
 
   app.patch(`${R}/divisions/:id`, handle((req) => (needPerm(db, req, "registration.setup"), reg.updateDivision(db, tidOf(req), idOf(req), req.body ?? {}))));
 
