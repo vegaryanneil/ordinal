@@ -204,6 +204,62 @@ function WhyDetails({ w, change, doubles }: { w: MatchExplanation; change: numbe
   );
 }
 
+/** Date of birth: only used to check divisions' age limits. */
+function BirthDateRow({ value, onSaved }: { value: string | null; onSaved: (data: RatingsMe) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const { data } = await api<(RatingsMe & { ok: true }) | { ok: false; error: string }>("PUT", "/api/ratings/me/birth-date", { birthDate: draft || null });
+    if (!data.ok) return setError(data.error);
+    setError(null);
+    setEditing(false);
+    onSaved(data);
+  };
+  if (editing)
+    return (
+      <form onSubmit={save} className="ors-dupr-form">
+        <label>
+          Date of birth
+          <input type="date" value={draft} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDraft(e.target.value)} />
+        </label>
+        <p className="muted small">Only used to check age limits (e.g. 50+ divisions) when you register. Directors don&apos;t see it.</p>
+        {error && <p className="note error" role="alert">{error}</p>}
+        <div className="row gap">
+          <button type="submit" className="btn primary small">
+            Save
+          </button>
+          <button type="button" className="btn ghost small" onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
+  return (
+    <p className="small">
+      {value ? (
+        <>
+          Date of birth <strong>{new Date(`${value}T12:00`).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</strong>, for age-limited
+          divisions.{" "}
+        </>
+      ) : (
+        <span className="muted">Playing age-limited divisions (like 50+)? Add your date of birth. </span>
+      )}
+      <button
+        type="button"
+        className="link-button"
+        onClick={() => {
+          setDraft(value ?? "");
+          setEditing(true);
+        }}
+      >
+        {value ? "Edit" : "Add date of birth"}
+      </button>
+    </p>
+  );
+}
+
 /** Your ORS, your DUPR starting point, and recent rated matches. */
 export function MyRatingsCard() {
   const [me, setMe] = useState<RatingsMe | null>(null);
@@ -264,7 +320,7 @@ export function MyRatingsCard() {
               <input inputMode="decimal" type="number" step="0.001" min={2} max={8} value={form.singles} onChange={(e) => setForm({ ...form, singles: e.target.value })} placeholder="e.g. 3.510" />
             </label>
           </div>
-          {error && <p className="note error">{error}</p>}
+          {error && <p className="note error" role="alert">{error}</p>}
           <div className="row gap">
             <button type="submit" className="btn primary small" disabled={busy}>
               {busy ? "Saving…" : "Save"}
@@ -291,6 +347,8 @@ export function MyRatingsCard() {
           </button>
         </p>
       )}
+
+      <BirthDateRow value={me.birthDate} onSaved={load} />
 
       {me.history.length > 0 && (
         <details className="ors-history" open>

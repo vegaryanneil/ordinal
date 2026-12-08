@@ -66,7 +66,7 @@ export function AdminPage() {
         </p>
       </div>
       <input type="search" className="admin-search" placeholder="Search by name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search users" />
-      {error && <p className="note error">{error}</p>}
+      {error && <p className="note error" role="alert">{error}</p>}
       {!users && !error && <p className="muted">Loading…</p>}
       {users && users.length === 0 && <p className="muted">No users match.</p>}
       {users && users.length > 0 && (

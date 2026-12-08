@@ -19,10 +19,13 @@ import { FollowingPage } from "./pages/FollowingPage";
 import { CourtsPage } from "./pages/CourtsPage";
 import { DirectorPage } from "./pages/DirectorPage";
 import { CheckInPage } from "./pages/CheckInPage";
+import { SimulatorPage } from "./pages/SimulatorPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { NewEventPage } from "./pages/NewEventPage";
 import { InvitePage, RegisterPage, TestPayPage } from "./pages/RegisterPage";
 import { DirectorRegistrationPage } from "./pages/DirectorRegistrationPage";
 import { ClubBadge, ClubJoinPage, ClubPage, NewClubPage, TestConnectPage } from "./pages/ClubPages";
+import { DisplayMenu } from "./ui/display";
 
 function GlobalSearch() {
   const { state, ratings } = useStore();
@@ -105,7 +108,13 @@ function AccountMenu() {
   const location = useLocation();
   return (
     <div className="account">
-      <span className={`live-dot ${connected ? "on" : ""}`} title={connected ? "Live updates connected" : "Reconnecting…"} aria-label={connected ? "Live" : "Reconnecting"} />
+      <span
+        className={`live-dot ${connected ? "on" : ""}`}
+        role="img"
+        title={connected ? "Live updates connected" : "Reconnecting…"}
+        aria-label={connected ? "Live updates connected" : "Reconnecting"}
+      />
+      <DisplayMenu />
       {me.user ? (
         <Link to="/account" className="btn small ghost">
           {me.user.name.split(" ")[0]}
@@ -123,7 +132,7 @@ function AccountMenu() {
 function Toasts() {
   const { toasts, dismissToast } = useSession();
   return (
-    <div className="toasts" aria-live="polite">
+    <div className="toasts" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className="toast">
           {t.href ? (
@@ -185,7 +194,7 @@ function TournamentLayout() {
           <GlobalSearch />
         </div>
       </header>
-      <main className="content">
+      <main className="content" id="main" tabIndex={-1}>
         <Outlet />
       </main>
     </div>
@@ -204,6 +213,7 @@ function SiteLayout() {
             <Wordmark />
           </SiteLink>
           <div className="account">
+            <DisplayMenu />
             {siteRole === "owner" && (
               <SiteLink to="/admin" className="btn small ghost">
                 Users &amp; roles
@@ -221,7 +231,7 @@ function SiteLayout() {
           </div>
         </div>
       </header>
-      <main className="content">
+      <main className="content" id="main" tabIndex={-1}>
         <Outlet />
       </main>
     </div>
@@ -232,6 +242,9 @@ function SiteLayout() {
 function Shell() {
   return (
     <>
+      <a className="skip-link" href="#main">
+        Skip to main content
+      </a>
       <VerifyEmailBanner />
       <Outlet />
       <Toasts />
@@ -251,7 +264,7 @@ function TournamentRoot() {
         tid={tid}
         fallback={(status, message) => (
           <div className="app">
-            <main className="content">
+            <main className="content" id="main" tabIndex={-1}>
               <div className="empty">
                 {status === "notFound" ? (
                   <>
@@ -327,6 +340,8 @@ const router = createBrowserRouter([
           { path: "director", element: <DirectorPage /> },
           { path: "director/new-event", element: <NewEventPage /> },
           { path: "director/check-in", element: <CheckInPage /> },
+          { path: "director/simulator", element: <SimulatorPage /> },
+          { path: "director/dashboard", element: <DashboardPage /> },
           { path: "director/registration", element: <DirectorRegistrationPage /> },
           { path: "director/settings", element: <TournamentSettingsPage /> },
           { path: "register", element: <RegisterPage /> },

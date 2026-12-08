@@ -112,7 +112,7 @@ export function NewClubPage() {
         }}
       >
         <BrandFields value={form} onChange={setForm} />
-        {error && <p className="note error">{error}</p>}
+        {error && <p className="note error" role="alert">{error}</p>}
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? "Creating…" : "Create club"}
         </button>
@@ -206,7 +206,7 @@ function BrandCard({ club, onSaved }: { club: ClubDetail; onSaved: (b: ClubBrand
         }}
       >
         <BrandFields value={form} onChange={setForm} />
-        {error && <p className="note error">{error}</p>}
+        {error && <p className="note error" role="alert">{error}</p>}
         <button type="submit" className="btn primary">
           Save
         </button>
@@ -284,7 +284,7 @@ function MembersCard({ club, me, onChange, onLeft }: { club: ClubDetail; me?: st
             );
           })}
         </ul>
-        {error && <p className="note error">{error}</p>}
+        {error && <p className="note error" role="alert">{error}</p>}
       </div>
     </>
   );
@@ -337,7 +337,7 @@ function InvitesCard({ club, onChange }: { club: ClubDetail; onChange: (i: ClubI
             Test mode: invite emails go to the <Link to="/dev/mail">test inbox</Link>.
           </span>
         )}
-        {error && <p className="note error">{error}</p>}
+        {error && <p className="note error" role="alert">{error}</p>}
         {link && (
           <div className="note">
             Email is off, so send {link.email} this link yourself:
@@ -418,7 +418,7 @@ export function ClubJoinPage() {
           </p>
         ) : (
           <>
-            {error && <p className="note error">{error}</p>}
+            {error && <p className="note error" role="alert">{error}</p>}
             <button
               type="button"
               className="btn primary"
@@ -482,7 +482,7 @@ export function MyClubsCard() {
           </span>
         </div>
       ))}
-      {error && <p className="note error">{error}</p>}
+      {error && <p className="note error" role="alert">{error}</p>}
       {clubs.length > 0 ? (
         <ul className="plain-list">
           {clubs.map((c) => (
@@ -557,7 +557,7 @@ function PayoutsCard({ slug, name }: { slug: string; name: string }) {
               Ordinal&apos;s fee is {fee} per player per tournament, taken from the first payment each player makes. Refunds return the player&apos;s money from the
               club&apos;s balance, and Ordinal&apos;s fee is refunded in proportion.
             </p>
-            {error && <p className="note error">{error}</p>}
+            {error && <p className="note error" role="alert">{error}</p>}
             <div className="row gap">
               {p.state !== "ready" && (
                 <button type="button" className="btn primary" disabled={busy} onClick={() => go("onboard")}>
@@ -590,7 +590,7 @@ export function TestConnectPage() {
       <h1>Test payout setup</h1>
       <div className="card form">
         <p className="note">Development test mode. With Stripe set up, club admins fill in Stripe&apos;s form here (business details and a bank account). No real money moves.</p>
-        {error && <p className="note error">{error}</p>}
+        {error && <p className="note error" role="alert">{error}</p>}
         <div className="row">
           <button
             type="button"

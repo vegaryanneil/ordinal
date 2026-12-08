@@ -169,7 +169,7 @@ export function TournamentsPage() {
           </Link>
         )}
       </div>
-      {error && <p className="note error">{error}</p>}
+      {error && <p className="note error" role="alert">{error}</p>}
       {!list && !error && <p className="muted">Loading…</p>}
       {list && list.length === 0 && <p className="empty">No tournaments yet. {canCreate ? <Link to="/new">Create the first one</Link> : null}</p>}
       {user && !canCreate && (
@@ -300,7 +300,7 @@ export function NewTournamentPage() {
         )}
         <TournamentFields value={form} onChange={setForm} />
         <p className="muted small">{host ? `${host.name}'s admins and directors run it as Tournament Directors; its staff as co-directors.` : "You'll be its Tournament Director."} Next you can add brackets directly, or open registration and draw brackets from the sign-ups.</p>
-        {error && <p className="note error">{error}</p>}
+        {error && <p className="note error" role="alert">{error}</p>}
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? "Creating…" : "Create tournament"}
         </button>

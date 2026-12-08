@@ -76,7 +76,7 @@ export function TournamentSettingsPage() {
         <fieldset disabled={!canEdit} className="plain-fieldset">
           <TournamentFields value={form} onChange={setForm} />
         </fieldset>
-        {error && <p className="note error">{error}</p>}
+        {error && <p className="note error" role="alert">{error}</p>}
         {canEdit ? (
           <button type="submit" className="btn primary" disabled={busy}>
             {busy ? "Saving…" : "Save"}
@@ -175,7 +175,7 @@ export function TournamentSettingsPage() {
             <p className="muted small">They need an Ordinal account first.</p>
           </>
         )}
-        {dirError && <p className="note error">{dirError}</p>}
+        {dirError && <p className="note error" role="alert">{dirError}</p>}
       </div>
 
       {can("tournament.delete") && (
@@ -198,7 +198,7 @@ export function TournamentSettingsPage() {
               Type <strong>{state.name}</strong> to confirm
               <input value={confirmName} onChange={(e) => setConfirmName(e.target.value)} autoComplete="off" />
             </label>
-            {delError && <p className="note error">{delError}</p>}
+            {delError && <p className="note error" role="alert">{delError}</p>}
             <button type="submit" className="btn danger" disabled={confirmName.trim() !== state.name.trim()}>
               Delete tournament
             </button>

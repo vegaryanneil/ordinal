@@ -1,4 +1,5 @@
 // Types shared by the web app and the server.
+import type { Eligibility } from "./eligibility";
 import type { FormatKind } from "../engine/formats";
 import type { MatchExplanation } from "./ors";
 import type { GameScore, Id, ScoringRules, Settings, TournamentState } from "../engine/types";
@@ -193,6 +194,8 @@ export interface NotifySettings {
 export interface RatingsMe {
   /** Self-reported DUPR, used as the ORS starting point. */
   dupr: { id: string | null; doubles: number | null; singles: number | null };
+  /** "YYYY-MM-DD", self-reported; checked against divisions' age limits. */
+  birthDate: string | null;
   doubles: OrsSummary | null;
   singles: OrsSummary | null;
   history: OrsHistoryEntry[];
@@ -251,6 +254,8 @@ export interface RegistrationSettings {
   /** ms since epoch; null = refunds allowed until the bracket is drawn */
   refundUntil: number | null;
   holdHours: number;
+  /** Hours a waitlisted team has to claim an open spot; 0 = spots go straight to the next team. */
+  offerHours: number;
 }
 
 export interface PublicTeam {
@@ -278,6 +283,10 @@ export interface PublicDivision {
   teams: PublicTeam[];
   spotsLeft: number;
   waitlist: number;
+  /** Spots held open for waitlisted teams that were offered one. */
+  offered: number;
+  /** Skill / age limits; null = anyone may register. */
+  eligibility: Eligibility | null;
 }
 
 export interface RegistrationOverview {
@@ -297,6 +306,8 @@ export interface MyEntry {
   state: "active" | "waitlisted" | "withdrawn";
   confirmed: boolean;
   holdExpiresAt: number | null;
+  /** Waitlisted and offered an open spot: claim it before this (ms). */
+  offerExpiresAt: number | null;
   isCaptain: boolean;
   waitlistPosition: number | null;
   members: { role: "captain" | "partner"; name: string | null; status: MemberStatus; paid: boolean; inviteEmail: string | null }[];
@@ -329,6 +340,8 @@ export interface MyRegistration {
 export interface AdminMember {
   /** ORS for the division's kind; null = not rated yet. */
   ors?: OrsTag;
+  /** Doesn't meet the division's rules as they stand now (ratings move; rules can change). */
+  ineligible?: string | null;
   memberId: Id;
   role: "captain" | "partner";
   userId: Id | null;
@@ -344,6 +357,7 @@ export interface AdminEntry {
   state: "active" | "waitlisted" | "withdrawn";
   confirmed: boolean;
   holdExpiresAt: number | null;
+  offerExpiresAt: number | null;
   createdAt: number;
   seed: number | null;
   members: AdminMember[];
@@ -376,6 +390,8 @@ export interface NewDivisionInput {
   startsAt: string;
   callFrom?: number | null;
   format: DivisionFormat;
+  /** Skill / age limits; null = anyone. */
+  eligibility?: Eligibility | null;
 }
 
 export function formatMoney(cents: number, currency = "usd"): string {
@@ -433,6 +449,44 @@ export interface ClubDetail extends ClubBrand {
 
 /** none = not started; incomplete = Stripe still needs details; ready = can take card payments. */
 export type PayoutState = "none" | "incomplete" | "ready";
+
+/** Director dashboard: money, sign-ups and payouts for one tournament. Times are ms; the page buckets them by local day. */
+export interface DirectorDashboard {
+  currency: string;
+  money: {
+    /** Everything taken, before refunds. */
+    grossCents: number;
+    refundedCents: number;
+    /** gross − refunded */
+    netCents: number;
+    onlineCents: number;
+    deskCents: number;
+    /** Ordinal's fee, kept from online payments (club tournaments). */
+    feesCents: number;
+    /** Still owed by players holding spots. */
+    outstandingCents: number;
+  };
+  registrations: {
+    teams: number;
+    confirmed: number;
+    waitlisted: number;
+    withdrawn: number;
+    players: number;
+    spots: number;
+  };
+  divisions: { id: Id; name: string; teams: number; maxTeams: number; confirmed: number; waitlisted: number; collectedCents: number; drawn: boolean }[];
+  /** One per team sign-up (withdrawn ones included). */
+  signups: number[];
+  payments: { at: number; cents: number }[];
+  refunds: { at: number; cents: number }[];
+  payout: {
+    /** null = not a club tournament: online payments go to the site's own Stripe account. */
+    club: { name: string; slug: string; state: PayoutState } | null;
+    /** Online payments sent to the club's Stripe account, after refunds and Ordinal's fee. */
+    toClubCents: number;
+  };
+  paymentsMode: "stripe" | "test" | "off";
+}
 
 export interface ClubPayouts {
   /** Online payments (and so payouts) are set up on this site. */

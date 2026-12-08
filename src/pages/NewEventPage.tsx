@@ -203,7 +203,7 @@ export function NewEventPage() {
             {teamLines.length} teams → {preview.total} matches ({preview.byStage.map((s) => `${s.name}: ${s.count}`).join(", ")}). Byes are added automatically.
           </p>
         )}
-        {error && <p className="note error">{error}</p>}
+        {error && <p className="note error" role="alert">{error}</p>}
         <div className="modal-actions">
           <button type="button" className="btn ghost" onClick={() => navigate(-1)}>
             Cancel

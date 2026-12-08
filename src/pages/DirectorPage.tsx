@@ -53,6 +53,14 @@ export function DirectorPage() {
             Check-in
             {state.settings.requireCheckIn && ` (${Object.values(state.players).filter((p) => p.checkedInAt).length}/${Object.keys(state.players).length})`}
           </Link>
+          {can("registration.desk") && (
+            <Link to="/director/dashboard" className="btn small">
+              Dashboard
+            </Link>
+          )}
+          <Link to="/director/simulator" className="btn small">
+            Schedule simulator
+          </Link>
           <Link to="/director/settings" className="btn small">
             Tournament settings
           </Link>

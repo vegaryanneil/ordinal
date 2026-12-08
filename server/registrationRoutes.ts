@@ -4,6 +4,9 @@ import type { PublicUser } from "../src/shared/api";
 import type { DB } from "./db";
 import type { Hub } from "./app";
 import type { PushService } from "./push";
+import type { SmsSender } from "./sms";
+import { sendOffers } from "./waitlistOffers";
+import { dashboard, paymentsCsv, registrationsCsv } from "./dashboard";
 import { emails, sendQuietly, type Mailer } from "./mail";
 import { StripeProvider, type PaymentProvider } from "./payments";
 import * as reg from "./registration";
@@ -85,7 +88,7 @@ export function mountRegistration(
   db: DB,
   hub: Hub,
   provider: PaymentProvider | null,
-  opts: { publicUrl?: string; push?: PushService | null; mail?: Mailer | null; platformFeeCents?: number },
+  opts: { publicUrl?: string; push?: PushService | null; mail?: Mailer | null; sms?: SmsSender | null; platformFeeCents?: number },
 ) {
   const base = (req: Request) => opts.publicUrl ?? `${req.protocol}://${req.headers.host}`;
   const mail = opts.mail ?? null;
@@ -108,20 +111,22 @@ export function mountRegistration(
   };
   const R = "/api/tournaments/:tid/registration";
 
-  // Sign-up alerts: compare active entries before and after every registration change
-  // (register, partner accepts an invite, waitlist promotion) and tell followers.
-  const push = opts.push;
-  if (push)
-    app.use([R, "/api/invites"], (req, res, next) => {
-      if (req.method === "GET") return next();
-      const before = reg.signupSnapshot(db);
-      res.on("finish", () => {
-        if (res.statusCode >= 400) return;
-        const alerts = reg.signupAlerts(before, reg.signupSnapshot(db));
-        push.notifySignups(alerts).catch((e) => console.error("signup push failed", e));
-      });
-      next();
+  // After every registration change:
+  // - sign-up alerts: compare active entries before and after (register, partner
+  //   accepts an invite, waitlist promotion) and tell followers;
+  // - waitlist offers: a withdrawal or a bigger team limit can open a spot, and the
+  //   next waitlisted team is told it has a limited time to claim it.
+  const push = opts.push ?? null;
+  app.use([R, "/api/invites"], (req, res, next) => {
+    if (req.method === "GET") return next();
+    const before = push ? reg.signupSnapshot(db) : null;
+    res.on("finish", () => {
+      if (res.statusCode >= 400) return;
+      if (push && before) push.notifySignups(reg.signupAlerts(before, reg.signupSnapshot(db))).catch((e) => console.error("signup push failed", e));
+      sendOffers(db, { mail, sms: opts.sms ?? null, push, publicUrl: opts.publicUrl }, base(req)).catch((e) => console.error("waitlist offers failed", e));
     });
+    next();
+  });
 
   // ---- Everyone ----
   app.get(R, handle((req) => reg.overview(db, tidOf(req), provider)));
@@ -150,6 +155,10 @@ export function mountRegistration(
     `${R}/entries/:id/withdraw`,
     handle((req) => reg.withdraw(db, tidOf(req), needUser(req), idOf(req), { byDirector: false }, provider)),
   );
+
+  // Waitlist offers: claim the open spot, or pass so the next team gets it.
+  app.post(`${R}/entries/:id/claim`, handle((req) => reg.claimOffer(db, tidOf(req), needUser(req), idOf(req))));
+  app.post(`${R}/entries/:id/decline`, handle((req) => reg.declineOffer(db, tidOf(req), needUser(req), idOf(req), provider)));
 
   app.post(
     `${R}/checkout`,
@@ -195,6 +204,24 @@ export function mountRegistration(
 
   // ---- Directors ----
   app.get(`${R}/admin`, handle((req) => (needPerm(db, req, "registration.desk"), reg.adminView(db, tidOf(req), provider))));
+
+  // Director dashboard and CSV exports.
+  app.get(`${R}/dashboard`, handle((req) => (needPerm(db, req, "registration.desk"), { dashboard: dashboard(db, tidOf(req), provider) })));
+  app.get(
+    `${R}/export/:kind`,
+    handle((req, res) => {
+      needPerm(db, req, "registration.desk");
+      const tid = tidOf(req);
+      const kind = String(req.params.kind);
+      const csv = kind === "registrations.csv" ? registrationsCsv(db, tid, provider) : kind === "payments.csv" ? paymentsCsv(db, tid) : null;
+      if (csv === null) throw new HttpError(404, "Unknown export.");
+      const name = `${tid.replace(/[^\w-]/g, "")}-${kind}`;
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
+      res.setHeader("Cache-Control", "no-store");
+      res.send(csv);
+    }),
+  );
 
   app.put(`${R}/settings`, handle((req) => (needPerm(db, req, "registration.setup"), { settings: reg.updateSettings(db, tidOf(req), req.body ?? {}) })));
 

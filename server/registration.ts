@@ -24,6 +24,7 @@ import { tx, type DB } from "./db";
 import type { PaymentProvider } from "./payments";
 import { feeForOrder, feesKept, payoutTarget } from "./payouts";
 import { checkCallFrom, HttpError, linkedPlayerId, linkPlayer, mutateTournament, type Applied } from "./tournaments";
+import { ageOn, checkEligibility, hasRules, playerProblem, teamProblem, todayIso, type Eligibility, type PlayerFacts } from "../src/shared/eligibility";
 
 // Registration rules
 // - A division has a team limit. A new entry is "active" if there's room,
@@ -31,6 +32,11 @@ import { checkCallFrom, HttpError, linkedPlayerId, linkPlayer, mutateTournament,
 // - An active entry holds its spot for `holdHours` until it is *confirmed*:
 //   every member has accepted and paid. Unconfirmed holds are released when
 //   they expire, and the next waitlisted entry is offered the spot.
+// - When a spot opens, the next waitlisted team gets an *offer*: the spot is
+//   held for them for `offerHours` and they're emailed/texted/pushed. Claiming
+//   makes the entry active (with the usual payment hold). Passing, or letting
+//   the offer run out, takes them off the waitlist and the spot is offered to
+//   the next team. `offerHours` = 0 gives spots straight away, with no offer.
 // - Each player pays their own share: the tournament entry fee once, plus the
 //   division fee for each division they're in.
 // - Withdrawing before the refund deadline (and before the draw) refunds what
@@ -41,6 +47,8 @@ import { checkCallFrom, HttpError, linkedPlayerId, linkPlayer, mutateTournament,
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const HOUR = 3_600_000;
+/** How long a waitlisted team has to claim an open spot, unless the director changes it. */
+export const DEFAULT_OFFER_HOURS = 24;
 
 // ---- Row types -------------------------------------------------------------
 
@@ -57,6 +65,7 @@ interface DivisionRow {
   status: DivisionStatus;
   event_id: string | null;
   created_at: number;
+  eligibility_json: string | null;
 }
 interface EntryRow {
   id: string;
@@ -67,6 +76,10 @@ interface EntryRow {
   seed: number | null;
   created_at: number;
   withdrawn_reason: string | null;
+  /** Waitlisted entries only: the open spot is held for this team until then. */
+  offer_expires_at: number | null;
+  offered_at: number | null;
+  offer_notified_at: number | null;
 }
 interface MemberRow {
   id: string;
@@ -107,11 +120,11 @@ interface ItemRow {
 
 export function getSettings(db: DB, tid: string): RegistrationSettings {
   const r = db.prepare("SELECT * FROM registration_settings WHERE tournament_id = ?").get(tid) as
-    | { open: number; entry_fee_cents: number; currency: string; refund_until: number | null; hold_hours: number }
+    | { open: number; entry_fee_cents: number; currency: string; refund_until: number | null; hold_hours: number; offer_hours: number }
     | undefined;
   return r
-    ? { open: !!r.open, entryFeeCents: r.entry_fee_cents, currency: r.currency, refundUntil: r.refund_until, holdHours: r.hold_hours }
-    : { open: false, entryFeeCents: 0, currency: "usd", refundUntil: null, holdHours: 48 };
+    ? { open: !!r.open, entryFeeCents: r.entry_fee_cents, currency: r.currency, refundUntil: r.refund_until, holdHours: r.hold_hours, offerHours: r.offer_hours }
+    : { open: false, entryFeeCents: 0, currency: "usd", refundUntil: null, holdHours: 48, offerHours: DEFAULT_OFFER_HOURS };
 }
 
 const isInt = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
@@ -132,11 +145,15 @@ export function updateSettings(db: DB, tid: string, input: Partial<RegistrationS
     if (!isInt(input.holdHours, 1, 24 * 30)) throw new HttpError(400, "Hold time must be 1 hour to 30 days.");
     next.holdHours = input.holdHours;
   }
+  if (input.offerHours !== undefined) {
+    if (!isInt(input.offerHours, 0, 24 * 7)) throw new HttpError(400, "Time to claim a spot must be 0 hours (no offer) to 7 days.");
+    next.offerHours = input.offerHours;
+  }
   db.prepare(
-    `INSERT INTO registration_settings (tournament_id, open, entry_fee_cents, currency, refund_until, hold_hours) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO registration_settings (tournament_id, open, entry_fee_cents, currency, refund_until, hold_hours, offer_hours) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (tournament_id) DO UPDATE SET open = excluded.open, entry_fee_cents = excluded.entry_fee_cents,
-       currency = excluded.currency, refund_until = excluded.refund_until, hold_hours = excluded.hold_hours`,
-  ).run(tid, next.open ? 1 : 0, next.entryFeeCents, next.currency, next.refundUntil, next.holdHours);
+       currency = excluded.currency, refund_until = excluded.refund_until, hold_hours = excluded.hold_hours, offer_hours = excluded.offer_hours`,
+  ).run(tid, next.open ? 1 : 0, next.entryFeeCents, next.currency, next.refundUntil, next.holdHours, next.offerHours);
   return next;
 }
 
@@ -171,11 +188,68 @@ export function createDivision(db: DB, tid: string, input: NewDivisionInput): st
   if (!isInt(i.feeCents, 0, 1_000_000)) throw new HttpError(400, "Fee must be between $0 and $10,000.");
   if (!isInt(i.maxTeams, 2, 256)) throw new HttpError(400, "Team limit must be 2–256.");
   const id = randomUUID();
+  const rules = cleanEligibility(i.eligibility, i.teamSize);
   db.prepare(
-    "INSERT INTO divisions (id, tournament_id, name, team_size, fee_cents, max_teams, starts_at, call_from, format_json, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)",
+    "INSERT INTO divisions (id, tournament_id, name, team_size, fee_cents, max_teams, starts_at, call_from, format_json, status, created_at, eligibility_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)",
   ).run(id, tid, i.name.trim(), i.teamSize, i.feeCents, i.maxTeams, typeof i.startsAt === "string" ? i.startsAt.slice(0, 40) : "",
-    checkCallFrom(i.callFrom), JSON.stringify(checkFormat(i.format)), Date.now());
+    checkCallFrom(i.callFrom), JSON.stringify(checkFormat(i.format)), Date.now(), rules ? JSON.stringify(rules) : null);
   return id;
+}
+
+// ---- Eligibility -------------------------------------------------------------
+
+function cleanEligibility(raw: unknown, teamSize: number): Eligibility | null {
+  try {
+    return checkEligibility(raw, teamSize);
+  } catch (e) {
+    throw new HttpError(400, e instanceof Error ? e.message : "Invalid eligibility rules.");
+  }
+}
+
+const rulesOf = (d: DivisionRow): Eligibility | null => (d.eligibility_json ? (JSON.parse(d.eligibility_json) as Eligibility) : null);
+
+/** Ages are checked on the tournament's first day (or today, if it has no dates). */
+function ageDate(db: DB, tid: string): string {
+  const r = db.prepare("SELECT json_extract(state_json, '$.startDate') AS d FROM tournaments WHERE id = ?").get(tid) as { d: string | null } | undefined;
+  return r?.d && /^\d{4}-\d{2}-\d{2}$/.test(r.d) ? r.d : todayIso();
+}
+
+/** A player's ratings (for the division's kind) and date of birth. */
+function factsFor(db: DB, userId: string, teamSize: number, tags = ratingTags(db)): PlayerFacts {
+  const u = db.prepare("SELECT name, dupr_doubles, dupr_singles, birth_date FROM users WHERE id = ?").get(userId) as
+    | { name: string; dupr_doubles: number | null; dupr_singles: number | null; birth_date: string | null }
+    | undefined;
+  const kind = kindForTeamSize(teamSize);
+  return {
+    name: u?.name ?? "Player",
+    ors: tags.user(userId, kind)?.rating ?? null,
+    dupr: (kind === "doubles" ? u?.dupr_doubles : u?.dupr_singles) ?? null,
+    birthDate: u?.birth_date ?? null,
+  };
+}
+
+/** Throws if this player (and, once complete, their team) can't play in the division. */
+function enforceEligibility(db: DB, d: DivisionRow, userId: string, teammates: string[] = []) {
+  const rules = rulesOf(d);
+  if (!hasRules(rules)) return;
+  const me = factsFor(db, userId, d.team_size);
+  const problem = playerProblem(rules, me, ageDate(db, d.tournament_id), true);
+  if (problem) throw new HttpError(403, problem);
+  const team = teamProblem(rules, [me, ...teammates.map((id) => factsFor(db, id, d.team_size))]);
+  if (team) throw new HttpError(403, team);
+}
+
+/** Saves (or clears) a player's date of birth. */
+export function setBirthDate(db: DB, userId: string, raw: unknown, now = Date.now()) {
+  if (raw === null || raw === "") {
+    db.prepare("UPDATE users SET birth_date = NULL WHERE id = ?").run(userId);
+    return null;
+  }
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw))) throw new HttpError(400, "Enter your date of birth.");
+  const age = ageOn(raw, todayIso(now));
+  if (age < 3 || age > 115) throw new HttpError(400, "Check your date of birth.");
+  db.prepare("UPDATE users SET birth_date = ? WHERE id = ?").run(raw, userId);
+  return raw;
 }
 
 function division(db: DB, tid: string, id: string): DivisionRow {
@@ -184,9 +258,20 @@ function division(db: DB, tid: string, id: string): DivisionRow {
   return d;
 }
 
-export function updateDivision(db: DB, tid: string, id: string, input: { status?: DivisionStatus; maxTeams?: number; feeCents?: number; callFrom?: number | null; startsAt?: string }, now = Date.now()) {
+export function updateDivision(
+  db: DB,
+  tid: string,
+  id: string,
+  input: { status?: DivisionStatus; maxTeams?: number; feeCents?: number; callFrom?: number | null; startsAt?: string; eligibility?: unknown },
+  now = Date.now(),
+) {
   const d = division(db, tid, id);
   if (d.status === "drawn") throw new HttpError(400, "This division's bracket has already been drawn.");
+  // New rules apply to new sign-ups; teams already in are flagged for the director, not removed.
+  if (input.eligibility !== undefined) {
+    const rules = cleanEligibility(input.eligibility, d.team_size);
+    db.prepare("UPDATE divisions SET eligibility_json = ? WHERE id = ?").run(rules ? JSON.stringify(rules) : null, id);
+  }
   if (input.status !== undefined) {
     if (input.status !== "open" && input.status !== "closed") throw new HttpError(400, "Status must be open or closed.");
     db.prepare("UPDATE divisions SET status = ? WHERE id = ?").run(input.status, id);
@@ -196,6 +281,11 @@ export function updateDivision(db: DB, tid: string, id: string, input: { status?
     const active = countActive(db, id);
     if (input.maxTeams < active) throw new HttpError(400, `${active} teams already hold spots. Withdraw some first, or set the limit to at least ${active}.`);
     db.prepare("UPDATE divisions SET max_teams = ? WHERE id = ?").run(input.maxTeams, id);
+    // Fewer spots than active teams + open offers: take back the newest offers.
+    for (let extra = countHeld(db, id) - input.maxTeams; extra > 0; extra--)
+      db.prepare(
+        "UPDATE entries SET offer_expires_at = NULL, offered_at = NULL, offer_notified_at = NULL WHERE id = (SELECT id FROM entries WHERE division_id = ? AND state = 'waitlisted' AND offer_expires_at IS NOT NULL ORDER BY offered_at DESC, rowid DESC LIMIT 1)",
+      ).run(id);
     promoteWaitlist(db, tid, id, now);
   }
   if (typeof input.startsAt === "string") db.prepare("UPDATE divisions SET starts_at = ? WHERE id = ?").run(input.startsAt.slice(0, 40), id);
@@ -223,6 +313,17 @@ export function deleteDivision(db: DB, tid: string, id: string) {
 function countActive(db: DB, divisionId: string): number {
   return (db.prepare("SELECT COUNT(*) AS n FROM entries WHERE division_id = ? AND state = 'active'").get(divisionId) as { n: number }).n;
 }
+
+/** Spots taken: active teams plus spots held open for a waitlisted team's offer. */
+function countHeld(db: DB, divisionId: string): number {
+  return (
+    db.prepare("SELECT COUNT(*) AS n FROM entries WHERE division_id = ? AND (state = 'active' OR (state = 'waitlisted' AND offer_expires_at IS NOT NULL))").get(divisionId) as {
+      n: number;
+    }
+  ).n;
+}
+
+const CLEAR_OFFER = "offer_expires_at = NULL, offered_at = NULL, offer_notified_at = NULL";
 
 function members(db: DB, entryId: string): MemberRow[] {
   return db.prepare("SELECT * FROM entry_members WHERE entry_id = ? ORDER BY role = 'partner'").all(entryId) as unknown as MemberRow[];
@@ -279,14 +380,74 @@ function refreshConfirmations(db: DB, tid: string) {
 function promoteWaitlist(db: DB, tid: string, divisionId: string, now: number) {
   const d = division(db, tid, divisionId);
   if (d.status === "drawn") return;
-  const holdMs = getSettings(db, tid).holdHours * HOUR;
-  while (countActive(db, divisionId) < d.max_teams) {
+  const settings = getSettings(db, tid);
+  while (countHeld(db, divisionId) < d.max_teams) {
     const next = db
-      .prepare("SELECT id FROM entries WHERE division_id = ? AND state = 'waitlisted' ORDER BY created_at, rowid LIMIT 1")
+      .prepare("SELECT id FROM entries WHERE division_id = ? AND state = 'waitlisted' AND offer_expires_at IS NULL ORDER BY created_at, rowid LIMIT 1")
       .get(divisionId) as { id: string } | undefined;
     if (!next) break;
-    db.prepare("UPDATE entries SET state = 'active', hold_expires_at = ? WHERE id = ?").run(now + holdMs, next.id);
+    if (settings.offerHours === 0) db.prepare("UPDATE entries SET state = 'active', hold_expires_at = ? WHERE id = ?").run(now + settings.holdHours * HOUR, next.id);
+    // The team is told about it by the next sendOffers pass (see takeOfferNotices).
+    else db.prepare("UPDATE entries SET offer_expires_at = ?, offered_at = ?, offer_notified_at = NULL WHERE id = ?").run(now + settings.offerHours * HOUR, now, next.id);
   }
+}
+
+/** A waitlisted team takes the spot it was offered. */
+export function claimOffer(db: DB, tid: string, user: PublicUser, entryId: string, now = Date.now()) {
+  return tx(db, () => {
+    const { e, d } = entryOf(db, tid, entryId);
+    if (!members(db, e.id).some((m) => m.user_id === user.id && m.status === "accepted")) throw new HttpError(403, "This isn't your team.");
+    if (d.status === "drawn") throw new HttpError(400, "The bracket has already been drawn.");
+    if (e.state === "active") return { state: "active" as const };
+    if (e.state !== "waitlisted" || e.offer_expires_at === null) throw new HttpError(400, "There's no open spot for this team right now.");
+    if (e.offer_expires_at < now) throw new HttpError(410, "Sorry, the time to claim this spot ran out.");
+    db.prepare(`UPDATE entries SET state = 'active', hold_expires_at = ?, ${CLEAR_OFFER} WHERE id = ?`).run(now + getSettings(db, tid).holdHours * HOUR, e.id);
+    refreshConfirmations(db, tid);
+    return { state: "active" as const };
+  });
+}
+
+/** A waitlisted team turns down its offer: it leaves the waitlist and the spot goes to the next team. */
+export async function declineOffer(db: DB, tid: string, user: PublicUser, entryId: string, provider: PaymentProvider | null, now = Date.now()) {
+  const { e } = entryOf(db, tid, entryId);
+  if (!members(db, e.id).some((m) => m.user_id === user.id && m.status === "accepted")) throw new HttpError(403, "This isn't your team.");
+  if (e.state !== "waitlisted" || e.offer_expires_at === null) throw new HttpError(400, "There's no open spot for this team right now.");
+  return withdraw(db, tid, user, e.id, { byDirector: false, reason: `${user.name} passed on the open spot` }, provider, now);
+}
+
+/** One team to tell about a new offer. */
+export interface OfferNotice {
+  tournamentId: string;
+  tournament: string;
+  entryId: string;
+  division: string;
+  expiresAt: number;
+  /** Accepted team members with accounts. */
+  userIds: string[];
+}
+
+/** Offers nobody has been told about yet; marks them as told. */
+export function takeOfferNotices(db: DB, now = Date.now()): OfferNotice[] {
+  const rows = db
+    .prepare(
+      `SELECT e.id, e.offer_expires_at, d.name AS division, d.tournament_id AS tid, json_extract(t.state_json, '$.name') AS tournament
+       FROM entries e JOIN divisions d ON d.id = e.division_id JOIN tournaments t ON t.id = d.tournament_id
+       WHERE e.state = 'waitlisted' AND e.offer_expires_at IS NOT NULL AND e.offer_notified_at IS NULL AND e.offer_expires_at > ?`,
+    )
+    .all(now) as { id: string; offer_expires_at: number; division: string; tid: string; tournament: string | null }[];
+  return rows.map((r) => {
+    db.prepare("UPDATE entries SET offer_notified_at = ? WHERE id = ?").run(now, r.id);
+    return {
+      tournamentId: r.tid,
+      tournament: r.tournament ?? "your tournament",
+      entryId: r.id,
+      division: r.division,
+      expiresAt: r.offer_expires_at,
+      userIds: members(db, r.id)
+        .filter((m) => m.status === "accepted" && m.user_id)
+        .map((m) => m.user_id!),
+    };
+  });
 }
 
 /**
@@ -370,12 +531,12 @@ export function overview(db: DB, tid: string, provider: PaymentProvider | null):
       if (needsPartner && e.looking_for_partner) needPartners.push({ divisionId: d.id, division: d.name, name: names[0] ?? "Player" });
       return { names, ratings, confirmed: isConfirmed(db, tid, d, e), needsPartner };
     });
-    return publicDivision(d, teams, es.filter((e) => e.state === "waitlisted").length);
+    return publicDivision(d, teams, es.filter((e) => e.state === "waitlisted").length, es.filter((e) => e.state === "waitlisted" && e.offer_expires_at !== null).length);
   });
   return { settings: getSettings(db, tid), divisions, needPartners, payments: provider?.name ?? "off" };
 }
 
-function publicDivision(d: DivisionRow, teams: PublicDivision["teams"], waitlist: number): PublicDivision {
+function publicDivision(d: DivisionRow, teams: PublicDivision["teams"], waitlist: number, offered: number): PublicDivision {
   const format = JSON.parse(d.format_json) as DivisionFormat;
   return {
     id: d.id,
@@ -390,8 +551,10 @@ function publicDivision(d: DivisionRow, teams: PublicDivision["teams"], waitlist
     eventId: d.event_id,
     followId: d.event_id ?? divisionEventId(d.id),
     teams,
-    spotsLeft: Math.max(0, d.max_teams - teams.length),
+    spotsLeft: Math.max(0, d.max_teams - teams.length - offered),
     waitlist,
+    offered,
+    eligibility: rulesOf(d),
   };
 }
 
@@ -438,6 +601,7 @@ export function mine(db: DB, tid: string, user: PublicUser): MyRegistration {
       state: e.state,
       confirmed: isConfirmed(db, tid, d, e),
       holdExpiresAt: e.hold_expires_at,
+      offerExpiresAt: e.state === "waitlisted" ? e.offer_expires_at : null,
       isCaptain: e.my_role === "captain",
       waitlistPosition,
       members: ms.map((m) => ({
@@ -503,9 +667,11 @@ export function register(
     const email = typeof input.partnerEmail === "string" ? input.partnerEmail.trim().toLowerCase() : "";
     if (email && (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new HttpError(400, "Enter a valid partner email.");
     if (email && email === user.email) throw new HttpError(400, "You can't be your own partner.");
+    enforceEligibility(db, d, user.id);
 
     const id = randomUUID();
-    const state = countActive(db, d.id) < d.max_teams ? "active" : "waitlisted";
+    // Spots held for a waitlisted team's offer aren't up for grabs.
+    const state = countHeld(db, d.id) < d.max_teams ? "active" : "waitlisted";
     db.prepare("INSERT INTO entries (id, division_id, state, hold_expires_at, looking_for_partner, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
       id,
       d.id,
@@ -591,6 +757,14 @@ export function acceptInvite(db: DB, user: PublicUser, token: unknown) {
     const captain = members(db, e.id).find((x) => x.role === "captain");
     if (captain?.user_id === user.id) throw new HttpError(400, "You can't accept your own invite. Send the link to your partner.");
     if (alreadyInDivision(db, d.id, user.id)) throw new HttpError(409, `You're already registered for ${d.name}. Withdraw that entry first.`);
+    enforceEligibility(
+      db,
+      d,
+      user.id,
+      members(db, e.id)
+        .filter((x) => x.id !== m.id && x.status === "accepted" && x.user_id)
+        .map((x) => x.user_id!),
+    );
     db.prepare("UPDATE entry_members SET user_id = ?, status = 'accepted', invite_token_hash = NULL WHERE id = ?").run(user.id, m.id);
     refreshConfirmations(db, d.tournament_id);
     return { tournamentId: d.tournament_id, division: d.name };
@@ -781,7 +955,7 @@ async function refundItem(db: DB, item: ItemRow, provider: PaymentProvider | nul
   else if (!provider || provider.name !== order.provider) res = { ok: false, error: `Can't refund a ${order.provider} payment with the current payment setup.` };
   else res = await provider.refund(order.payment_ref, item.amount_cents, { connected: !!order.destination_account });
   if (!res.ok) return res.error;
-  db.prepare("UPDATE order_items SET status = 'refunded' WHERE id = ?").run(item.id);
+  db.prepare("UPDATE order_items SET status = 'refunded', refunded_at = ? WHERE id = ?").run(Date.now(), item.id);
   return null;
 }
 
@@ -813,7 +987,7 @@ export async function withdraw(
     throw new HttpError(403, "You can only withdraw your own registrations.");
 
   const refund = opts.byDirector ? opts.refund !== false : refundsAllowed(db, tid, d, now);
-  db.prepare("UPDATE entries SET state = 'withdrawn', hold_expires_at = NULL, withdrawn_reason = ? WHERE id = ?").run(
+  db.prepare(`UPDATE entries SET state = 'withdrawn', hold_expires_at = NULL, ${CLEAR_OFFER}, withdrawn_reason = ? WHERE id = ?`).run(
     (opts.reason ?? (opts.byDirector ? "Withdrawn by director" : `Withdrawn by ${user.name}`)).slice(0, 200),
     e.id,
   );
@@ -864,7 +1038,17 @@ export async function expireHolds(db: DB, tid: string, provider: PaymentProvider
   for (const { id } of expired) {
     await withdraw(db, tid, { id: "system", email: "", name: "system" }, id, { byDirector: true, refund: true, reason: "Hold expired before the team was complete and paid" }, provider, now);
   }
-  return expired.length;
+  // Offers nobody claimed in time: off the waitlist, and the spot goes to the next team.
+  const lapsed = db
+    .prepare(
+      `SELECT e.id FROM entries e JOIN divisions d ON d.id = e.division_id
+       WHERE d.tournament_id = ? AND d.status != 'drawn' AND e.state = 'waitlisted' AND e.offer_expires_at IS NOT NULL AND e.offer_expires_at < ?`,
+    )
+    .all(tid, now) as { id: string }[];
+  for (const { id } of lapsed) {
+    await withdraw(db, tid, { id: "system", email: "", name: "system" }, id, { byDirector: true, refund: false, reason: "Didn't claim the open spot in time" }, provider, now);
+  }
+  return expired.length + lapsed.length;
 }
 
 // ---- Director view & draw ---------------------------------------------------------
@@ -876,11 +1060,16 @@ export function adminView(db: DB, tid: string, provider: PaymentProvider | null)
     let collected = 0;
     const tags = ratingTags(db);
     const kind = kindForTeamSize(d.team_size);
+    // Flag players who don't meet the rules as they stand now (ratings move, rules can change).
+    const rules = rulesOf(d);
+    const asOf = ageDate(db, tid);
+    const problemFor = (userId: string | null) => (hasRules(rules) && userId ? playerProblem(rules, factsFor(db, userId, d.team_size, tags), asOf) : null);
     const entries: AdminEntry[] = es.map((e) => ({
       id: e.id,
       state: e.state,
       confirmed: isConfirmed(db, tid, d, e),
       holdExpiresAt: e.hold_expires_at,
+      offerExpiresAt: e.state === "waitlisted" ? e.offer_expires_at : null,
       createdAt: e.created_at,
       seed: e.seed,
       withdrawnReason: e.withdrawn_reason,
@@ -895,6 +1084,7 @@ export function adminView(db: DB, tid: string, provider: PaymentProvider | null)
           name: u?.name ?? null,
           ors: tags.user(m.user_id, kind),
           email: u?.email ?? m.invite_email,
+          ineligible: e.state === "withdrawn" ? null : problemFor(m.user_id),
           status: m.status,
           paid: memberPaid(db, tid, d, m),
           paidCents,
@@ -909,7 +1099,7 @@ export function adminView(db: DB, tid: string, provider: PaymentProvider | null)
       needsPartner: d.team_size === 2 && e.members.some((m) => m.status !== "accepted"),
     }));
     return {
-      ...publicDivision(d, teams, entries.filter((e) => e.state === "waitlisted").length),
+      ...publicDivision(d, teams, entries.filter((e) => e.state === "waitlisted").length, entries.filter((e) => e.offerExpiresAt !== null).length),
       format: JSON.parse(d.format_json),
       entries,
       collectedCents: collected,
@@ -997,14 +1187,18 @@ export function promoteEntry(db: DB, tid: string, entryId: string, now = Date.no
   const { e, d } = entryOf(db, tid, entryId);
   if (e.state !== "waitlisted") throw new HttpError(400, "Only waitlisted teams can be promoted.");
   if (d.status === "drawn") throw new HttpError(400, "The bracket has already been drawn.");
-  db.prepare("UPDATE entries SET state = 'active', hold_expires_at = ? WHERE id = ?").run(now + getSettings(db, tid).holdHours * HOUR, e.id);
-  if (countActive(db, d.id) > d.max_teams) db.prepare("UPDATE divisions SET max_teams = ? WHERE id = ?").run(countActive(db, d.id), d.id);
+  db.prepare(`UPDATE entries SET state = 'active', hold_expires_at = ?, ${CLEAR_OFFER} WHERE id = ?`).run(now + getSettings(db, tid).holdHours * HOUR, e.id);
+  if (countHeld(db, d.id) > d.max_teams) db.prepare("UPDATE divisions SET max_teams = ? WHERE id = ?").run(countHeld(db, d.id), d.id);
   refreshConfirmations(db, tid);
 }
 
-/** Director gives an unconfirmed team another full hold period. */
+/** Director gives an unconfirmed team another full hold period (or a waitlisted team more time to claim its offer). */
 export function extendHold(db: DB, tid: string, entryId: string, now = Date.now()) {
   const { e } = entryOf(db, tid, entryId);
+  if (e.state === "waitlisted" && e.offer_expires_at !== null) {
+    db.prepare("UPDATE entries SET offer_expires_at = ? WHERE id = ?").run(now + Math.max(1, getSettings(db, tid).offerHours) * HOUR, e.id);
+    return;
+  }
   if (e.state !== "active" || e.hold_expires_at === null) throw new HttpError(400, "This team isn't on a hold.");
   db.prepare("UPDATE entries SET hold_expires_at = ? WHERE id = ?").run(now + getSettings(db, tid).holdHours * HOUR, e.id);
 }

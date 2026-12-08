@@ -101,7 +101,8 @@ export function openDb(path: string): DB {
       entry_fee_cents INTEGER NOT NULL DEFAULT 0,   -- charged once per player per tournament
       currency TEXT NOT NULL DEFAULT 'usd',
       refund_until INTEGER,                          -- ms; NULL = refunds allowed until the bracket is drawn
-      hold_hours INTEGER NOT NULL DEFAULT 48         -- time to pay / find a partner before a spot is released
+      hold_hours INTEGER NOT NULL DEFAULT 48,        -- time to pay / find a partner before a spot is released
+      offer_hours INTEGER NOT NULL DEFAULT 24        -- time a waitlisted team has to claim an open spot; 0 = give it straight away
     );
 
     -- A division takes registrations; "drawing" it turns confirmed teams into a bracket (event).
@@ -127,7 +128,10 @@ export function openDb(path: string): DB {
       looking_for_partner INTEGER NOT NULL DEFAULT 0,
       seed INTEGER,
       created_at INTEGER NOT NULL,
-      withdrawn_reason TEXT
+      withdrawn_reason TEXT,
+      offer_expires_at INTEGER,                      -- waitlisted: an open spot is held for this team until then
+      offered_at INTEGER,
+      offer_notified_at INTEGER                      -- when the team was emailed/texted about the offer
     );
 
     CREATE TABLE IF NOT EXISTS entry_members (
@@ -163,7 +167,8 @@ export function openDb(path: string): DB {
       member_id TEXT,                                -- entry_members.id (division fees)
       description TEXT NOT NULL,
       amount_cents INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending'         -- pending | paid | refunded | void
+      status TEXT NOT NULL DEFAULT 'pending',        -- pending | paid | refunded | void
+      refunded_at INTEGER                            -- when it was refunded (ms)
     );
 
     CREATE TABLE IF NOT EXISTS audit_log (
@@ -363,6 +368,17 @@ function migrate(db: DB) {
     db.exec("ALTER TABLE orders ADD COLUMN destination_account TEXT"); // club's connected account; null = platform kept it
     db.exec("ALTER TABLE orders ADD COLUMN platform_fee_cents INTEGER NOT NULL DEFAULT 0"); // Ordinal's application fee
   }
+  if (!cols("registration_settings").has("offer_hours")) db.exec("ALTER TABLE registration_settings ADD COLUMN offer_hours INTEGER NOT NULL DEFAULT 24");
+  if (!cols("entries").has("offer_expires_at")) {
+    // Waitlist auto-invites: the next team gets a timed offer for an open spot.
+    db.exec("ALTER TABLE entries ADD COLUMN offer_expires_at INTEGER");
+    db.exec("ALTER TABLE entries ADD COLUMN offered_at INTEGER");
+    db.exec("ALTER TABLE entries ADD COLUMN offer_notified_at INTEGER");
+  }
+  if (!cols("order_items").has("refunded_at")) db.exec("ALTER TABLE order_items ADD COLUMN refunded_at INTEGER"); // director dashboard: refunds over time
+  // Eligibility: skill / age limits per division, and players' dates of birth to check ages.
+  if (!cols("divisions").has("eligibility_json")) db.exec("ALTER TABLE divisions ADD COLUMN eligibility_json TEXT");
+  if (!cols("users").has("birth_date")) db.exec("ALTER TABLE users ADD COLUMN birth_date TEXT"); // YYYY-MM-DD, self-reported
   // Sign-up alerts are opt-in per device.
   if (!cols("push_subscriptions").has("signup_alerts")) db.exec("ALTER TABLE push_subscriptions ADD COLUMN signup_alerts INTEGER NOT NULL DEFAULT 0");
 }

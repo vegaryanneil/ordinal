@@ -155,7 +155,7 @@ export function MatchNotificationsCard() {
         </p>
       )}
 
-      {error && <p className="note error">{error}</p>}
+      {error && <p className="note error" role="alert">{error}</p>}
       {note && <p className="note ok small">{note}</p>}
     </div>
   );

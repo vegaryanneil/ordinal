@@ -66,7 +66,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const notify = useCallback((text: string, href?: string) => {
     const id = ++toastId.current;
     setToasts((t) => [...t, { id, text, href }].slice(-3)); // newest 3; older ones are on the Following page anyway
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000);
+    // Long messages stay up longer so slower readers can finish them (8s, up to 15s).
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), Math.min(15_000, 8000 + text.length * 50));
   }, []);
 
   const refreshUser = useCallback(async () => {

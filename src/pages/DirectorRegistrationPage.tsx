@@ -6,6 +6,8 @@ import { formatCallFrom, startLabel } from "../engine/scheduler";
 import { formatMoney, type AdminDivision, type AdminEntry, type NewDivisionInput, type RegistrationAdmin } from "../shared/api";
 import { api, useStore } from "../store";
 import { EmptyState } from "../ui/components";
+import { EligibilityEditor, EligibilityFields, EligibilityLine } from "../ui/Eligibility";
+import type { Eligibility } from "../shared/eligibility";
 
 /** Registration API for the tournament on screen. */
 const useRegPath = () => `/api/tournaments/${encodeURIComponent(useStore().tid)}/registration`;
@@ -90,7 +92,7 @@ export function DirectorRegistrationPage() {
         <SettingsCard settings={s} save={(patch) => call("PUT", `${R}/settings`, patch)} />
       ) : (
         <p className="muted small">
-          Entry fee {formatMoney(s.entryFeeCents, s.currency)} · holds {s.holdHours} h. Only the Tournament Director can change fees, divisions and refunds;
+          Entry fee {formatMoney(s.entryFeeCents, s.currency)} · holds {s.holdHours} h · waitlist claim time {s.offerHours} h. Only the Tournament Director can change fees, divisions and refunds;
           you can check players in, mark desk payments, seed and draw brackets.
         </p>
       )}
@@ -123,14 +125,15 @@ export function DirectorRegistrationPage() {
 function SettingsCard({ settings: s, save }: { settings: RegistrationAdmin["settings"]; save: (patch: object) => Promise<unknown> }) {
   const [fee, setFee] = useState(dollars(s.entryFeeCents));
   const [hold, setHold] = useState(String(s.holdHours));
+  const [offer, setOffer] = useState(String(s.offerHours));
   const [refund, setRefund] = useState(toLocalInput(s.refundUntil));
-  const dirty = fee !== dollars(s.entryFeeCents) || hold !== String(s.holdHours) || refund !== toLocalInput(s.refundUntil);
+  const dirty = fee !== dollars(s.entryFeeCents) || hold !== String(s.holdHours) || offer !== String(s.offerHours) || refund !== toLocalInput(s.refundUntil);
   return (
     <form
       className="card settings reg-settings"
       onSubmit={(e) => {
         e.preventDefault();
-        save({ entryFeeCents: toCents(fee), holdHours: Number(hold), refundUntil: refund ? new Date(refund).getTime() : null });
+        save({ entryFeeCents: toCents(fee), holdHours: Number(hold), offerHours: Number(offer), refundUntil: refund ? new Date(refund).getTime() : null });
       }}
     >
       <label className="toggle">
@@ -144,6 +147,11 @@ function SettingsCard({ settings: s, save }: { settings: RegistrationAdmin["sett
         <label>
           Hold spots for (hours)
           <input type="number" min={1} max={720} value={hold} onChange={(e) => setHold(e.target.value)} />
+        </label>
+        <label>
+          Waitlist claim time (hours)
+          <input type="number" min={0} max={168} value={offer} onChange={(e) => setOffer(e.target.value)} />
+          <span className="muted small">{offer === "0" ? "0: open spots go straight to the next team" : "When a spot opens, the next team gets this long to claim it"}</span>
         </label>
         <label>
           Refunds until
@@ -171,6 +179,7 @@ function NewDivisionForm({ onCreate, onCancel }: { onCreate: (d: NewDivisionInpu
   const [advance, setAdvance] = useState("2");
   const [games, setGames] = useState<1 | 2>(1);
   const [points, setPoints] = useState(11);
+  const [eligibility, setEligibility] = useState<Eligibility | null>(null);
   const hasPools = format === "pools_se" || format === "pools_de";
   return (
     <form
@@ -193,6 +202,7 @@ function NewDivisionForm({ onCreate, onCancel }: { onCreate: (d: NewDivisionInpu
             thirdPlace: format === "se" || format === "pools_se",
             gfReset: format === "de" || format === "pools_de",
           },
+          eligibility,
         });
       }}
     >
@@ -263,6 +273,7 @@ function NewDivisionForm({ onCreate, onCancel }: { onCreate: (d: NewDivisionInpu
           </select>
         </label>
       </div>
+      <EligibilityFields value={null} teamSize={teamSize} onChange={setEligibility} />
       <p className="muted small">
         The bracket is built from confirmed teams when you draw it. Its matches aren't called to courts before the start time, so you can draw
         tomorrow's divisions today.
@@ -387,7 +398,7 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
           </label>
           </fieldset>
           <span className="muted">
-            {active.length}/{d.maxTeams} spots · {waitlist.length} waitlisted
+            {active.length}/{d.maxTeams} spots · {waitlist.length} waitlisted{d.offered > 0 ? ` (${d.offered} offered a spot)` : ""}
           </span>
           {d.entries.length === 0 && canSetup && (
             <button type="button" className="btn small ghost danger" onClick={() => confirm(`Delete ${d.name}?`) && call("DELETE", `${R}/divisions/${d.id}`)}>
@@ -395,6 +406,16 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
             </button>
           )}
         </div>
+      )}
+      {drawn ? (
+        <EligibilityLine rules={d.eligibility} />
+      ) : (
+        <EligibilityEditor
+          value={d.eligibility}
+          teamSize={d.teamSize}
+          disabled={!canSetup}
+          save={async (eligibility) => (await call("PATCH", `${R}/divisions/${d.id}`, { eligibility })).ok}
+        />
       )}
 
       {active.length > 0 && (
@@ -444,6 +465,12 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
   );
 }
 
+/** "23h", "45m" */
+function timeLeftShort(at: number, now: number) {
+  const ms = Math.max(0, at - now);
+  return ms >= 3_600_000 ? `${Math.round(ms / 3_600_000)}h` : `${Math.max(1, Math.round(ms / 60_000))}m`;
+}
+
 function EntryRow({
   e,
   seed,
@@ -489,6 +516,11 @@ function EntryRow({
               <>
                 {m.name}
                 <RatingTag tag={m.ors} /> <span className="muted small">{m.email}</span>{" "}
+                {m.ineligible && (
+                  <span className="pill elig-flag" title={m.ineligible}>
+                    outside limits
+                  </span>
+                )}{" "}
                 {m.paid ? (
                   <span className="ok small">✓ paid</span>
                 ) : (
@@ -506,7 +538,11 @@ function EntryRow({
         ))}
       </td>
       <td>
-        {e.state === "waitlisted" ? (
+        {e.state === "waitlisted" && e.offerExpiresAt ? (
+          <span className="pill pill-called" title="Offered the open spot; it goes to the next team if they don't claim it">
+            offered · {timeLeftShort(e.offerExpiresAt, now)}
+          </span>
+        ) : e.state === "waitlisted" ? (
           <span className="pill pill-awaiting_confirm">waitlist</span>
         ) : e.confirmed ? (
           <span className="pill pill-ready">confirmed</span>
@@ -523,6 +559,11 @@ function EntryRow({
         {!drawn && e.state === "active" && !e.confirmed && (
           <button type="button" className="btn small ghost" onClick={() => call("POST", path, { action: "extendHold" })}>
             Extend hold
+          </button>
+        )}
+        {!drawn && e.offerExpiresAt && (
+          <button type="button" className="btn small ghost" onClick={() => call("POST", path, { action: "extendHold" })}>
+            More time
           </button>
         )}
         {!drawn && can("registration.refund") && (

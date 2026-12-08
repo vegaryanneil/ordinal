@@ -155,6 +155,20 @@ export const emails = {
       footer: "This link works for 14 days. If you weren't expecting it, ignore this email.",
     }),
 
+  spotOffer: (to: string, o: { name: string; division: string; tournament: string; window: string; url: string }) =>
+    layout({
+      to,
+      subject: `A spot opened in ${o.division}: claim it within ${o.window}`,
+      heading: "A spot opened up for your team",
+      lines: [
+        `Hi ${o.name}, a spot opened in ${o.division} at ${o.tournament}, and your team is next on the waitlist.`,
+        `It's held for you for ${o.window}. Claim it before then, or it goes to the next team on the waitlist.`,
+        "Once you claim it, each player pays their share to lock it in.",
+      ],
+      button: { label: "Claim your spot", url: o.url },
+      footer: "You got this because your team joined the waitlist. If you no longer want the spot, open the link and pass so the next team can have it.",
+    }),
+
   verify: (to: string, name: string, url: string) =>
     layout({
       to,

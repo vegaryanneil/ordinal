@@ -1,7 +1,9 @@
 import { NameList } from "../ui/Ratings";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
-import { formatMoney, type MyEntry, type MyRegistration, type PublicDivision, type RegistrationOverview } from "../shared/api";
+import { formatMoney, type MyEntry, type MyRegistration, type PublicDivision, type RatingsMe, type RegistrationOverview } from "../shared/api";
+import { hasRules, playerProblem, todayIso } from "../shared/eligibility";
+import { EligibilityLine } from "../ui/Eligibility";
 import { api, useStore } from "../store";
 import { useSession } from "../session";
 import { EmptyState, FollowEventButton } from "../ui/components";
@@ -51,6 +53,23 @@ export function RegisterPage() {
   const [params, setParams] = useSearchParams();
   const { overview, mine, error, reload } = useRegistration(!!me.user);
   const [paying, setPaying] = useState(false);
+  // Your ratings and date of birth, to explain eligibility before you try (the server checks again).
+  const { state } = useStore();
+  const [myFacts, setMyFacts] = useState<RatingsMe | null>(null);
+  useEffect(() => {
+    if (!me.user) return setMyFacts(null);
+    api<RatingsMe & { ok: boolean }>("GET", "/api/ratings/me").then(({ data }) => data.ok && setMyFacts(data));
+  }, [me.user?.id]);
+  const problemFor = (d: PublicDivision): string | null => {
+    if (!me.user || !myFacts || !hasRules(d.eligibility)) return null;
+    const kind = d.teamSize === 2 ? "doubles" : "singles";
+    return playerProblem(
+      d.eligibility,
+      { name: me.user.name, ors: myFacts[kind]?.rating ?? null, dupr: myFacts.dupr[kind], birthDate: myFacts.birthDate },
+      state.startDate ?? todayIso(),
+      true,
+    );
+  };
   const navigate = useNavigate();
 
   // Back from checkout. Stripe confirms payment by webhook, which can land a
@@ -102,6 +121,7 @@ export function RegisterPage() {
       <p className="muted reg-terms">
         {settings.entryFeeCents > 0 && <>Tournament entry {formatMoney(settings.entryFeeCents, settings.currency)} per player, plus each division's fee. </>}
         Each player pays their own share. Your spot is held for {settings.holdHours} hours until your team is complete and paid.{" "}
+        {settings.offerHours > 0 && <>If a division is full, join the waitlist: when a spot opens, the next team gets {settings.offerHours} hours to claim it. </>}
         {settings.refundUntil ? <>Full refunds if you withdraw by {deadline(settings.refundUntil)}.</> : <>Full refunds if you withdraw before brackets are drawn.</>}
       </p>
 
@@ -194,6 +214,7 @@ export function RegisterPage() {
             currency={settings.currency}
             canRegister={settings.open && !!me.user && !mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
             registered={!!mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
+            problem={problemFor(d)}
             onRegistered={reload}
           />
         ))}
@@ -217,6 +238,12 @@ export function RegisterPage() {
 }
 
 function entryStatus(e: MyEntry, now: number): { label: string; cls: string; detail?: string } {
+  if (e.state === "waitlisted" && e.offerExpiresAt)
+    return {
+      label: "Spot offered",
+      cls: "pill-called",
+      detail: `A spot opened and it's yours if you claim it: ${timeLeft(e.offerExpiresAt, now)}. If you don't, it goes to the next team on the waitlist.`,
+    };
   if (e.state === "waitlisted") return { label: `Waitlist #${e.waitlistPosition}`, cls: "pill-awaiting_confirm", detail: "You'll get a spot if one opens. Nothing to pay until then." };
   if (e.confirmed) return { label: "Confirmed", cls: "pill-ready" };
   const missing: string[] = [];
@@ -246,6 +273,22 @@ function MyEntryRow({ entry: e, now, onChange }: { entry: MyEntry; now: number; 
     if (data.invitedByEmail) notify(`Invite emailed to ${email.trim()}`);
     setInvite(window.location.origin + data.inviteUrl);
     setEditing(false);
+    onChange();
+  };
+  const claim = async () => {
+    const { data } = await api<Res<{ state: string }>>("POST", `${R}/entries/${e.id}/claim`, {});
+    if (!data.ok) {
+      notify(data.error);
+      return onChange();
+    }
+    notify(`Spot claimed in ${e.division}.`);
+    onChange();
+  };
+  const pass = async () => {
+    if (!confirm(`Pass on the open spot in ${e.division}? You'll leave the waitlist and the spot goes to the next team.`)) return;
+    const { data } = await api<Res<{ refundedCents: number }>>("POST", `${R}/entries/${e.id}/decline`, {});
+    if (!data.ok) return notify(data.error);
+    notify("Passed. The spot goes to the next team.");
     onChange();
   };
   const withdraw = async () => {
@@ -279,7 +322,17 @@ function MyEntryRow({ entry: e, now, onChange }: { entry: MyEntry; now: number; 
           </span>
         ))}
       </p>
-      {status.detail && <p className="muted small">{status.detail}</p>}
+      {status.detail && <p className={e.offerExpiresAt ? "reg-offer small" : "muted small"}>{status.detail}</p>}
+      {e.offerExpiresAt && (
+        <div className="row">
+          <button type="button" className="btn small primary" onClick={claim}>
+            Claim spot
+          </button>
+          <button type="button" className="btn small ghost" onClick={pass}>
+            Pass
+          </button>
+        </div>
+      )}
       {invite && (
         <div className="reg-invite">
           <span className="small">Send this link to your partner. It works once.</span>
@@ -301,9 +354,11 @@ function MyEntryRow({ entry: e, now, onChange }: { entry: MyEntry; now: number; 
             {partner.status === "invited" ? "New invite link" : "Invite a partner"}
           </button>
         )}
-        <button type="button" className="btn small ghost" onClick={withdraw}>
-          Withdraw
-        </button>
+        {!e.offerExpiresAt && (
+          <button type="button" className="btn small ghost" onClick={withdraw}>
+            {e.state === "waitlisted" ? "Leave waitlist" : "Withdraw"}
+          </button>
+        )}
       </div>
       {editing && (
         <form
@@ -331,12 +386,15 @@ function DivisionCard({
   currency,
   canRegister,
   registered,
+  problem,
   onRegistered,
 }: {
   division: PublicDivision;
   currency: string;
   canRegister: boolean;
   registered: boolean;
+  /** Why you can't play this division (eligibility), if you can't. */
+  problem: string | null;
   onRegistered: () => void;
 }) {
   const R = useRegPath();
@@ -382,6 +440,7 @@ function DivisionCard({
           <FollowEventButton eventId={d.followId} name={d.name} compact />
         </div>
       </div>
+      <EligibilityLine rules={d.eligibility} />
       <div className="reg-capacity" aria-label={`${d.teams.length} of ${d.maxTeams} spots taken`}>
         <div style={{ width: `${Math.min(100, (d.teams.length / d.maxTeams) * 100)}%` }} />
       </div>
@@ -393,7 +452,10 @@ function DivisionCard({
         ) : d.status === "closed" ? (
           "Registration closed"
         ) : full ? (
-          <>Full · {d.waitlist} on waitlist</>
+          <>
+            Full · {d.waitlist} on waitlist
+            {d.offered > 0 && <> · {d.offered === 1 ? "1 open spot is" : `${d.offered} open spots are`} being offered to the waitlist</>}
+          </>
         ) : (
           <>
             {d.spotsLeft} of {d.maxTeams} spots left
@@ -417,7 +479,13 @@ function DivisionCard({
         </details>
       )}
       {registered && <p className="small ok">You're registered</p>}
-      {canRegister && d.status === "open" && !open && (
+      {canRegister && d.status === "open" && problem && (
+        <p className="note elig-problem small">
+          {problem}{" "}
+          {/Account page/.test(problem) && <a href="/account">Go to Account</a>}
+        </p>
+      )}
+      {canRegister && d.status === "open" && !open && !problem && (
         <button type="button" className="btn primary" onClick={() => setOpen(true)}>
           {full ? "Join waitlist" : "Register"}
         </button>

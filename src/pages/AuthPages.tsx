@@ -48,7 +48,7 @@ export function LoginPage() {
             Forgot your password?
           </SiteLink>
         </p>
-        {error && <p className="note error">{error}</p>}
+        {error && <p className="note error" role="alert">{error}</p>}
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
@@ -109,7 +109,7 @@ export function SignupPage() {
           <input value={form.claimCode} onChange={set("claimCode")} placeholder="e.g. K7QM-3XPD" autoCapitalize="characters" />
           <span className="muted small">Playing in this tournament? The director can give you a code that links this account to your player profile.</span>
         </label>}
-        {error && <p className="note error">{error}</p>}
+        {error && <p className="note error" role="alert">{error}</p>}
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? "Creating…" : "Create account"}
         </button>
@@ -178,7 +178,7 @@ export function AccountPage() {
               Link your player profile
               <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Claim code from the director" required />
             </label>
-            {error && <p className="note error">{error}</p>}
+            {error && <p className="note error" role="alert">{error}</p>}
             <button type="submit" className="btn primary">
               Link
             </button>
@@ -245,7 +245,7 @@ export function ForgotPasswordPage() {
             Email
             <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
-          {error && <p className="note error">{error}</p>}
+          {error && <p className="note error" role="alert">{error}</p>}
           <button type="submit" className="btn primary" disabled={busy}>
             {busy ? "Sending…" : "Send reset link"}
           </button>

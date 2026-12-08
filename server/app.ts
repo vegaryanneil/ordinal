@@ -46,8 +46,9 @@ import { OutboxSms, type SmsSender } from "./sms";
 import { ratingsForTournament, ratingsForUser, RatingService, setDupr } from "./ratings";
 import type { PaymentProvider } from "./payments";
 import type { PushService } from "./push";
-import { expireHolds, signupAlerts, signupSnapshot } from "./registration";
+import { expireHolds, setBirthDate, signupAlerts, signupSnapshot } from "./registration";
 import { mountRegistration, mountStripeWebhook } from "./registrationRoutes";
+import { sendOffers } from "./waitlistOffers";
 import {
   addDirectorByEmail,
   applyAction,
@@ -357,6 +358,17 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     }
   });
 
+  // Date of birth: only used to check divisions' age limits.
+  app.put("/api/ratings/me/birth-date", (req: Req, res) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
+    try {
+      setBirthDate(db, req.user.id, req.body?.birthDate);
+      res.json({ ok: true, ...ratingsForUser(db, req.user.id) });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+
   app.get("/api/tournaments/:tid/ratings", (req: Req, res) => {
     const t = loadTournament(db, tidOf(req));
     if (!t) return res.status(404).json({ ok: false, error: "Tournament not found." });
@@ -603,7 +615,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     }),
   );
 
-  mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail, platformFeeCents: feeCents });
+  mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail, sms, platformFeeCents: feeCents });
 
   // ---- Push notifications (no account needed) ----
   app.get("/api/push/key", (_req, res) => {
@@ -662,6 +674,8 @@ export function createApp(db: DB, opts: AppOptions = {}) {
         console.error("expireHolds failed", e);
       }
     }
+    // Lapsed holds and offers open spots: tell the next waitlisted teams.
+    await sendOffers(db, { mail, sms, push, publicUrl: opts.publicUrl }, undefined, now).catch((e) => console.error("waitlist offers failed", e));
     // Released holds can promote waitlisted teams: tell followers about them.
     if (push && signupsBefore) await push.notifySignups(signupAlerts(signupsBefore, signupSnapshot(db)), now).catch((e) => console.error("signup push failed", e));
   };

@@ -194,8 +194,8 @@ function summary(row: RatingRow | undefined, now: number): OrsSummary | null {
 }
 
 export function ratingsForUser(db: DB, userId: string, now = Date.now()): RatingsMe {
-  const u = db.prepare("SELECT dupr_id, dupr_doubles, dupr_singles FROM users WHERE id = ?").get(userId) as
-    | { dupr_id: string | null; dupr_doubles: number | null; dupr_singles: number | null }
+  const u = db.prepare("SELECT dupr_id, dupr_doubles, dupr_singles, birth_date FROM users WHERE id = ?").get(userId) as
+    | { dupr_id: string | null; dupr_doubles: number | null; dupr_singles: number | null; birth_date: string | null }
     | undefined;
   const rows = db.prepare("SELECT * FROM ors_ratings WHERE player_key = ?").all(userKey(userId)) as unknown as RatingRow[];
   const history = db
@@ -207,6 +207,7 @@ export function ratingsForUser(db: DB, userId: string, now = Date.now()): Rating
     .all(userKey(userId)) as unknown as RatingsMe["history"];
   return {
     dupr: { id: u?.dupr_id ?? null, doubles: u?.dupr_doubles ?? null, singles: u?.dupr_singles ?? null },
+    birthDate: u?.birth_date ?? null,
     doubles: summary(rows.find((r) => r.kind === "doubles"), now),
     singles: summary(rows.find((r) => r.kind === "singles"), now),
     history: (history as (RatingsMe["history"][number] & { detail: string | null })[]).map(({ detail, ...h }) => ({

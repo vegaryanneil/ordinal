@@ -1,5 +1,5 @@
 import { PlayerRatingTag } from "./Ratings";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "../nav";
 import { canScore } from "../engine/actions";
 import { describeSource } from "../engine/resolve";
@@ -293,7 +293,7 @@ export function MatchCard({
           )}
         </div>
       )}
-      {err && <p className="note error">{err}</p>}
+      {err && <p className="note error" role="alert">{err}</p>}
       {scoring && (
         <ScoreDialog
           v={v}
@@ -351,11 +351,37 @@ export function ScoreDialog({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const dialog = useRef<HTMLDivElement>(null);
+  // Read on the first render, before the score field auto-focuses: this is the button that opened us.
+  const opener = useRef(document.activeElement as HTMLElement | null);
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // Keep Tab inside the dialog, and put focus back where it was when it closes.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return close.current();
+      if (e.key !== "Tab" || !dialog.current) return;
+      const items = [...dialog.current.querySelectorAll<HTMLElement>("input, button, select, textarea, a[href]")].filter(
+        (el) => !(el as HTMLButtonElement).disabled,
+      );
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    const back = opener.current;
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      back?.focus?.();
+    };
+  }, []);
 
   const games: GameScore[] = rows.filter((r) => r[0] !== "" || r[1] !== "").map((r) => [Number(r[0]), Number(r[1])]);
   const live = games.length ? validateMatch(games, rules) : null;
@@ -370,7 +396,7 @@ export function ScoreDialog({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="score-title" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="modal" role="dialog" aria-modal="true" aria-labelledby="score-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="score-title">Score for #{v.def.number}</h2>
         <p className="muted small">{describeRules(rules)}</p>
         <form
@@ -418,7 +444,9 @@ export function ScoreDialog({
               + Add game
             </button>
           )}
-          {(error || (live && decided)) && <p className="note error">{error ?? live}</p>}
+          {(error || (live && decided)) && <p className="note error" role="alert">
+              {error ?? live}
+            </p>}
           <div className="modal-actions">
             <button type="button" className="btn ghost" onClick={onClose}>
               Cancel

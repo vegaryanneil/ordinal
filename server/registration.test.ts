@@ -6,7 +6,9 @@ import type { BracketSignup, MyRegistration, RegistrationAdmin, RegistrationOver
 import { createApp } from "./app";
 import { createUser } from "./auth";
 import { openDb, type DB } from "./db";
+import { OutboxMailer } from "./mail";
 import { StripeProvider, type CheckoutRequest, type PaymentProvider } from "./payments";
+import { OutboxSms } from "./sms";
 import { expireHolds } from "./registration";
 import { addDirector, createTournament, linkedPlayerId, loadTournament } from "./tournaments";
 
@@ -35,6 +37,8 @@ let server: Server;
 let base: string;
 let provider: FakeProvider;
 let runTick: (now?: number) => Promise<void>;
+let mail: OutboxMailer;
+let sms: OutboxSms;
 
 class Client {
   cookie = "";
@@ -81,7 +85,9 @@ beforeAll(async () => {
     if (u === "td") addDirector(db, TID, user.id);
   }
   provider = new FakeProvider();
-  const made = createApp(db, { payments: provider });
+  mail = new OutboxMailer(db);
+  sms = new OutboxSms(db);
+  const made = createApp(db, { payments: provider, mail, sms });
   runTick = made.runTick;
   server = createServer(made.app);
   made.hub.attach(server);
@@ -99,7 +105,7 @@ beforeEach(async () => {
   // Fresh division for each test
   db.exec("DELETE FROM order_items; DELETE FROM orders; DELETE FROM entry_members; DELETE FROM entries; DELETE FROM divisions;");
   provider.refunds = [];
-  await td.req("PUT", td.R("/settings"), { open: true, entryFeeCents: 1000, refundUntil: null, holdHours: 48 });
+  await td.req("PUT", td.R("/settings"), { open: true, entryFeeCents: 1000, refundUntil: null, holdHours: 48, offerHours: 24 });
   const r = await td.req("POST", td.R("/divisions"), { name: "Mixed 3.5", teamSize: 2, feeCents: 3500, maxTeams: 2, startsAt: "Sat 9:00", format: fmt });
   expect(r.json.ok, r.json.error).toBe(true);
   divId = r.json.id;
@@ -174,7 +180,7 @@ describe("doubles team with partner invite", () => {
 });
 
 describe("waitlist, holds and refunds", () => {
-  it("full division waitlists, withdrawal refunds and promotes the waitlist", async () => {
+  it("full division waitlists, withdrawal refunds and offers the spot to the waitlist", async () => {
     await td.req("PATCH", td.R(`/divisions/${divId}`), { maxTeams: 2 });
     const a = await ann.req("POST", ann.R("/register"), { divisionId: divId });
     await ben.req("POST", ben.R("/register"), { divisionId: divId });
@@ -189,9 +195,97 @@ describe("waitlist, holds and refunds", () => {
     expect(w.json.refundedCents).toBe(4500); // division share + entry fee (no other entries)
     expect(provider.refunds.reduce((s, r) => s + r.cents, 0)).toBe(4500);
 
-    const cm = await cat.mine();
-    expect(cm.entries[0].state).toBe("active");
+    // Cat is offered the spot: it's held for her (nobody else can take it) but she owes nothing until she claims it
+    let cm = await cat.mine();
+    expect(cm.entries[0].state).toBe("waitlisted");
+    expect(cm.entries[0].offerExpiresAt).toBeGreaterThan(Date.now() + 23 * 3_600_000);
+    expect(cm.owedCents).toBe(0);
+    const d = (await dan.req("POST", dan.R("/register"), { divisionId: divId })).json;
+    expect(d.state).toBe("waitlisted");
+    expect((await dan.req("GET", dan.R())).json.divisions[0]).toMatchObject({ spotsLeft: 0, offered: 1 });
+
+    // Only her team can claim it
+    expect((await dan.req("POST", dan.R(`/entries/${c.json.entryId}/claim`), {})).status).toBe(403);
+    expect((await cat.req("POST", cat.R(`/entries/${c.json.entryId}/claim`), {})).json).toMatchObject({ ok: true, state: "active" });
+    cm = await cat.mine();
+    expect(cm.entries[0]).toMatchObject({ state: "active", offerExpiresAt: null });
     expect(cm.owedCents).toBe(4500);
+  });
+
+  it("tells the team about the offer by email (and text, if they turned texts on)", async () => {
+    db.exec("DELETE FROM email_outbox; DELETE FROM sms_outbox;");
+    db.prepare("UPDATE users SET phone = '+15555550123', notify_sms = 1 WHERE email = 'cat@example.test'").run();
+    const a = await ann.req("POST", ann.R("/register"), { divisionId: divId });
+    await ben.req("POST", ben.R("/register"), { divisionId: divId });
+    await cat.req("POST", cat.R("/register"), { divisionId: divId });
+    await ann.req("POST", ann.R(`/entries/${a.json.entryId}/withdraw`), {});
+    await new Promise((r) => setTimeout(r, 50)); // sent after the response
+    const emails = mail.list().filter((m) => m.to_email === "cat@example.test");
+    expect(emails.map((m) => m.subject)).toEqual(["A spot opened in Mixed 3.5: claim it within 24 hours"]);
+    expect(emails[0].text).toContain(`/t/${TID}/register`);
+    expect(sms.list().map((t) => t.body)).toEqual([expect.stringMatching(/^Ordinal: a spot opened in Mixed 3.5 at Reg Test. Claim it within 24 hours/)]);
+    // Told once, not on every tick
+    await runTick();
+    expect(mail.list().filter((m) => m.to_email === "cat@example.test")).toHaveLength(1);
+    db.prepare("UPDATE users SET phone = NULL, notify_sms = 0 WHERE email = 'cat@example.test'").run();
+  });
+
+  it("an unclaimed offer lapses and passes to the next team; passing does too", async () => {
+    const a = await ann.req("POST", ann.R("/register"), { divisionId: divId });
+    await ben.req("POST", ben.R("/register"), { divisionId: divId });
+    const c = await cat.req("POST", cat.R("/register"), { divisionId: divId });
+    const d = await dan.req("POST", dan.R("/register"), { divisionId: divId });
+    await td.req("PUT", td.R("/settings"), { holdHours: 100 }); // keep Ben's hold from lapsing in this test
+    await ann.req("POST", ann.R(`/entries/${a.json.entryId}/withdraw`), {});
+    expect((await cat.mine()).entries[0].offerExpiresAt).not.toBeNull();
+    expect((await dan.mine()).entries[0].offerExpiresAt).toBeNull();
+
+    // Cat lets it run out: she's off the waitlist and Dan gets the offer
+    await runTick(Date.now() + 25 * 3_600_000);
+    const cm = await cat.mine();
+    expect(cm.entries[0]).toMatchObject({ state: "withdrawn", withdrawnReason: "Didn't claim the open spot in time" });
+    expect((await cat.req("POST", cat.R(`/entries/${c.json.entryId}/claim`), {})).status).toBe(400);
+    expect((await dan.mine()).entries[0].offerExpiresAt).not.toBeNull();
+
+    // Dan passes: off the waitlist, and nobody's left to offer it to, so the spot is open again
+    expect((await dan.req("POST", dan.R(`/entries/${d.json.entryId}/decline`), {})).json.ok).toBe(true);
+    expect((await dan.mine()).entries[0].state).toBe("withdrawn");
+    expect((await td.req("GET", td.R())).json.divisions[0]).toMatchObject({ spotsLeft: 1, offered: 0 });
+  });
+
+  it("directors can give more time or the spot itself; claim time 0 skips offers", async () => {
+    const a = await ann.req("POST", ann.R("/register"), { divisionId: divId });
+    await ben.req("POST", ben.R("/register"), { divisionId: divId });
+    const c = await cat.req("POST", cat.R("/register"), { divisionId: divId });
+    await ann.req("POST", ann.R(`/entries/${a.json.entryId}/withdraw`), {});
+    const before = (await cat.mine()).entries[0].offerExpiresAt!;
+    db.prepare("UPDATE entries SET offer_expires_at = ? WHERE id = ?").run(Date.now() + 60_000, c.json.entryId);
+    await td.req("POST", td.R(`/entries/${c.json.entryId}/admin`), { action: "extendHold" });
+    expect((await cat.mine()).entries[0].offerExpiresAt).toBeGreaterThanOrEqual(before);
+    const admin: RegistrationAdmin = (await td.req("GET", td.R("/admin"))).json;
+    expect(admin.divisions[0].entries.find((e) => e.id === c.json.entryId)!.offerExpiresAt).not.toBeNull();
+    await td.req("POST", td.R(`/entries/${c.json.entryId}/admin`), { action: "promote" });
+    expect((await cat.mine()).entries[0]).toMatchObject({ state: "active", offerExpiresAt: null });
+
+    // With claim time 0, an open spot goes straight to the next team (the old behaviour)
+    expect((await td.req("PUT", td.R("/settings"), { offerHours: 0 })).json.settings.offerHours).toBe(0);
+    const d = await dan.req("POST", dan.R("/register"), { divisionId: divId });
+    expect(d.json.state).toBe("waitlisted");
+    await td.req("PATCH", td.R(`/divisions/${divId}`), { maxTeams: 3 });
+    expect((await dan.mine()).entries[0].state).toBe("active");
+    expect((await td.req("PUT", td.R("/settings"), { offerHours: 200 })).json.error).toMatch(/7 days/);
+  });
+
+  it("lowering the team limit takes back offers that no longer fit", async () => {
+    await td.req("PATCH", td.R(`/divisions/${divId}`), { maxTeams: 3 });
+    const a = await ann.req("POST", ann.R("/register"), { divisionId: divId });
+    await ben.req("POST", ben.R("/register"), { divisionId: divId });
+    await dan.req("POST", dan.R("/register"), { divisionId: divId });
+    await cat.req("POST", cat.R("/register"), { divisionId: divId });
+    await ann.req("POST", ann.R(`/entries/${a.json.entryId}/withdraw`), {});
+    expect((await cat.mine()).entries[0].offerExpiresAt).not.toBeNull();
+    expect((await td.req("PATCH", td.R(`/divisions/${divId}`), { maxTeams: 2 })).json.ok).toBe(true);
+    expect((await cat.mine()).entries[0]).toMatchObject({ state: "waitlisted", offerExpiresAt: null, waitlistPosition: 1 });
   });
 
   it("no refund after the refund deadline", async () => {
@@ -217,9 +311,10 @@ describe("waitlist, holds and refunds", () => {
     const am = await ann.mine();
     expect(am.entries.find((e) => e.id === a.json.entryId)!.state).toBe("withdrawn");
     expect(provider.refunds.reduce((s, r) => s + r.cents, 0)).toBe(4500);
-    // Ben's hold also expired (he never paid) — Cat got a spot, then hers expired too only if old. She's active now with a fresh hold.
+    // Ben's hold also expired (he never paid). Cat is offered a spot, with time to claim it.
     const cm = await cat.mine();
-    expect(cm.entries[0].state).toBe("active");
+    expect(cm.entries[0].state).toBe("waitlisted");
+    expect(cm.entries[0].offerExpiresAt).not.toBeNull();
   });
 
   it("paying the same thing twice refunds the duplicate", async () => {
@@ -389,5 +484,115 @@ describe("tournament list dates and 'registered'", () => {
     expect(ok.json.ok, ok.json.error).toBe(true);
     const t = ((await ann.req("GET", "/api/tournaments")).json as TournamentSummary[]).find((x) => x.id === TID)!;
     expect(t).toMatchObject({ startDate: "2026-12-08", endDate: "2026-12-09", dates: "Dec 8 – 9, 2026" });
+  });
+});
+
+describe("director dashboard and exports", () => {
+  it("adds up money, sign-ups and what's still owed", async () => {
+    const a = await ann.req("POST", ann.R("/register"), { divisionId: divId });
+    await ben.req("POST", ben.R("/register"), { divisionId: divId });
+    await cat.req("POST", cat.R("/register"), { divisionId: divId }); // waitlisted
+    await ann.pay(); // 1000 entry + 3500 division
+    await ben.pay();
+    await ann.req("POST", ann.R(`/entries/${a.json.entryId}/withdraw`), {}); // refunds Ann's 4500
+
+    const r = await td.req("GET", td.R("/dashboard"));
+    expect(r.json.ok, r.json.error).toBe(true);
+    const d = r.json.dashboard;
+    expect(d.money).toMatchObject({ grossCents: 9000, refundedCents: 4500, netCents: 4500, onlineCents: 4500, deskCents: 0, feesCents: 0 });
+    // Ben holds a spot; Cat has been offered Ann's (still waitlisted until she claims it)
+    expect(d.registrations).toMatchObject({ teams: 1, waitlisted: 1, withdrawn: 1, spots: 2, players: 1 });
+    expect(d.signups).toHaveLength(3);
+    expect(d.payments.reduce((s: number, p: { cents: number }) => s + p.cents, 0)).toBe(9000);
+    expect(d.refunds.reduce((s: number, p: { cents: number }) => s + p.cents, 0)).toBe(4500);
+    expect(d.payout.club).toBeNull();
+    expect(d.divisions[0]).toMatchObject({ name: "Mixed 3.5", maxTeams: 2 });
+
+    // Cat claims the open spot: she now owes her share
+    await cat.req("POST", cat.R(`/entries/${(await cat.mine()).entries[0].id}/claim`), {});
+    expect((await td.req("GET", td.R("/dashboard"))).json.dashboard.money.outstandingCents).toBe(4500);
+  });
+
+  it("exports registrations and payments as CSV, staff only", async () => {
+    await ann.req("POST", ann.R("/register"), { divisionId: divId, partnerEmail: "zed@example.test" });
+    await ann.pay();
+    db.prepare("UPDATE users SET name = '=HYPERLINK(\"x\")' WHERE email = 'ben@example.test'").run();
+    await ben.req("POST", ben.R("/register"), { divisionId: divId });
+
+    const res = await fetch(base + td.R("/export/registrations.csv"), { headers: { cookie: td.cookie } });
+    expect(res.headers.get("content-type")).toMatch(/text\/csv/);
+    expect(res.headers.get("content-disposition")).toBe(`attachment; filename="${TID}-registrations.csv"`);
+    const csv = await res.text();
+    const lines = csv.replace(/^﻿/, "").trim().split("\r\n");
+    expect(lines[0]).toBe("Division,Team,State,Confirmed,Role,Name,Email,Player status,Paid,Division fee paid,Registered (UTC),Withdrawn reason");
+    expect(lines).toHaveLength(5); // Ann + invited partner, Ben + open partner spot
+    expect(lines[1]).toMatch(/^Mixed 3.5,Team 1,active,no,captain,Ann,ann@example.test,accepted,yes,35.00,/);
+    expect(lines[2]).toContain("partner,,zed@example.test,invited");
+    // Spreadsheet formulas in names are defused
+    expect(lines[3]).toContain(`"'=HYPERLINK(""x"")"`);
+
+    const pay = await (await fetch(base + td.R("/export/payments.csv"), { headers: { cookie: td.cookie } })).text();
+    const rows = pay.trim().split("\r\n");
+    expect(rows).toHaveLength(3); // header + entry fee + division fee
+    expect(rows.slice(1).map((l) => l.split(",")[5]).sort()).toEqual(["10.00", "35.00"]);
+    expect(rows[1]).toContain(",Test,paid,");
+
+    expect((await ann.req("GET", ann.R("/export/payments.csv"))).status).toBe(403);
+    expect((await ann.req("GET", ann.R("/dashboard"))).status).toBe(403);
+    expect((await td.req("GET", td.R("/export/secrets.csv"))).status).toBe(404);
+    db.prepare("UPDATE users SET name = 'Ben' WHERE email = 'ben@example.test'").run();
+  });
+});
+
+describe("eligibility", () => {
+  const setUser = (email: string, cols: { dupr_doubles?: number | null; birth_date?: string | null }) => {
+    for (const [k, v] of Object.entries(cols)) db.prepare(`UPDATE users SET ${k} = ? WHERE email = ?`).run(v ?? null, email);
+  };
+  afterAll(() => db.exec("UPDATE users SET dupr_doubles = NULL, birth_date = NULL"));
+
+  it("checks skill limits at registration and the team cap when the partner accepts", async () => {
+    const patch = await td.req("PATCH", td.R(`/divisions/${divId}`), { eligibility: { skill: { source: "either", max: 3.5, teamMax: 6.75 } } });
+    expect(patch.json.ok, patch.json.error).toBe(true);
+    expect((await ann.req("GET", ann.R())).json.divisions[0].eligibility).toMatchObject({ skill: { max: 3.5, teamMax: 6.75 } });
+
+    // Unrated players aren't allowed unless the director says so
+    expect((await ann.req("POST", ann.R("/register"), { divisionId: divId })).json.error).toMatch(/needs an ORS or DUPR rating/);
+    setUser("ann@example.test", { dupr_doubles: 3.9 });
+    expect((await ann.req("POST", ann.R("/register"), { divisionId: divId })).json.error).toBe("Your rating 3.9 is above this division's limit of 3.5.");
+    setUser("ann@example.test", { dupr_doubles: 3.5 });
+    const r = await ann.req("POST", ann.R("/register"), { divisionId: divId, partnerEmail: "ben@example.test" });
+    expect(r.json.ok, r.json.error).toBe(true);
+
+    // Ben fits on his own, but together they're over the team cap
+    setUser("ben@example.test", { dupr_doubles: 3.5 });
+    const token = (r.json.inviteUrl as string).split("/").pop();
+    const acc = await ben.req("POST", `/api/invites/${token}`, {});
+    expect(acc.status).toBe(403);
+    expect(acc.json.error).toBe("Your team's combined rating 7.0 is above this division's limit of 6.75.");
+    setUser("ben@example.test", { dupr_doubles: 3.2 });
+    expect((await ben.req("POST", `/api/invites/${token}`, {})).json.ok).toBe(true);
+
+    // Tighter limits later: the team stays, flagged for the director
+    await td.req("PATCH", td.R(`/divisions/${divId}`), { eligibility: { skill: { source: "dupr", max: 3.25 } } });
+    const admin: RegistrationAdmin = (await td.req("GET", td.R("/admin"))).json;
+    const flags = admin.divisions[0].entries[0].members.map((m) => m.ineligible ?? null);
+    expect(flags).toEqual(["Ann's DUPR 3.5 is above this division's limit of 3.25.", null]);
+    // Bad rules are refused
+    expect((await td.req("PATCH", td.R(`/divisions/${divId}`), { eligibility: { skill: { min: 5, max: 4 } } })).json.error).toMatch(/minimum rating is above/);
+    // Removing the rules
+    await td.req("PATCH", td.R(`/divisions/${divId}`), { eligibility: null });
+    expect((await ann.req("GET", ann.R())).json.divisions[0].eligibility).toBeNull();
+  });
+
+  it("checks age limits against the date of birth on the account", async () => {
+    await td.req("PATCH", td.R(`/divisions/${divId}`), { eligibility: { age: { min: 50 } } });
+    expect((await cat.req("POST", cat.R("/register"), { divisionId: divId })).json.error).toMatch(/Add your date of birth/);
+    expect((await cat.req("PUT", "/api/ratings/me/birth-date", { birthDate: "not a date" })).json.error).toMatch(/date of birth/);
+    const young = await cat.req("PUT", "/api/ratings/me/birth-date", { birthDate: "1990-05-01" });
+    expect(young.json.birthDate).toBe("1990-05-01");
+    expect((await cat.req("POST", cat.R("/register"), { divisionId: divId })).json.error).toBe("You must be at least 50 to play this division.");
+    await cat.req("PUT", "/api/ratings/me/birth-date", { birthDate: "1960-05-01" });
+    expect((await cat.req("POST", cat.R("/register"), { divisionId: divId })).json.ok).toBe(true);
+    await td.req("PATCH", td.R(`/divisions/${divId}`), { eligibility: null });
   });
 });
