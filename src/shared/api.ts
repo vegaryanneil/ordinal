@@ -112,6 +112,8 @@ export interface TournamentSummary {
   venue: string;
   /** Null on tournaments made before addresses were required, until a director adds one. */
   address: Address | null;
+  /** The directors' flyer, shown on the tournament's card in lists. */
+  flyer: TournamentFlyer | null;
   dates: string;
   /** First and last day of play ("YYYY-MM-DD"), or null if not set. */
   startDate: string | null;

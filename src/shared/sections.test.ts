@@ -8,6 +8,7 @@ const T = (id: string, startDate: string | null, endDate: string | null, mine: P
   name: id,
   venue: "",
   address: null,
+  flyer: null,
   dates: "",
   startDate,
   endDate,

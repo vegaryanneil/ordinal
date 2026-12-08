@@ -209,6 +209,7 @@ function summarize(db: DB, id: string, state: TournamentState, userId: string | 
     name: state.name,
     venue: state.venue,
     address: state.address ?? null,
+    flyer: state.flyer ?? null,
     dates: state.dates,
     ...tournamentDates(state, row.created_at),
     entered: !!userId && (!!linkedPlayerId(db, id, userId) || hasEntry(db, id, userId)),

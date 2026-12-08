@@ -1,5 +1,6 @@
 import { US_STATES, cityState, emptyAddress, type Address } from "../shared/address";
 import { useEffect, useState } from "react";
+import { fileUrl, isImage } from "../shared/media";
 import { Link, useLocation, useNavigate, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
 import type { BracketSignup, TournamentInput, TournamentSummary } from "../shared/api";
@@ -69,49 +70,86 @@ const TIMING: Record<TournamentTiming, { label: string; cls: string } | null> = 
   unscheduled: null,
 };
 
-function TournamentRow({ t, timing }: { t: TournamentSummary; timing: TournamentTiming }) {
+/**
+ * The top of a tournament's card: its flyer when it has an image one (shown whole,
+ * over a blurred copy so any shape fills the frame), otherwise a cover in the
+ * club's colour with the tournament's name.
+ */
+function CardCover({ t }: { t: TournamentSummary }) {
+  const image = t.flyer && isImage(t.flyer.mime) ? fileUrl(t.flyer.id) : null;
+  if (image)
+    return (
+      <span className="t-card-cover">
+        <img className="t-card-backdrop" src={image} alt="" loading="lazy" />
+        <img className="t-card-flyer" src={image} alt="" loading="lazy" />
+      </span>
+    );
+  return (
+    <span className="t-card-cover t-card-plain" style={{ "--cover": t.club?.color ?? "var(--brand)" } as React.CSSProperties}>
+      <span className="t-card-plain-name">{t.name}</span>
+      {t.flyer && <span className="t-card-pdf">PDF flyer</span>}
+    </span>
+  );
+}
+
+function TournamentCard({ t, timing }: { t: TournamentSummary; timing: TournamentTiming }) {
   const brackets = t.bracketSignups ?? [];
   const tag = TIMING[timing];
+  const path = `/t/${encodeURIComponent(t.id)}`;
+  const registering = t.registrationOpen && timing !== "completed";
   return (
-    <li className="tournament-item">
-      <Link to={`/t/${encodeURIComponent(t.id)}`} className="event-row">
-        <div className="event-row-main">
-          <strong>{t.name}</strong>
-          {t.club && <ClubChip club={t.club} />}
-          <span className="muted small">{[t.dates || "Dates not set", t.venue, cityState(t.address)].filter(Boolean).join(" · ")}</span>
-        </div>
-        <div className="event-row-side">
-          <span className="row tournament-tags">
-            {tag && <span className={`pill ${tag.cls}`}>{tag.label}</span>}
-            {t.role ? (
-              <span className="pill">{t.role === "player" && timing === "completed" ? "Played" : ROLE_LABEL[t.role]}</span>
-            ) : (
-              t.entered && <span className="pill">{timing === "completed" ? "Played" : "Registered"}</span>
-            )}
-            {t.isDemo && <span className="pill">Demo</span>}
-            {t.registrationOpen && timing !== "completed" && <span className="pill pill-reg-open">Registration open</span>}
-          </span>
-          <span className="small">
-            <strong>{plural(t.players, "player")}</strong> {timing === "completed" ? "played" : "signed up"}
-          </span>
-          <span className="muted small">
-            {plural(t.brackets, "bracket")} · {plural(t.courts, "court")}
-          </span>
-        </div>
-        <span className="chev" aria-hidden>
-          ›
-        </span>
+    <li className="card t-card">
+      {/* The cover repeats the title link for mouse and touch; keyboards and screen readers use the title. */}
+      <Link to={path} className="t-card-cover-link" tabIndex={-1} aria-hidden="true">
+        <CardCover t={t} />
       </Link>
-      {brackets.length > 0 && (
-        <details className="bracket-signups">
-          <summary>Players by bracket ({brackets.length})</summary>
-          <ul>
-            {brackets.map((b) => (
-              <BracketSignupRow key={b.id} b={b} />
-            ))}
-          </ul>
-        </details>
-      )}
+      <div className="t-card-body">
+        <h3 className="t-card-title">
+          <Link to={path}>{t.name}</Link>
+        </h3>
+        <p className="t-card-when">{t.dates || "Dates not set"}</p>
+        <p className="muted small t-card-where">{[cityState(t.address), t.venue].filter(Boolean).join(" · ") || "Location not set"}</p>
+        {t.club && <ClubChip club={t.club} />}
+        <span className="row tournament-tags">
+          {tag && <span className={`pill ${tag.cls}`}>{tag.label}</span>}
+          {t.role ? (
+            <span className="pill">{t.role === "player" && timing === "completed" ? "Played" : ROLE_LABEL[t.role]}</span>
+          ) : (
+            t.entered && <span className="pill">{timing === "completed" ? "Played" : "Registered"}</span>
+          )}
+          {t.isDemo && <span className="pill">Demo</span>}
+          {registering && <span className="pill pill-reg-open">Registration open</span>}
+        </span>
+        <p className="muted small t-card-counts">
+          <strong>{plural(t.players, "player")}</strong> {timing === "completed" ? "played" : "signed up"} · {plural(t.brackets, "bracket")} · {plural(t.courts, "court")}
+        </p>
+        {brackets.length > 0 && (
+          <details className="bracket-signups">
+            <summary>Players by bracket ({brackets.length})</summary>
+            <ul>
+              {brackets.map((b) => (
+                <BracketSignupRow key={b.id} b={b} />
+              ))}
+            </ul>
+          </details>
+        )}
+        <div className="t-card-actions">
+          {t.role === "director" || t.role === "co_director" ? (
+            <Link to={`${path}/director`} className="btn small">
+              Manage<span className="visually-hidden"> {t.name}</span>
+            </Link>
+          ) : registering && !t.entered ? (
+            <Link to={`${path}/register`} className="btn primary small">
+              Register<span className="visually-hidden"> for {t.name}</span>
+            </Link>
+          ) : (
+            <Link to={path} className="btn small">
+              {timing === "completed" ? "See results" : timing === "in_progress" ? "Follow live" : "View"}
+              <span className="visually-hidden"> · {t.name}</span>
+            </Link>
+          )}
+        </div>
+      </div>
     </li>
   );
 }
@@ -123,9 +161,9 @@ export function TournamentSections({ list }: { list: TournamentSummary[] }) {
     <>
       {sections.map((s) => {
         const items = (
-          <ul className="event-list">
+          <ul className="t-card-grid">
             {s.items.map(({ t, timing }) => (
-              <TournamentRow key={t.id} t={t} timing={timing} />
+              <TournamentCard key={t.id} t={t} timing={timing} />
             ))}
           </ul>
         );
