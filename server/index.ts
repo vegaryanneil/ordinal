@@ -8,7 +8,7 @@ import { mailerFromEnv } from "./mail";
 import { smsFromEnv } from "./sms";
 import { platformFeeFromEnv, providerFromEnv } from "./payments";
 import { PushService, vapidKeys, WebPushSender } from "./push";
-import { seedDemo, seedDemoClub, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
+import { seedAddresses, seedDemo, seedDemoClub, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
 
 const PROD = process.env.NODE_ENV === "production";
 // In development the web app (Vite) owns PORT and proxies /api to API_PORT.
@@ -25,6 +25,7 @@ if (process.env.SEED_DEMO !== "0") {
     if (added.length) console.log(`Seeded sample tournaments: ${added.join(", ")}`);
     if (seedDemoClub(db)) console.log("Seeded demo club: Lakeside Pickleball Club.");
   }
+  if (await seedAddresses(db)) console.log("Added addresses to the demo and sample tournaments.");
 }
 
 const payments = providerFromEnv();

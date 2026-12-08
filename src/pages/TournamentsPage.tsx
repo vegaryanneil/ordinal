@@ -1,3 +1,4 @@
+import { US_STATES, cityState, emptyAddress, type Address } from "../shared/address";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
@@ -77,7 +78,7 @@ function TournamentRow({ t, timing }: { t: TournamentSummary; timing: Tournament
         <div className="event-row-main">
           <strong>{t.name}</strong>
           {t.club && <ClubChip club={t.club} />}
-          <span className="muted small">{[t.dates || "Dates not set", t.venue].filter(Boolean).join(" · ")}</span>
+          <span className="muted small">{[t.dates || "Dates not set", t.venue, cityState(t.address)].filter(Boolean).join(" · ")}</span>
         </div>
         <div className="event-row-side">
           <span className="row tournament-tags">
@@ -191,7 +192,51 @@ export function TournamentsPage() {
   );
 }
 
-/** Name, venue, dates and courts: shared by the create form and director settings. */
+/** Street, city, state and ZIP; all required. */
+function AddressFields({ value, onChange }: { value: Address; onChange: (a: Address) => void }) {
+  const set = (k: keyof Address) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => onChange({ ...value, [k]: e.target.value });
+  return (
+    <fieldset className="plain-fieldset address-fields">
+      <legend>Address</legend>
+      <label>
+        Street address
+        <input required maxLength={120} autoComplete="street-address" value={value.street} onChange={set("street")} placeholder="e.g. 350 Lakeshore Blvd" />
+      </label>
+      <div className="field-trio">
+        <label>
+          City
+          <input required maxLength={60} autoComplete="address-level2" value={value.city} onChange={set("city")} />
+        </label>
+        <label>
+          State
+          <select required autoComplete="address-level1" value={value.state} onChange={set("state")}>
+            <option value="">Choose…</option>
+            {US_STATES.map(([code, name]) => (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          ZIP code
+          <input
+            required
+            inputMode="numeric"
+            autoComplete="postal-code"
+            pattern="\d{5}(-\d{4})?"
+            maxLength={10}
+            value={value.postalCode}
+            onChange={set("postalCode")}
+            title="5-digit ZIP code"
+          />
+        </label>
+      </div>
+    </fieldset>
+  );
+}
+
+/** Name, venue, address, dates and courts: shared by the create form and director settings. */
 export function TournamentFields({ value, onChange }: { value: TournamentInput; onChange: (v: TournamentInput) => void }) {
   const set = (k: keyof TournamentInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
     onChange({ ...value, [k]: k === "courts" ? Number(e.target.value) : e.target.value });
@@ -202,9 +247,10 @@ export function TournamentFields({ value, onChange }: { value: TournamentInput; 
         <input required maxLength={80} value={value.name} onChange={set("name")} placeholder="e.g. Spring Fling Open" />
       </label>
       <label>
-        Venue
+        Venue name
         <input maxLength={80} value={value.venue} onChange={set("venue")} placeholder="e.g. Lakeside Rec Center" />
       </label>
+      <AddressFields value={value.address ?? emptyAddress()} onChange={(address) => onChange({ ...value, address })} />
       <div className="field-pair">
         <label>
           First day
@@ -243,7 +289,7 @@ export function NewTournamentPage() {
   const [club, setClub] = useState<string>("");
   // "-" = no club (site-wide Tournament Directors only).
   const pick = club === "-" ? "" : club || (hosts.some((c) => c.slug === wanted) ? wanted! : (hosts[0]?.slug ?? ""));
-  const [form, setForm] = useState<TournamentInput>({ name: "", venue: "", dates: "", startDate: "", endDate: "", courts: 4 });
+  const [form, setForm] = useState<TournamentInput>({ name: "", venue: "", address: emptyAddress(), dates: "", startDate: "", endDate: "", courts: 4 });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 

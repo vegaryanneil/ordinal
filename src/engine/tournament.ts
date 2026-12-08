@@ -1,10 +1,12 @@
 import { buildEvent, type EventConfig } from "./formats";
+import type { Address } from "../shared/address";
 import type { Court, Player, Team, TournamentState } from "./types";
 
 export function emptyTournament(opts: {
   id: string;
   name: string;
   venue: string;
+  address?: Address;
   dates: string;
   courts: number;
   startDate?: string;
@@ -15,6 +17,7 @@ export function emptyTournament(opts: {
     id: opts.id,
     name: opts.name,
     venue: opts.venue,
+    ...(opts.address ? { address: opts.address } : {}),
     dates: opts.dates,
     ...(opts.startDate ? { startDate: opts.startDate, endDate: opts.endDate ?? opts.startDate } : {}),
     players: {},

@@ -9,7 +9,8 @@ import { announceRegistration, discoverEvents, listClubs, setFollowClub } from "
 import { OutboxMailer } from "./mail";
 import { buildProfile } from "./profiles";
 import { updateSettings } from "./registration";
-import { seedDemo, seedDemoClub, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
+import { seedAddresses, seedDemo, seedDemoClub, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
+import { loadTournament, mutateTournament } from "./tournaments";
 
 // Player profiles, achievements, the public event finder and club follow alerts.
 
@@ -105,6 +106,19 @@ describe("profiles and discovery on the sample data", () => {
     expect(harbor.divisions.length).toBeGreaterThan(0);
     for (const d of harbor.divisions) expect(["singles", "doubles", "mixed"]).toContain(d.kind);
     expect(events.find((e) => e.id === "lakeside-spring-open")!.club?.slug).toBe("lakeside-pickleball-club");
+  });
+
+  it("gives every sample tournament an address, and fills in any that are missing one", async () => {
+    const events = discoverEvents(db);
+    expect(events.every((e) => e.address)).toBe(true);
+    expect(events.find((e) => e.id === "harbor-city-championships")!.address).toMatchObject({ city: "San Diego", state: "CA" });
+    expect(new Set(events.map((e) => e.address!.state))).toEqual(new Set(["TX", "WI", "CO", "CA", "AZ"]));
+    // A server seeded before addresses existed gets them on start-up, once.
+    mutateTournament(db, "fall-classic", ({ address: _gone, ...s }) => s);
+    expect(loadTournament(db, "fall-classic")!.state.address).toBeUndefined();
+    expect(await seedAddresses(db)).toBe(1);
+    expect(loadTournament(db, "fall-classic")!.state.address).toMatchObject({ city: "Cedar Park", state: "TX" });
+    expect(await seedAddresses(db)).toBe(0);
   });
 
   it("follows and unfollows a club", () => {

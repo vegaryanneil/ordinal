@@ -1656,8 +1656,38 @@ details.tournament-section[open] > summary .section-title::before {
 }
 .field-pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
+}
+.field-pair input {
+  width: 100%;
+  min-width: 0;
+}
+.address-fields {
+  gap: 10px;
+}
+.address-fields > legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 4px;
+}
+.field-trio select,
+.field-trio input {
+  width: 100%;
+  min-width: 0;
+}
+.field-trio {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1.2fr);
+  gap: 10px;
+}
+@media (max-width: 560px) {
+  .field-trio {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .field-trio > label:first-child {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ---- Ordinal Rating System ---- */

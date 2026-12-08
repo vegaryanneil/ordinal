@@ -1,3 +1,4 @@
+import { formatAddress } from "../src/shared/address";
 import { bracketKind } from "../src/shared/achievements";
 import type { ClubBrand, ClubCard, DiscoverDivision, DiscoverEvent } from "../src/shared/api";
 import { timingOf, todayIso } from "../src/shared/dates";
@@ -58,6 +59,7 @@ export function discoverEvents(db: DB): DiscoverEvent[] {
       id: t.id,
       name: t.name,
       venue: t.venue,
+      address: t.address,
       dates: t.dates,
       startDate: t.startDate,
       endDate: t.endDate,
@@ -136,7 +138,7 @@ export function announceRegistration(db: DB, mail: Mailer | null, baseUrl: strin
         name: f.name,
         club: t.club,
         tournament: state.name,
-        when: [state.dates, state.venue].filter(Boolean).join(" · "),
+        when: [state.dates, state.venue, formatAddress(state.address)].filter(Boolean).join(" · "),
         divisions,
         url: `${baseUrl}/t/${encodeURIComponent(tid)}/register`,
         clubUrl: `${baseUrl}/clubs/${encodeURIComponent(t.slug)}`,

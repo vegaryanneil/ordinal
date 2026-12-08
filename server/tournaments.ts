@@ -1,3 +1,4 @@
+import { addressProblem, cleanAddress, type Address } from "../src/shared/address";
 import { placeOnCourt } from "../src/engine/courts";
 import { kindForTeamSize, ratingTags } from "./ratings";
 import { formatDateRange, isIsoDate, parseDateText } from "../src/shared/dates";
@@ -95,6 +96,12 @@ export function checkTournamentInput(v: unknown, partial: boolean): Partial<Tour
   text("name", 80, true);
   text("venue", 80, false);
   text("dates", 40, false);
+  // Every tournament needs an address; when editing, one is only checked if it's sent.
+  if (i.address !== undefined || !partial) {
+    const problem = addressProblem(i.address as Record<string, unknown>);
+    if (problem) throw new HttpError(400, problem);
+    out.address = cleanAddress(i.address as Record<keyof Address, unknown>);
+  }
   if (i.startDate !== undefined || i.endDate !== undefined) {
     const start = i.startDate ?? "";
     const end = i.endDate || start;
@@ -118,7 +125,7 @@ export function checkTournamentInput(v: unknown, partial: boolean): Partial<Tour
   return out;
 }
 
-/** Changes a tournament's name, venue, dates or number of courts. Courts in use can't be removed. */
+/** Changes a tournament's name, venue, address, dates or number of courts. Courts in use can't be removed. */
 export function updateTournamentInfo(s: TournamentState, input: Partial<TournamentInput>): TournamentState {
   let courts = s.courts;
   if (input.courts !== undefined && input.courts !== s.courts.length) {
@@ -141,6 +148,7 @@ export function updateTournamentInfo(s: TournamentState, input: Partial<Tourname
     ...s,
     name: input.name ?? s.name,
     venue: input.venue ?? s.venue,
+    ...(input.address ? { address: input.address } : {}),
     dates: input.dates ?? s.dates,
     ...(input.startDate !== undefined ? { startDate: input.startDate || undefined, endDate: input.endDate || undefined } : {}),
     courts,
@@ -152,7 +160,7 @@ function tournamentSlug(name: string) {
 }
 
 /** Creates an empty tournament; the creator becomes its director. */
-export function createNewTournament(db: DB, user: PublicUser, raw: unknown, now = Date.now()): TournamentSummary {
+export function createNewTournament(db: DB, user: PublicUser, raw: unknown, now = Date.now(), allow: () => boolean = () => true): TournamentSummary {
   const clubSlug = raw && typeof raw === "object" ? (raw as { club?: unknown }).club : undefined;
   // In a club: its admins and directors. Without one: site-wide Tournament Directors and the owner.
   const clubId = clubSlug ? clubForNewTournament(db, user.id, clubSlug) : null;
@@ -163,6 +171,7 @@ export function createNewTournament(db: DB, user: PublicUser, raw: unknown, now 
       canCreateInSomeClub(db, user.id) ? "Pick which of your clubs hosts this tournament." : "Start a club first; its tournaments are run by the club's admins and directors.",
     );
   const input = checkTournamentInput(raw, false) as TournamentInput;
+  if (!allow()) throw new HttpError(429, "Too many new tournaments. Try again later.");
   const mine = (db.prepare("SELECT COUNT(*) AS n FROM tournaments WHERE created_by = ?").get(user.id) as { n: number }).n;
   if (mine >= MAX_TOURNAMENTS_PER_USER) throw new HttpError(429, `You can create up to ${MAX_TOURNAMENTS_PER_USER} tournaments. Delete an old one first.`);
   let id = tournamentSlug(input.name);
@@ -199,6 +208,7 @@ function summarize(db: DB, id: string, state: TournamentState, userId: string | 
     id,
     name: state.name,
     venue: state.venue,
+    address: state.address ?? null,
     dates: state.dates,
     ...tournamentDates(state, row.created_at),
     entered: !!userId && (!!linkedPlayerId(db, id, userId) || hasEntry(db, id, userId)),

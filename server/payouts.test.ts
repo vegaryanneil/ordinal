@@ -7,6 +7,8 @@ import { createUser } from "./auth";
 import { openDb, type DB } from "./db";
 import { platformFeeFromEnv, StripeProvider, TestProvider, type CheckoutRequest, type RefundOptions } from "./payments";
 
+const ADDR = { street: "1 Test Way", city: "Austin", state: "TX", postalCode: "78701" };
+
 // Club payouts through Stripe Connect: onboarding, money routed to the club,
 // Ordinal's fee, and refunds pulled back from the club.
 
@@ -70,7 +72,7 @@ beforeAll(async () => {
   expect(inv.json.ok).toBe(true);
   const pending = (await staff.req("GET", "/api/clubs/mine")).json.invites;
   await staff.req("POST", `/api/club-invites/pending/${pending[0].id}/accept`, {});
-  tid = (await admin.req("POST", "/api/tournaments", { name: "River Open", courts: 4, club: "river-club" })).json.tournament.id;
+  tid = (await admin.req("POST", "/api/tournaments", { address: ADDR, name: "River Open", courts: 4, club: "river-club" })).json.tournament.id;
   await admin.req("PUT", R("/settings"), { open: true, entryFeeCents: 1000, refundUntil: null, holdHours: 48 });
 });
 
@@ -139,7 +141,7 @@ describe("club payouts", () => {
 
   it("keeps tournaments without a club paying the site, with no fee", async () => {
     db.prepare("UPDATE users SET site_role = 'director' WHERE email = 'admin@example.test'").run();
-    const t = (await admin.req("POST", "/api/tournaments", { name: "Site Open", courts: 2 })).json.tournament.id;
+    const t = (await admin.req("POST", "/api/tournaments", { address: ADDR, name: "Site Open", courts: 2 })).json.tournament.id;
     await admin.req("PUT", `/api/tournaments/${t}/registration/settings`, { open: true, entryFeeCents: 500, refundUntil: null, holdHours: 48 });
     const d = await admin.req("POST", `/api/tournaments/${t}/registration/divisions`, { name: "Open", teamSize: 1, feeCents: 0, maxTeams: 4, startsAt: "", format: fmt });
     await pat.req("POST", `/api/tournaments/${t}/registration/register`, { divisionId: d.json.id });

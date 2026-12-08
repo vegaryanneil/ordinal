@@ -1,3 +1,4 @@
+import { cityState } from "./shared/address";
 import { pickRating } from "./ui/Ratings";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserRouter, Link as SiteLink, Outlet, RouterProvider, ScrollRestoration, useLocation as useRRLocation, useParams } from "react-router-dom";
@@ -178,7 +179,7 @@ function TournamentLayout() {
             <span>
               <strong>{state.name}</strong>
               <span className="muted small brand-sub">
-                {state.venue} · {state.dates}
+                {[state.venue, cityState(state.address), state.dates].filter(Boolean).join(" · ")}
               </span>
             </span>
           </Link>

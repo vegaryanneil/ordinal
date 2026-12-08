@@ -486,9 +486,9 @@ export function createApp(db: DB, opts: AppOptions = {}) {
 
   app.post("/api/tournaments", (req: Req, res) => {
     if (!req.user) return res.status(401).json({ ok: false, error: "Sign in to create a tournament." });
-    if (!createLimiter.allow(req.user.id)) return res.status(429).json({ ok: false, error: "Too many new tournaments. Try again later." });
     try {
-      const t = createNewTournament(db, req.user, req.body);
+      // Counted only once the form is valid, so fixing a mistake (say, a ZIP code) doesn't use up an attempt.
+      const t = createNewTournament(db, req.user, req.body, Date.now(), () => createLimiter.allow(req.user!.id));
       const loaded = loadTournament(db, t.id)!;
       hub.prime(t.id, loaded.state);
       audit(db, t.id, req.user.id, { type: "createTournament", input: req.body }, null);

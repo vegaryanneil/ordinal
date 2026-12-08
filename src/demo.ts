@@ -1,4 +1,5 @@
 import { formatDateRange, todayIso } from "./shared/dates";
+import { SAMPLE_ADDRESSES } from "./sampleAddresses";
 import { dispatch } from "./engine/scheduler";
 import { randomScore } from "./engine/scoring";
 import { submitScore } from "./engine/actions";
@@ -23,6 +24,7 @@ export function buildDemo(now = Date.now()): TournamentState {
     id: "winter-smash",
     name: "Winter Smash Open",
     venue: "Riverside Pickleball Center",
+    address: SAMPLE_ADDRESSES["winter-smash"],
     // Always running when first seeded: yesterday through tomorrow.
     dates: formatDateRange(dayOffset(now, -1), dayOffset(now, 1)),
     startDate: dayOffset(now, -1),

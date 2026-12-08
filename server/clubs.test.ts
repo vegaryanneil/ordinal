@@ -6,6 +6,8 @@ import { createUser, markEmailVerified } from "./auth";
 import { openDb, type DB } from "./db";
 import { OutboxMailer } from "./mail";
 
+const ADDR = { street: "1 Test Way", city: "Austin", state: "TX", postalCode: "78701" };
+
 // Clubs: self-serve signup, invites, roles, and keeping each club's events separate.
 
 const PW = "test-password-1";
@@ -85,15 +87,15 @@ describe("clubs", () => {
     // No site role and no club pick: told to pick a club.
     expect((await ann.req("POST", "/api/tournaments", { name: "Spring Open", courts: 4 })).json.error).toMatch(/Pick which of your clubs/);
     expect((await eve.req("POST", "/api/tournaments", { name: "Eve Open", courts: 2 })).json.error).toMatch(/Start a club/);
-    const r = await ann.req("POST", "/api/tournaments", { name: "Spring Open", courts: 4, club: "lakeside-pickleball-club" });
+    const r = await ann.req("POST", "/api/tournaments", { address: ADDR, name: "Spring Open", courts: 4, club: "lakeside-pickleball-club" });
     expect(r.status).toBe(200);
     lakesideTid = r.json.tournament.id;
     expect(r.json.tournament.role).toBe("director");
     expect(r.json.tournament.club).toMatchObject({ slug: "lakeside-pickleball-club", color: "#0f766e" });
-    const h = await zoe.req("POST", "/api/tournaments", { name: "Harbor Classic", courts: 2, club: "lakeside-pickleball-club-2" });
+    const h = await zoe.req("POST", "/api/tournaments", { address: ADDR, name: "Harbor Classic", courts: 2, club: "lakeside-pickleball-club-2" });
     harborTid = h.json.tournament.id;
     // Someone else's club can't host your tournament.
-    expect((await zoe.req("POST", "/api/tournaments", { name: "Sneaky", courts: 2, club: "lakeside-pickleball-club" })).status).toBe(403);
+    expect((await zoe.req("POST", "/api/tournaments", { address: ADDR, name: "Sneaky", courts: 2, club: "lakeside-pickleball-club" })).status).toBe(403);
     const me = await ann.req("GET", `/api/me?tournament=${lakesideTid}`);
     expect(me.json.club.name).toBe("Lakeside Pickleball Club");
     expect(me.json.role).toBe("director");

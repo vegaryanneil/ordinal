@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
 import type { BracketKind } from "../shared/achievements";
 import { formatMoney, type ClubCard, type DiscoverDivision, type DiscoverEvent } from "../shared/api";
+import { cityState, formatAddress, stateName } from "../shared/address";
 import { timingOf, todayIso } from "../shared/dates";
 import { ClubBadge } from "./ClubPages";
 
@@ -85,7 +86,17 @@ function EventCard({ e, today, matching }: { e: DiscoverEvent; today: string; ma
           <h3>
             <Link to={path}>{e.name}</Link>
           </h3>
-          <p className="muted small">{[e.dates || "Dates to be announced", e.venue].filter(Boolean).join(" · ")}</p>
+          <p className="muted small">{e.dates || "Dates to be announced"}</p>
+          <p className="muted small find-where">
+            {e.address ? (
+              <>
+                {e.venue && <strong>{e.venue} · </strong>}
+                <span>{formatAddress(e.address)}</span>
+              </>
+            ) : (
+              [e.venue, "Address not added yet"].filter(Boolean).join(" · ")
+            )}
+          </p>
         </div>
         <div className="find-card-tags">
           {timing === "in_progress" && <span className="pill pill-ev-live">In progress</span>}
@@ -172,6 +183,8 @@ export function FindPage() {
   const rating = ratingText && !Number.isNaN(Number(ratingText)) ? Number(ratingText) : null;
   const openOnly = params.get("open") === "1";
   const club = params.get("club") ?? "";
+  const place = (params.get("state") ?? "").toUpperCase();
+  const city = params.get("city") ?? "";
 
   const set = (k: string, v: string | null) => {
     const next = new URLSearchParams(params);
@@ -203,8 +216,11 @@ export function FindPage() {
         if (!inWindow(e, when, today)) return false;
         if (openOnly && !(e.registrationOpen && timingOf(e.startDate, e.endDate, today) !== "completed")) return false;
         if (club && e.club?.slug !== club) return false;
+        if (place && e.address?.state !== place) return false;
+        if (city && cityState(e.address).toLowerCase() !== city.toLowerCase()) return false;
         if ((kinds.length || rating !== null) && !matching.length) return false;
-        if (needle && ![e.name, e.venue, e.club?.name ?? "", e.dates].some((s) => s.toLowerCase().includes(needle))) return false;
+        const where = e.address ? [formatAddress(e.address), stateName(e.address.state)] : [];
+        if (needle && ![e.name, e.venue, e.club?.name ?? "", e.dates, ...where].some((s) => s.toLowerCase().includes(needle))) return false;
         return true;
       })
       .sort((a, b) => {
@@ -212,7 +228,30 @@ export function FindPage() {
         const y = b.e.startDate ?? "9999";
         return when === "past" ? y.localeCompare(x) : x.localeCompare(y) || Number(a.e.isDemo) - Number(b.e.isDemo);
       });
-  }, [events, q, when, kinds.join(), rating, openOnly, club, today]);
+  }, [events, q, when, kinds.join(), rating, openOnly, club, place, city, today]);
+
+  // States and cities that have tournaments in the chosen time window, with how many.
+  const places = useMemo(() => {
+    const states = new Map<string, number>();
+    const cities = new Map<string, { label: string; state: string; n: number }>();
+    for (const e of events ?? []) {
+      if (!e.address || !inWindow(e, when, today)) continue;
+      states.set(e.address.state, (states.get(e.address.state) ?? 0) + 1);
+      const label = cityState(e.address);
+      const key = label.toLowerCase();
+      const c = cities.get(key) ?? { label, state: e.address.state, n: 0 };
+      c.n++;
+      cities.set(key, c);
+    }
+    return {
+      states: [...states].map(([code, n]) => ({ code, n })).sort((a, b) => stateName(a.code).localeCompare(stateName(b.code))),
+      cities: [...cities.values()].sort((a, b) => a.label.localeCompare(b.label)),
+    };
+  }, [events, when, today]);
+  const cityChoices = places.cities.filter((c) => !place || c.state === place);
+  // A state or city from a shared link that has nothing in this window still shows as a choice.
+  const stateChoices = place && !places.states.some((x) => x.code === place) ? [...places.states, { code: place, n: 0 }] : places.states;
+  if (city && !cityChoices.some((c) => c.label.toLowerCase() === city.toLowerCase())) cityChoices.push({ label: city, state: place, n: 0 });
 
   const toggleFollow = async (c: ClubCard) => {
     const { data } = await api<Res<{ following: boolean; followers: number }>>("PUT", `/api/clubs/${encodeURIComponent(c.slug)}/follow`, { follow: !c.following });
@@ -221,7 +260,7 @@ export function FindPage() {
     notify(data.following ? `Following ${c.name}. We'll email you when it opens registration.` : `Unfollowed ${c.name}`);
   };
 
-  const filtersOn = !!(q || kinds.length || rating !== null || openOnly || club || when !== "upcoming");
+  const filtersOn = !!(q || kinds.length || rating !== null || openOnly || club || place || city || when !== "upcoming");
 
   return (
     <section className="find">
@@ -237,7 +276,50 @@ export function FindPage() {
       <form className="card find-filters" role="search" aria-label="Find tournaments" onSubmit={(e) => e.preventDefault()}>
         <label className="find-q">
           <span>Search</span>
-          <input type="search" value={q} placeholder="Tournament, venue, city or club" onChange={(e) => set("q", e.target.value || null)} />
+          <input type="search" value={q} placeholder="Tournament, venue, address or club" onChange={(e) => set("q", e.target.value || null)} />
+        </label>
+        <label>
+          <span>State</span>
+          <select
+            value={place}
+            onChange={(e) => {
+              const next = new URLSearchParams(params);
+              if (e.target.value) next.set("state", e.target.value);
+              else next.delete("state");
+              // Keep the city only if it's in the new state.
+              if (e.target.value && city && !city.toUpperCase().endsWith(`, ${e.target.value}`)) next.delete("city");
+              setParams(next, { replace: true });
+            }}
+          >
+            <option value="">Any state</option>
+            {stateChoices.map((x) => (
+              <option key={x.code} value={x.code}>
+                {stateName(x.code)} ({x.n})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>City</span>
+          <select
+            value={cityChoices.find((c) => c.label.toLowerCase() === city.toLowerCase())?.label ?? ""}
+            onChange={(e) => {
+              const next = new URLSearchParams(params);
+              const pick = cityChoices.find((c) => c.label === e.target.value);
+              if (pick) {
+                next.set("city", pick.label);
+                next.set("state", pick.state);
+              } else next.delete("city");
+              setParams(next, { replace: true });
+            }}
+          >
+            <option value="">{place ? `Any city in ${stateName(place)}` : "Any city"}</option>
+            {cityChoices.map((c) => (
+              <option key={c.label} value={c.label}>
+                {c.label} ({c.n})
+              </option>
+            ))}
+          </select>
         </label>
         <label>
           <span>When</span>
@@ -318,7 +400,7 @@ export function FindPage() {
         )}
       </div>
       {events && !results.length ? (
-        <p className="empty">No tournaments match. Try a wider date range, or clear the rating or type.</p>
+        <p className="empty">No tournaments match. Try a wider date range or another place, or clear the rating or type.</p>
       ) : (
         <ul className="find-list">
           {results.map(({ e, matching }) => (

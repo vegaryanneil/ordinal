@@ -1,4 +1,5 @@
 // Types shared by the web app and the server.
+import type { Address } from "./address";
 import type { Eligibility } from "./eligibility";
 import type { FormatKind } from "../engine/formats";
 import type { MatchExplanation } from "./ors";
@@ -108,6 +109,8 @@ export interface TournamentSummary {
   id: Id;
   name: string;
   venue: string;
+  /** Null on tournaments made before addresses were required, until a director adds one. */
+  address: Address | null;
   dates: string;
   /** First and last day of play ("YYYY-MM-DD"), or null if not set. */
   startDate: string | null;
@@ -204,6 +207,8 @@ export interface RatingsMe {
 export interface TournamentInput {
   name: string;
   venue: string;
+  /** Required when creating; when editing, leave it out to keep the current one. */
+  address?: Address;
   /** Free-text dates; replaced by a formatted range when startDate is given. */
   dates: string;
   /** "YYYY-MM-DD"; "" clears it. */
@@ -572,6 +577,7 @@ export interface DiscoverEvent {
   id: Id;
   name: string;
   venue: string;
+  address: Address | null;
   dates: string;
   startDate: string | null;
   endDate: string | null;

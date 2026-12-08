@@ -252,3 +252,20 @@ export function seedDemoClub(db: DB, now = Date.now()) {
   testPayouts();
   return true;
 }
+
+/**
+ * The demo and sample tournaments were made before addresses were required:
+ * give any that are missing one its sample address. Returns how many changed.
+ */
+export async function seedAddresses(db: DB): Promise<number> {
+  const { SAMPLE_ADDRESSES } = await import("../src/sampleAddresses");
+  const { mutateTournament } = await import("./tournaments");
+  let changed = 0;
+  for (const [tid, address] of Object.entries(SAMPLE_ADDRESSES)) {
+    const t = loadTournament(db, tid);
+    if (!t || t.state.address) continue;
+    mutateTournament(db, tid, (s) => ({ ...s, address, venue: s.venue || "Camelback Pickleball Park" }));
+    changed++;
+  }
+  return changed;
+}

@@ -1,3 +1,4 @@
+import { emptyAddress } from "../shared/address";
 import { CLUB_ROLE_LABELS } from "../shared/clubs";
 import { useEffect, useState } from "react";
 import { useNavigate as useSiteNavigate } from "react-router-dom";
@@ -15,6 +16,7 @@ export function TournamentSettingsPage() {
   const [form, setForm] = useState<TournamentInput>({
     name: state.name,
     venue: state.venue,
+    address: state.address ?? emptyAddress(),
     dates: state.dates,
     startDate: state.startDate ?? "",
     endDate: state.endDate ?? "",

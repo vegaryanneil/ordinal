@@ -1,3 +1,4 @@
+import { cityState } from "../shared/address";
 import { useEffect, useState } from "react";
 import { Link as SiteLink } from "react-router-dom";
 import { api, useSession } from "../session";
@@ -50,7 +51,7 @@ function OpenTournaments({ onLoaded }: { onLoaded: () => void }) {
           <li key={t.id}>
             <SiteLink to={`/t/${encodeURIComponent(t.id)}/register`} className="lp-open-card">
               <strong>{t.name}</strong>
-              <span className="muted">{[t.dates || "Dates to be announced", t.venue].filter(Boolean).join(" · ")}</span>
+              <span className="muted">{[t.dates || "Dates to be announced", t.venue, cityState(t.address)].filter(Boolean).join(" · ")}</span>
               <span className="lp-open-meta">
                 {t.brackets ? `${t.brackets} bracket${t.brackets === 1 ? "" : "s"}` : "Divisions open"} · {t.players} signed up
               </span>

@@ -67,6 +67,13 @@ export function DirectorPage() {
         </span>
       </div>
 
+      {!state.address && can("tournament.edit") && (
+        <p className="note warn" role="status">
+          This tournament has no address yet, so players searching by state or city won&apos;t find it.{" "}
+          <Link to="/director/settings">Add the address</Link>
+        </p>
+      )}
+
       {state.events.length === 0 && (
         <div className="card hero">
           <h2>Get {state.name} ready</h2>

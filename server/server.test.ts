@@ -10,6 +10,8 @@ import { createUser } from "./auth";
 import { openDb, type DB } from "./db";
 import { addDirector, createTournament, linkPlayer, updateTournamentInfo } from "./tournaments";
 
+const ADDR = { street: "1 Test Way", city: "Austin", state: "TX", postalCode: "78701" };
+
 // End-to-end API tests against a real HTTP server and an in-memory database.
 
 const TID = "t1";
@@ -239,7 +241,17 @@ describe("many tournaments", () => {
     siteRole("mallory@example.test", "director");
     expect((await m.req("POST", "/api/tournaments", { name: "", courts: 2 })).status).toBe(400);
     expect((await m.req("POST", "/api/tournaments", { name: "Big", venue: "", dates: "", courts: 500 })).status).toBe(400);
-    const made = await m.req("POST", "/api/tournaments", { name: "Mallory Open", venue: "Gym", dates: "May 1", courts: 3 });
+    // Every tournament needs a complete address.
+    const noAddress = await m.req("POST", "/api/tournaments", { name: "Nowhere", courts: 2 });
+    expect([noAddress.status, noAddress.json.error]).toEqual([400, "Add the tournament's address."]);
+    for (const [address, error] of [
+      [{ ...ADDR, street: " " }, "Add the street address."],
+      [{ ...ADDR, city: "" }, "Add the city."],
+      [{ ...ADDR, state: "ZZ" }, "Choose the state."],
+      [{ ...ADDR, postalCode: "7870" }, "Enter a 5-digit ZIP code."],
+    ] as const)
+      expect((await m.req("POST", "/api/tournaments", { name: "Nowhere", courts: 2, address })).json.error).toBe(error);
+    const made = await m.req("POST", "/api/tournaments", { address: ADDR, name: "Mallory Open", venue: "Gym", dates: "May 1", courts: 3 });
     expect(made.json.ok).toBe(true);
     const id = made.json.tournament.id as string;
     expect(id).toMatch(/^mallory-open-[0-9a-f]{6}$/);
@@ -261,6 +273,11 @@ describe("many tournaments", () => {
     expect(ok.json.state.name).toBe("Mallory Classic");
     expect(ok.json.state.courts.map((c: { name: string }) => c.name)).toEqual(["Court 1", "Court 2", "Court 3", "Court 4", "Court 5"]);
     expect((await edit(m, { courts: 2 })).json.state.courts).toHaveLength(2);
+    expect(t.json.state.address).toEqual(ADDR);
+    // Editing keeps the address unless a new one is sent, and checks the new one.
+    expect((await edit(m, { address: { ...ADDR, postalCode: "" } })).json.error).toBe("Enter a 5-digit ZIP code.");
+    const moved = await edit(m, { address: { street: " 9  Elm St ", city: "El  Paso", state: "tx", postalCode: "79901-1234" } });
+    expect(moved.json.state.address).toEqual({ street: "9 Elm St", city: "El Paso", state: "TX", postalCode: "79901-1234" });
     expect((await edit(m, { courts: 0 })).status).toBe(400);
     expect((await m.req("POST", `/api/tournaments/${id}/actions`, { type: "resetDemo" })).status).toBe(400);
   });
@@ -274,7 +291,7 @@ describe("many tournaments", () => {
   it("limits each role: co-directors run the day, Tournament Directors manage it, owners assign directors", async () => {
     siteRole("mallory@example.test", "director");
     const m = await as("mallory@example.test"); // Tournament Director
-    const id = (await m.req("POST", "/api/tournaments", { name: "Role Cup", venue: "", dates: "", courts: 2 })).json.tournament.id;
+    const id = (await m.req("POST", "/api/tournaments", { address: ADDR, name: "Role Cup", venue: "", dates: "", courts: 2 })).json.tournament.id;
     const T = `/api/tournaments/${id}`;
 
     // A Tournament Director adds a co-director, but can't make anyone a Tournament Director.
@@ -354,7 +371,7 @@ describe("many tournaments", () => {
   it("deletes a tournament only with its exact name, and only for its leads", async () => {
     siteRole("mallory@example.test", "director");
     const m = await as("mallory@example.test");
-    const id = (await m.req("POST", "/api/tournaments", { name: "Short Lived", venue: "", dates: "", courts: 1 })).json.tournament.id;
+    const id = (await m.req("POST", "/api/tournaments", { address: ADDR, name: "Short Lived", venue: "", dates: "", courts: 1 })).json.tournament.id;
     const alice = await as("alice@example.test");
     expect((await alice.req("DELETE", `/api/tournaments/${id}`, { confirmName: "Short Lived" })).status).toBe(403);
     expect((await m.req("DELETE", `/api/tournaments/${id}`, { confirmName: "short" })).status).toBe(400);

@@ -5,6 +5,7 @@ import { Resolver } from "./engine/resolve";
 import { addEvent, addPlayers, emptyTournament, mulberry32 } from "./engine/tournament";
 import type { Player, ScoringRules, TournamentState } from "./engine/types";
 import { formatDateRange, todayIso } from "./shared/dates";
+import { SAMPLE_ADDRESSES } from "./sampleAddresses";
 
 // Extra fictional tournaments so the tournament list has something in every
 // section. Dates are relative to today, so each one always lands in the same
@@ -43,10 +44,11 @@ const morningIn = (now: number, days: number) => {
 };
 
 function base(id: string, name: string, venue: string, now: number, startIn: number | null, length = 1, courts = 4): TournamentState {
-  if (startIn === null) return emptyTournament({ id, name, venue, dates: "", courts });
+  const address = SAMPLE_ADDRESSES[id];
+  if (startIn === null) return emptyTournament({ id, name, venue, address, dates: "", courts });
   const startDate = isoIn(now, startIn);
   const endDate = isoIn(now, startIn + length - 1);
-  return emptyTournament({ id, name, venue, dates: formatDateRange(startDate, endDate), startDate, endDate, courts });
+  return emptyTournament({ id, name, venue, address, dates: formatDateRange(startDate, endDate), startDate, endDate, courts });
 }
 
 /** Plays matches from `from` until nothing is left (or `until`, to leave it part-way). */
@@ -165,7 +167,7 @@ export function buildSamples(now = Date.now()): SampleTournament[] {
   });
 
   // 6. Announced but no dates picked yet: end of "Upcoming", "Dates not set".
-  out.push({ state: base("founders-invitational", "Founders Invitational", "", now, null, 1, 4), createdAt: now - 2 * DAY, links: [] });
+  out.push({ state: base("founders-invitational", "Founders Invitational", "Camelback Pickleball Park", now, null, 1, 4), createdAt: now - 2 * DAY, links: [] });
 
   return out;
 }

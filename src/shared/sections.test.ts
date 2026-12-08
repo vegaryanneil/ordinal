@@ -7,6 +7,7 @@ const T = (id: string, startDate: string | null, endDate: string | null, mine: P
   id,
   name: id,
   venue: "",
+  address: null,
   dates: "",
   startDate,
   endDate,
