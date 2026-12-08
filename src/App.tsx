@@ -1,3 +1,4 @@
+import { PromoPage } from "./pages/PromoPage";
 import { cityState } from "./shared/address";
 import { pickRating } from "./ui/Ratings";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -362,6 +363,7 @@ const router = createBrowserRouter([
           { path: "director/dashboard", element: <DashboardPage /> },
           { path: "director/registration", element: <DirectorRegistrationPage /> },
           { path: "director/settings", element: <TournamentSettingsPage /> },
+          { path: "director/promo", element: <PromoPage /> },
           { path: "register", element: <RegisterPage /> },
           { path: "account", element: <AccountPage /> },
           { path: "*", element: notFound },

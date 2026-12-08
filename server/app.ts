@@ -47,6 +47,7 @@ import { ratingsForTournament, ratingsForUser, RatingService, setDupr } from "./
 import type { PaymentProvider } from "./payments";
 import type { PushService } from "./push";
 import { expireHolds, setBirthDate, signupAlerts, signupSnapshot } from "./registration";
+import { mountMedia } from "./media";
 import { mountRegistration, mountStripeWebhook } from "./registrationRoutes";
 import { sendOffers } from "./waitlistOffers";
 import { discoverEvents, listClubs, setFollowClub } from "./discovery";
@@ -197,7 +198,7 @@ export interface AppOptions {
   /** How long to wait after a change before recalculating ratings (tests use 0). */
   ratingDelayMs?: number;
   /** Override abuse limits (tests). */
-  limits?: { signupsPerIp?: number; loginsPerIp?: number; partnerEmailsPerUser?: number; socketsPerIp?: number };
+  limits?: { signupsPerIp?: number; loginsPerIp?: number; partnerEmailsPerUser?: number; socketsPerIp?: number; uploadsPerUser?: number };
 }
 
 export function createApp(db: DB, opts: AppOptions = {}) {
@@ -253,10 +254,14 @@ export function createApp(db: DB, opts: AppOptions = {}) {
 
   // CSRF defence for cookie auth: writes must be JSON (forms can't send that
   // cross-site without a CORS preflight), and if the browser sends an Origin
-  // it must be this site.
+  // it must be this site. File uploads are sent as the file's own type, which
+  // forms can't send cross-site either.
+  const UPLOAD_PATH = /^\/api\/tournaments\/[^/]+\/(flyer|logos)$/;
+  const UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf", "application/octet-stream"];
   app.use((req, res, next) => {
     if (req.method === "GET" || req.method === "HEAD") return next();
-    if (!req.is("application/json")) return res.status(415).json({ ok: false, error: "Send JSON." });
+    const upload = UPLOAD_PATH.test(req.path) && !!req.is(UPLOAD_TYPES);
+    if (!upload && !req.is("application/json")) return res.status(415).json({ ok: false, error: "Send JSON." });
     const origin = req.headers.origin;
     if (origin) {
       try {
@@ -724,6 +729,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     }),
   );
 
+  mountMedia(app, db, hub, { uploadsPerUser: opts.limits?.uploadsPerUser });
   mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail, sms, platformFeeCents: feeCents, partnerEmailsPerUser: opts.limits?.partnerEmailsPerUser });
 
   // ---- Push notifications (no account needed) ----

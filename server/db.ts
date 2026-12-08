@@ -394,6 +394,19 @@ function migrate(db: DB) {
       sent_at INTEGER NOT NULL,
       PRIMARY KEY (tournament_id, kind)
     );
+    -- A tournament's flyer and sponsor logos. Kept in the database so they're
+    -- backed up with everything else; small (5 MB flyer, 1 MB logo at most).
+    CREATE TABLE IF NOT EXISTS uploads (
+      id TEXT PRIMARY KEY,
+      tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,                            -- flyer | logo
+      mime TEXT NOT NULL,
+      bytes BLOB NOT NULL,
+      size INTEGER NOT NULL,
+      created_by TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS uploads_tournament ON uploads(tournament_id, kind);
   `);
   if (!cols("users").has("birth_date")) db.exec("ALTER TABLE users ADD COLUMN birth_date TEXT"); // YYYY-MM-DD, self-reported
   // Sign-up alerts are opt-in per device.

@@ -61,6 +61,11 @@ export function DirectorPage() {
           <Link to="/director/simulator" className="btn small">
             Schedule simulator
           </Link>
+          {can("tournament.edit") && (
+            <Link to="/director/promo" className="btn small">
+              Flyer and sponsors
+            </Link>
+          )}
           <Link to="/director/settings" className="btn small">
             Tournament settings
           </Link>

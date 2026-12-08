@@ -1,4 +1,5 @@
 import type { Address } from "../shared/address";
+import type { Sponsor, TournamentFlyer } from "../shared/media";
 // Core data model. Every format (round robin, single elim, double elim, and
 // any chain of them) is expressed as matches whose two slots point at a
 // *source*. Advancement is never "moved" imperatively: it is derived by
@@ -147,6 +148,10 @@ export interface TournamentState {
   venue: string;
   /** Where it's played. Required for new tournaments; absent on ones made before addresses existed. */
   address?: Address;
+  /** A flyer (image or PDF) the directors uploaded. */
+  flyer?: TournamentFlyer;
+  /** Sponsors to thank, in the order shown. */
+  sponsors?: Sponsor[];
   /** Display text, e.g. "Dec 5 – 7, 2026" (written from startDate/endDate when those are set). */
   dates: string;
   /** First and last day of play, "YYYY-MM-DD". Absent on tournaments made before these existed. */

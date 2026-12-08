@@ -1,3 +1,4 @@
+import { FlyerCard, SponsorsSection } from "../ui/promo";
 import { NameList } from "../ui/Ratings";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
@@ -125,6 +126,8 @@ export function RegisterPage() {
         {settings.refundUntil ? <>Full refunds if you withdraw by {deadline(settings.refundUntil)}.</> : <>Full refunds if you withdraw before brackets are drawn.</>}
       </p>
 
+      {state.flyer && <FlyerCard flyer={state.flyer} tournament={state.name} compact />}
+
       {paidOrder && <p className="card note">Confirming your payment…</p>}
 
       {me.user && mine && (active.length > 0 || mine.owedCents > 0 || past.length > 0) && (
@@ -233,6 +236,8 @@ export function RegisterPage() {
           </ul>
         </>
       )}
+
+      <SponsorsSection sponsors={state.sponsors} />
     </section>
   );
 }

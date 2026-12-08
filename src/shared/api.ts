@@ -1,5 +1,6 @@
 // Types shared by the web app and the server.
 import type { Address } from "./address";
+import type { TournamentFlyer } from "./media";
 import type { Eligibility } from "./eligibility";
 import type { FormatKind } from "../engine/formats";
 import type { MatchExplanation } from "./ors";
@@ -578,6 +579,7 @@ export interface DiscoverEvent {
   name: string;
   venue: string;
   address: Address | null;
+  flyer: TournamentFlyer | null;
   dates: string;
   startDate: string | null;
   endDate: string | null;

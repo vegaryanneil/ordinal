@@ -1,3 +1,4 @@
+import { FlyerCard, SponsorsSection } from "../ui/promo";
 import { Link } from "../nav";
 import { estimateWaits } from "../engine/scheduler";
 import { useStore } from "../store";
@@ -42,6 +43,8 @@ export function HomePage() {
           {needsAttention.length} match{needsAttention.length > 1 ? "es need" : " needs"} a director: disputes or corrected scores ›
         </Link>
       )}
+
+      {state.flyer && <FlyerCard flyer={state.flyer} tournament={state.name} compact />}
 
       <div className="page-head">
         <h2>On court now</h2>
@@ -91,6 +94,8 @@ export function HomePage() {
           );
         })}
       </ul>
+
+      <SponsorsSection sponsors={state.sponsors} />
 
       {following.length === 0 && !me && (
         <p className="muted small tip">

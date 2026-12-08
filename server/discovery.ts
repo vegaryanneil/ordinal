@@ -60,6 +60,7 @@ export function discoverEvents(db: DB): DiscoverEvent[] {
       name: t.name,
       venue: t.venue,
       address: t.address,
+      flyer: state?.flyer ?? null,
       dates: t.dates,
       startDate: t.startDate,
       endDate: t.endDate,

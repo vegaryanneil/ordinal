@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
 import { formatMoney, type ClubCard, type DiscoverDivision, type DiscoverEvent } from "../shared/api";
 import { cityState, formatAddress, stateName } from "../shared/address";
+import { fileUrl } from "../shared/media";
 import { timingOf, todayIso } from "../shared/dates";
 import { ClubBadge } from "./ClubPages";
 
@@ -103,6 +104,14 @@ function EventCard({ e, today }: { e: DiscoverEvent; today: string }) {
       <div className="find-card-foot">
         <span className="muted small">
           {e.players} signed up{e.entryFeeCents > 0 ? ` · Entry ${formatMoney(e.entryFeeCents, e.currency)}` : ""}
+          {e.flyer && (
+            <>
+              {" · "}
+              <a href={fileUrl(e.flyer.id)} target="_blank" rel="noopener">
+                Flyer<span className="visually-hidden"> for {e.name} (opens in a new tab)</span>
+              </a>
+            </>
+          )}
         </span>
         {e.registrationOpen && timing !== "completed" ? (
           <Link to={`${path}/register`} className="btn primary small">
@@ -291,7 +300,7 @@ export function FindPage() {
             ))}
           </select>
         </label>
-        <label>
+        <label className="find-when">
           <span>When</span>
           <select value={when} onChange={(e) => set("when", e.target.value === "upcoming" ? null : e.target.value)}>
             {(Object.keys(WHEN_LABEL) as When[]).map((w) => (
