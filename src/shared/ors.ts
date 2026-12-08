@@ -1,46 +1,76 @@
-// Ordinal Rating System (ORS).
+// Ordinal Rating System (ORS) — a hybrid rating on the familiar 2.000–8.000 scale.
 //
-// A points-based rating on the familiar 2.000–8.000 scale, in the same family
-// as Elo/Glicko. It is Ordinal's own system: inspired by the publicly described
-// ideas behind DUPR, not DUPR's (unpublished) formula, and not a DUPR rating.
+// It combines three well-known ideas. It is Ordinal's own system, not DUPR,
+// UTR, Glicko or TrueSkill, and not affiliated with any of them.
 //
-// How a match moves a rating:
-// 1. Each side has a rating: a player's own (singles) or the average of the
-//    two partners (doubles).
-// 2. From the gap between the sides we predict what share of the points each
-//    side should win (EXPECTED_SCALE below).
-// 3. Each player moves by K × (actual share − expected share). So a close loss
-//    to a much stronger team can raise your rating, and a narrow win over a
-//    much weaker one can lower it.
-// 4. K depends on how sure we are of the player's rating (their "deviation"):
-//    new or long-inactive players move a lot, established ones a little.
-// 5. Gap rule: when one side is GAP_RULE or more above the other and wins,
-//    nobody's rating changes. Upsets always count.
+// 1. UTR philosophy: what you did, against whom.
+//    - The outcome of a match is how much of the scoreboard you won, not only
+//      whether you won: OUTCOME_POINTS of it is your share of the points, the
+//      rest is the win itself.
+//    - Every match has a weight. Longer matches tell us more (format weight).
+//      Matches whose result was a foregone conclusion tell us less
+//      (competitiveness weight), unless the underdog beat expectations:
+//      surprises always count in full.
 //
-// Every match also makes us surer of the player's rating (deviation shrinks);
-// time without matches makes us less sure (deviation grows again), which is
-// what "reliability" reports.
+// 2. Glicko-2 mathematics: how far and how sure.
+//    - Each rating has a mean (the rating), an uncertainty ("deviation") and a
+//      volatility (how erratic results have been).
+//    - Expected outcome = 1 / (1 + e^(−g(φ_opp)·(μ − μ_opp))), where g()
+//      discounts opponents whose own rating is uncertain.
+//    - After a match, uncertainty shrinks by how informative the match was;
+//      the rating moves by uncertainty² × weight × g × (actual − expected).
+//    - Volatility is re-estimated once per rating period (a day of play,
+//      Glicko-2's Illinois step over all that day's matches): days of
+//      surprising results raise it, so the rating adapts faster; results in
+//      line with expectations lower it, so the rating settles.
+//    - Time away grows uncertainty by volatility² per day, so the first
+//      matches back count for more.
+//
+// 3. TrueSkill-inspired teams: who gets the credit.
+//    - A doubles team is modelled as one player: rating = average of the
+//      partners, uncertainty = average of their uncertainties.
+//    - The team's change is split between the partners by uncertainty: the
+//      partner we know less about takes more of the change (and learns more),
+//      while the team's average moves by exactly the team's change.
+//
+// Everything that went into a change is returned (MatchExplanation) so the
+// app can show why a rating moved.
 
 export const ORS_MIN = 2;
 export const ORS_MAX = 8;
 /** Starting rating for players with nothing else to go on. */
 export const DEFAULT_RATING = 3.5;
-/** Rating gap at or above which a favorite's win changes nothing. */
-export const GAP_RULE = 0.5;
-/** Rating gap (in rating points) that shifts the expected point share by a factor of e. */
-export const EXPECTED_SCALE = 0.5;
+/** Rating points per Glicko-2 unit: a 0.5 gap gives the stronger side ~73% expected. */
+export const SCALE = 0.5;
 
-/** Deviation: how unsure we are of a rating, in rating points. */
+/** Deviation (uncertainty), in rating points. */
 export const DEV_MAX = 1.0; // brand new, no information
 export const DEV_SEEDED = 0.5; // started from a self-reported DUPR
 export const DEV_MIN = 0.06; // as sure as we get
-/** Each counted match makes us this much surer (deviation × this). */
-const DEV_SHRINK = 0.88;
-/** Deviation² added per day without a match (≈ 6 months takes a settled rating to ~60% reliable). */
-const DEV_GROWTH_PER_DAY = 0.00048;
-/** Movement per unit of (actual − expected) point share, for the least and most certain ratings. */
-const K_MIN = 0.12;
-const K_MAX = 1.0;
+
+/** Volatility (Glicko-2 σ, internal units). */
+export const VOL_START = 0.06;
+const VOL_MIN = 0.03;
+const VOL_MAX = 0.2;
+/** Glicko-2 τ: how quickly volatility itself can change (top of Glickman's recommended 0.3–1.2). */
+const TAU = 1.0;
+/** Days in one rating period: uncertainty grows by volatility² per period away (≈ 6 months off takes a settled rating to ~60% reliable). */
+const PERIOD_DAYS = 1;
+/** Each match also counts as this much of a period, so improving players keep moving within a tournament. */
+const MATCH_PERIOD = 0.25;
+
+/** UTR-style outcome: this share comes from points won, the rest from the win. */
+export const OUTCOME_POINTS = 0.8;
+/** Point share is much less spread out than wins: a 0.5 gap ≈ 11–6 in points but a ~73% win chance. */
+const POINT_FACTOR = 0.6;
+/** Outcomes built mostly from point share vary far less than a coin flip; this rescales the information a match carries. */
+const OUTCOME_SPREAD = 0.3;
+/** Points played for a full-weight match (about a best-of-3 to 11). */
+export const FULL_WEIGHT_POINTS = 35;
+const MIN_FORMAT_WEIGHT = 0.35;
+/** Rating gap at which a match's competitiveness weight is halved. */
+export const HALF_WEIGHT_GAP = 0.75;
+
 /** Reliability at or above this is no longer provisional. */
 export const RELIABLE_AT = 60;
 
@@ -50,47 +80,131 @@ export type RatingKind = "doubles" | "singles";
 
 export interface RatingState {
   rating: number;
+  /** Uncertainty in rating points (±). */
   deviation: number;
+  /** Glicko-2 volatility. */
+  volatility: number;
   matches: number;
   lastPlayedAt: number | null;
+  /** The open rating period (a day of play), for the volatility update. */
+  period?: { day: number; deviation: number; info: number; score: number };
 }
 
 export function newRating(seed?: number | null): RatingState {
   return seed != null && Number.isFinite(seed)
-    ? { rating: clampRating(seed), deviation: DEV_SEEDED, matches: 0, lastPlayedAt: null }
-    : { rating: DEFAULT_RATING, deviation: DEV_MAX, matches: 0, lastPlayedAt: null };
+    ? { rating: clampRating(seed), deviation: DEV_SEEDED, volatility: VOL_START, matches: 0, lastPlayedAt: null }
+    : { rating: DEFAULT_RATING, deviation: DEV_MAX, volatility: VOL_START, matches: 0, lastPlayedAt: null };
 }
 
 export const clampRating = (r: number) => Math.min(ORS_MAX, Math.max(ORS_MIN, r));
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const round3 = (r: number) => Math.round(r * 1000) / 1000;
+const round4 = (r: number) => Math.round(r * 10000) / 10000;
 
-/** Share of the points side A is expected to win against side B (0–1). */
-export function expectedShare(ratingA: number, ratingB: number): number {
-  return 1 / (1 + Math.exp(-(ratingA - ratingB) / EXPECTED_SCALE));
+// Glicko-2 units: μ = (rating − 3.5) / SCALE, φ = deviation / SCALE.
+const toMu = (r: number) => (r - DEFAULT_RATING) / SCALE;
+const toPhi = (d: number) => d / SCALE;
+const PHI_MAX = toPhi(DEV_MAX);
+const PHI_MIN = toPhi(DEV_MIN);
+
+/** Glicko-2 g(φ): how much to trust a result against an opponent of uncertainty φ. */
+const g = (phi: number) => 1 / Math.sqrt(1 + (3 * phi * phi) / (Math.PI * Math.PI));
+
+const logistic = (x: number) => 1 / (1 + Math.exp(-x));
+
+/** What we expect side A to do: share of points, chance of winning, and the combined outcome (0–1). */
+export function expectation(ratingA: number, ratingB: number, opponentDeviation = 0) {
+  const x = g(toPhi(opponentDeviation)) * (toMu(ratingA) - toMu(ratingB));
+  const points = logistic(POINT_FACTOR * x);
+  const win = logistic(x);
+  const combined = OUTCOME_POINTS * points + (1 - OUTCOME_POINTS) * win;
+  // d(combined)/dμ, for the Glicko-2 update.
+  const slope = g(toPhi(opponentDeviation)) * (OUTCOME_POINTS * POINT_FACTOR * points * (1 - points) + (1 - OUTCOME_POINTS) * win * (1 - win));
+  return { points, win, combined, slope };
 }
 
-/** How much a rating can move per unit of surprise, given how sure we are of it. */
-export function kFactor(deviation: number): number {
-  const t = (Math.min(DEV_MAX, Math.max(DEV_MIN, deviation)) - DEV_MIN) / (DEV_MAX - DEV_MIN);
-  return K_MIN + (K_MAX - K_MIN) * t;
+/** Expected outcome (0–1) for side A, on the same scale as `outcome`. */
+export function expectedShare(ratingA: number, ratingB: number, opponentDeviation = 0): number {
+  return expectation(ratingA, ratingB, opponentDeviation).combined;
 }
 
-/** Deviation after `days` without playing. */
-export function ageDeviation(deviation: number, days: number): number {
+/** UTR-style outcome for side A: mostly share of points, partly the win. */
+export function outcome(pointsA: number, pointsB: number, aWon: boolean): number {
+  const share = pointsA + pointsB > 0 ? pointsA / (pointsA + pointsB) : 0.5;
+  return OUTCOME_POINTS * share + (1 - OUTCOME_POINTS) * (aWon ? 1 : 0);
+}
+
+/** Longer matches tell us more. */
+export function formatWeight(pointsPlayed: number): number {
+  return clamp(pointsPlayed / FULL_WEIGHT_POINTS, MIN_FORMAT_WEIGHT, 1);
+}
+
+/** Lopsided matchups tell us less, unless the underdog outperformed. */
+export function competitivenessWeight(gap: number, underdogOutperformed: boolean): number {
+  if (underdogOutperformed) return 1;
+  return 1 / (1 + Math.pow(Math.abs(gap) / HALF_WEIGHT_GAP, 4));
+}
+
+/** Uncertainty after `days` without playing, given volatility. */
+export function ageDeviation(deviation: number, days: number, volatility = VOL_START): number {
   if (days <= 0) return deviation;
-  return Math.min(DEV_MAX, Math.sqrt(deviation * deviation + DEV_GROWTH_PER_DAY * days));
+  const phi = toPhi(deviation);
+  return Math.min(DEV_MAX, SCALE * Math.sqrt(phi * phi + volatility * volatility * (days / PERIOD_DAYS)));
 }
 
 /** 1–100: how much to trust a rating (100 = as sure as we get). */
 export function reliability(deviation: number): number {
-  const t = 1 - (Math.min(DEV_MAX, Math.max(DEV_MIN, deviation)) - DEV_MIN) / (DEV_MAX - DEV_MIN);
+  const t = 1 - (clamp(deviation, DEV_MIN, DEV_MAX) - DEV_MIN) / (DEV_MAX - DEV_MIN);
   return Math.max(1, Math.min(100, Math.round(t * 100)));
 }
 
-/** A rating as it stands `now` (deviation grows while a player is inactive). */
+/** A rating as it stands `now` (uncertainty grows while a player is inactive). */
 export function current(r: RatingState, now: number): RatingState {
   if (r.lastPlayedAt == null) return r;
-  return { ...r, deviation: ageDeviation(r.deviation, (now - r.lastPlayedAt) / DAY) };
+  return { ...r, deviation: ageDeviation(r.deviation, (now - r.lastPlayedAt) / DAY, r.volatility) };
+}
+
+/** Ends the open rating period: Glicko-2 volatility update over that day's matches. */
+export function closePeriod(r: RatingState): RatingState {
+  const p = r.period;
+  if (!p) return r;
+  const next = { ...r };
+  delete next.period;
+  if (p.info <= 1e-9) return next;
+  const v = 1 / p.info;
+  next.volatility = newVolatility(toPhi(p.deviation), r.volatility, v * p.score, v);
+  return next;
+}
+
+/** Glicko-2 step 5: new volatility (Illinois algorithm). */
+function newVolatility(phi: number, sigma: number, delta: number, v: number): number {
+  const a = Math.log(sigma * sigma);
+  const f = (x: number) => {
+    const ex = Math.exp(x);
+    const d = phi * phi + v + ex;
+    return (ex * (delta * delta - phi * phi - v - ex)) / (2 * d * d) - (x - a) / (TAU * TAU);
+  };
+  let A = a;
+  let B: number;
+  if (delta * delta > phi * phi + v) B = Math.log(delta * delta - phi * phi - v);
+  else {
+    let k = 1;
+    while (f(a - k * TAU) < 0 && k < 50) k++;
+    B = a - k * TAU;
+  }
+  let fA = f(A);
+  let fB = f(B);
+  for (let i = 0; i < 60 && Math.abs(B - A) > 1e-6; i++) {
+    const C = A + ((A - B) * fA) / (fB - fA);
+    const fC = f(C);
+    if (fC * fB <= 0) {
+      A = B;
+      fA = fB;
+    } else fA /= 2;
+    B = C;
+    fB = fC;
+  }
+  return clamp(Math.exp(A / 2), VOL_MIN, VOL_MAX);
 }
 
 export interface MatchInput {
@@ -102,22 +216,48 @@ export interface MatchInput {
   at: number;
 }
 
+/** Everything that went into one player's change, for showing "why". */
+export interface MatchExplanation {
+  /** Team (or player) ratings going in: yours, theirs. */
+  mySide: number;
+  theirSide: number;
+  /** Expected and actual outcome (0–1), UTR-style. */
+  expected: number;
+  actual: number;
+  /** The two parts of `expected`: share of points, and chance of winning. */
+  expectedPoints: number;
+  winChance: number;
+  /** Share of the points you won (0–1). */
+  pointShare: number;
+  /** Match weight and its parts. */
+  weight: number;
+  formatWeight: number;
+  competitivenessWeight: number;
+  /** Your share of your team's change (1 = even split; >1 = you took more because we're less sure of you). */
+  teamShare: number;
+  /** Uncertainty (rating points) before (after time away) and after. */
+  deviationBefore: number;
+  deviationAfter: number;
+  /** Glicko-2 volatility going in (updated at the end of each day of play). */
+  volatility: number;
+}
+
 export interface PlayerChange {
   key: string;
   before: number;
   after: number;
   change: number;
-  /** Rating used for the expected score (after aging for inactivity). */
-  deviationBefore: number;
+  why: MatchExplanation;
 }
 
 export interface MatchOutcome {
   counted: boolean;
   /** Why it didn't count. */
-  reason?: "gap" | "no_points";
+  reason?: "no_points";
   sideRating: [number, number];
   expectedA: number;
   actualA: number;
+  weight: number;
   changes: PlayerChange[];
 }
 
@@ -126,45 +266,105 @@ export interface MatchOutcome {
  * needed); the returned changes are already applied through `set`.
  */
 export function rateMatch(m: MatchInput, get: (key: string) => RatingState, set: (key: string, r: RatingState) => void): MatchOutcome {
-  const aged = (key: string) => {
-    const r = get(key);
-    return r.lastPlayedAt == null ? r : { ...r, deviation: ageDeviation(r.deviation, (m.at - r.lastPlayedAt) / DAY) };
+  // Time away: uncertainty grows by volatility² per week.
+  const today = Math.floor(m.at / DAY);
+  const aged = (key: string): RatingState => {
+    let r = get(key);
+    if (r.period && r.period.day !== today) r = closePeriod(r);
+    if (r.lastPlayedAt != null) r = { ...r, deviation: ageDeviation(r.deviation, (m.at - r.lastPlayedAt) / DAY, r.volatility) };
+    return r.period ? r : { ...r, period: { day: today, deviation: r.deviation, info: 0, score: 0 } };
   };
-  const a = m.sideA.map(aged);
-  const b = m.sideB.map(aged);
-  const avg = (xs: RatingState[]) => xs.reduce((s, x) => s + x.rating, 0) / xs.length;
-  const ra = avg(a);
-  const rb = avg(b);
-  const pa = m.games.reduce((s, g) => s + g[0], 0);
-  const pb = m.games.reduce((s, g) => s + g[1], 0);
-  const expectedA = expectedShare(ra, rb);
-  const base = { sideRating: [round3(ra), round3(rb)] as [number, number], expectedA };
-  if (pa + pb === 0) return { ...base, counted: false, reason: "no_points", actualA: 0.5, changes: [] };
-  const actualA = pa / (pa + pb);
+  const sides = [m.sideA.map(aged), m.sideB.map(aged)] as const;
+  const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+  // TrueSkill-style team: one combined player.
+  const team = sides.map((ps) => ({ rating: mean(ps.map((p) => p.rating)), deviation: Math.sqrt(mean(ps.map((p) => p.deviation ** 2))) }));
 
-  // Who won the match: most games, then most points.
-  const gamesA = m.games.filter((g) => g[0] > g[1]).length;
-  const gamesB = m.games.filter((g) => g[1] > g[0]).length;
+  const pa = m.games.reduce((s, x) => s + x[0], 0);
+  const pb = m.games.reduce((s, x) => s + x[1], 0);
+  const expectedA = expectedShare(team[0].rating, team[1].rating, team[1].deviation);
+  const sideRating: [number, number] = [round3(team[0].rating), round3(team[1].rating)];
+  if (pa + pb === 0) return { counted: false, reason: "no_points", sideRating, expectedA, actualA: 0.5, weight: 0, changes: [] };
+
+  const gamesA = m.games.filter((x) => x[0] > x[1]).length;
+  const gamesB = m.games.filter((x) => x[1] > x[0]).length;
   const aWon = gamesA !== gamesB ? gamesA > gamesB : pa > pb;
-  const favoriteWon = (ra - rb >= GAP_RULE && aWon) || (rb - ra >= GAP_RULE && !aWon);
+  const actualA = outcome(pa, pb, aWon);
+
+  // UTR-style match weight.
+  const gap = team[0].rating - team[1].rating;
+  const underdogOutperformed = (gap < 0 && actualA > expectedA) || (gap > 0 && actualA < expectedA);
+  const wf = formatWeight(pa + pb);
+  const wc = competitivenessWeight(gap, underdogOutperformed);
+  const w = wf * wc;
 
   const changes: PlayerChange[] = [];
-  const apply = (keys: string[], states: RatingState[], surprise: number) => {
-    keys.forEach((key, i) => {
-      const s = states[i];
-      const delta = favoriteWon ? 0 : kFactor(s.deviation) * surprise;
-      const after = round3(clampRating(s.rating + delta));
-      changes.push({ key, before: round3(s.rating), after, change: round3(after - s.rating), deviationBefore: s.deviation });
-      set(key, {
+  for (const side of [0, 1] as const) {
+    const keys = side === 0 ? m.sideA : m.sideB;
+    const players = sides[side];
+    const opp = team[1 - side];
+    const me = team[side];
+    const ex = expectation(me.rating, opp.rating, opp.deviation);
+    const E = ex.combined;
+    const s = side === 0 ? actualA : 1 - actualA;
+
+    // Glicko-2 steps 3–4 for the team, generalised to a graded outcome:
+    // information = w·slope²/variance, score = w·slope/variance·(s − E).
+    const variance = OUTCOME_SPREAD * E * (1 - E);
+    const info = (w * ex.slope * ex.slope) / variance;
+    const score = ((w * ex.slope) / variance) * (s - E);
+
+    // Each player: pre-match uncertainty φ* (a sliver of a period per match).
+    const prepared = players.map((p) => {
+      const phi = toPhi(p.deviation);
+      const phiStar = Math.min(PHI_MAX, Math.sqrt(phi * phi + p.volatility * p.volatility * MATCH_PERIOD));
+      return { p, phiStar };
+    });
+
+    // Team update (Glicko-2 steps 6–7 on the combined player).
+    const teamPhiStar2 = mean(prepared.map((x) => x.phiStar ** 2));
+    const teamPhiNew2 = 1 / (1 / teamPhiStar2 + info);
+    const teamMuChange = teamPhiNew2 * score;
+    const shrink = teamPhiNew2 / teamPhiStar2; // < 1
+
+    prepared.forEach(({ p, phiStar }, i) => {
+      // TrueSkill-style credit: the less certain partner takes more of the change.
+      const share = (phiStar * phiStar) / teamPhiStar2;
+      const after = round3(clampRating(p.rating + SCALE * teamMuChange * share));
+      const phiNew = clamp(phiStar * Math.sqrt(Math.pow(shrink, share)), PHI_MIN, PHI_MAX);
+      const period = p.period!;
+      const next: RatingState = {
         rating: after,
-        // A gap-rule match still tells us the player is active, but not much about their level.
-        deviation: favoriteWon ? s.deviation : Math.max(DEV_MIN, s.deviation * DEV_SHRINK),
-        matches: s.matches + (favoriteWon ? 0 : 1),
+        deviation: round4(phiNew * SCALE),
+        volatility: p.volatility,
+        matches: p.matches + 1,
         lastPlayedAt: m.at,
+        // This match's evidence about the player (scaled to their share), for the end-of-day volatility update.
+        period: { ...period, info: period.info + info * share, score: period.score + score * share },
+      };
+      set(keys[i], next);
+      changes.push({
+        key: keys[i],
+        before: round3(p.rating),
+        after,
+        change: round3(after - p.rating),
+        why: {
+          mySide: sideRating[side],
+          theirSide: sideRating[1 - side],
+          expected: round4(E),
+          expectedPoints: round4(ex.points),
+          winChance: round4(ex.win),
+          actual: round4(s),
+          pointShare: round4(side === 0 ? pa / (pa + pb) : pb / (pa + pb)),
+          weight: round3(w),
+          formatWeight: round3(wf),
+          competitivenessWeight: round3(wc),
+          teamShare: round3(share),
+          deviationBefore: round4(p.deviation),
+          deviationAfter: next.deviation,
+          volatility: round4(p.volatility),
+        },
       });
     });
-  };
-  apply(m.sideA, a, actualA - expectedA);
-  apply(m.sideB, b, expectedA - actualA);
-  return favoriteWon ? { ...base, counted: false, reason: "gap", actualA, changes } : { ...base, counted: true, actualA, changes };
+  }
+  return { counted: true, sideRating, expectedA, actualA, weight: w, changes };
 }

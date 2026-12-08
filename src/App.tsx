@@ -1,3 +1,4 @@
+import { pickRating } from "./ui/Ratings";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserRouter, Link as SiteLink, Outlet, RouterProvider, ScrollRestoration, useLocation as useRRLocation, useParams } from "react-router-dom";
 import { Link, Navigate, NavLink, TidContext, useLocation, useNavigate } from "./nav";
@@ -22,7 +23,7 @@ import { InvitePage, RegisterPage, TestPayPage } from "./pages/RegisterPage";
 import { DirectorRegistrationPage } from "./pages/DirectorRegistrationPage";
 
 function GlobalSearch() {
-  const { state } = useStore();
+  const { state, ratings } = useStore();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -35,13 +36,16 @@ function GlobalSearch() {
     const players = Object.values(state.players)
       .filter((p) => p.name.toLowerCase().includes(needle))
       .slice(0, 6)
-      .map((p) => ({ key: p.id, label: p.name, hint: "Player", href: `/players/${p.id}` }));
+      .map((p) => {
+        const r = pickRating(ratings[p.id]);
+        return { key: p.id, label: p.name, hint: r ? `Player · ORS ${r.r.rating.toFixed(2)}` : "Player · NR", href: `/players/${p.id}` };
+      });
     const events = state.events
       .filter((e) => e.name.toLowerCase().includes(needle))
       .slice(0, 4)
       .map((e) => ({ key: e.id, label: e.name, hint: e.formatLabel, href: `/events/${e.id}` }));
     return [...players, ...events];
-  }, [q, state]);
+  }, [q, state, ratings]);
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {

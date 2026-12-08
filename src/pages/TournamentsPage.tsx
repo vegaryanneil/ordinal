@@ -5,7 +5,7 @@ import type { BracketSignup, TournamentInput, TournamentSummary } from "../share
 import { canCreateTournaments, SITE_ROLE_LABELS } from "../shared/permissions";
 import type { TournamentTiming } from "../shared/dates";
 import { sectionTournaments } from "../shared/sections";
-import { MyRatingsCard } from "../ui/Ratings";
+import { MyRatingsCard , NameList } from "../ui/Ratings";
 
 // Site-wide pages: every tournament on this server, and creating a new one.
 
@@ -48,7 +48,7 @@ function BracketSignupRow({ b }: { b: BracketSignup }) {
           <ol className="bracket-names">
             {teams.map((t, i) => (
               <li key={i}>
-                {t.names.join(" & ") || "Player"}
+                {t.names.length ? <NameList names={t.names} ratings={t.ratings} sep=" & " kind={doubles ? "doubles" : "singles"} /> : "Player"}
                 {t.needsPartner && <span className="muted"> & partner TBD</span>}
               </li>
             ))}

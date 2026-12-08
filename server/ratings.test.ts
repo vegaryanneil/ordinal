@@ -47,7 +47,7 @@ describe("Ordinal Rating System", () => {
     expect(me.ok).toBe(true);
     expect(me.doubles?.matches).toBeGreaterThan(0);
     // Isaac played in the demo (Winter Smash) and in Fall Classic: both show in his history
-    expect(new Set(me.history.map((h) => h.tournament))).toEqual(new Set(["Winter Smash Open", "Fall Classic"]));
+    expect(new Set(me.history.map((h) => h.tournament))).toEqual(new Set(["Winter Smash Open", "Fall Classic", "Turkey Trot Doubles"]));
     for (const h of me.history) {
       expect(h.after).toBeCloseTo(h.before + h.change, 3);
       if (!h.counted) expect(h.change).toBe(0);
@@ -94,5 +94,19 @@ describe("Ordinal Rating System", () => {
     recomputeRatings(db);
     const after = db.prepare("SELECT COUNT(*) AS n FROM ors_history WHERE player_key = ?").get(`u:${omar.id}`) as { n: number };
     expect(after.n).toBeGreaterThan(before.n);
+  });
+});
+
+describe("ratings next to names", () => {
+  it("looks up a player's rating by account or guest profile, and null when unrated", async () => {
+    const { ratingTags } = await import("./ratings");
+    const { openDb } = await import("./db");
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO ors_ratings (player_key, kind, rating, deviation, matches, last_played_at) VALUES (?, ?, ?, ?, ?, ?)").run("g:t1:p1", "doubles", 3.9, 0.3, 8, Date.now());
+    const tags = ratingTags(db);
+    expect(tags.player("t1", "p1", "doubles")).toMatchObject({ rating: 3.9 });
+    expect(tags.player("t1", "p1", "singles")).toBeNull();
+    expect(tags.user("nobody", "doubles")).toBeNull();
+    expect(tags.user(null, "doubles")).toBeNull();
   });
 });

@@ -15,7 +15,7 @@ describe("sample tournaments", () => {
     await seedRegistration(db);
     await seedDemoStaff(db);
     const added = await seedSamples(db);
-    expect(added).toHaveLength(6);
+    expect(added).toHaveLength(8);
     expect(await seedSamples(db)).toHaveLength(0); // only once
 
     const today = todayIso();
@@ -27,22 +27,26 @@ describe("sample tournaments", () => {
     expect(view("isaac@courtside.test")).toEqual({
       active: ["winter-smash:in_progress"],
       playing: ["metro-league-night:in_progress"],
-      past: ["fall-classic:completed"],
+      completed: ["turkey-trot-doubles:completed", "fall-classic:completed"],
       upcoming: ["harbor-city-championships:upcoming", "lakeside-spring-open:upcoming", "founders-invitational:unscheduled"],
-      completed: ["summer-slam:completed"],
+      past: ["autumn-invitational:completed", "summer-slam:completed"],
     });
-    expect(view("omar@courtside.test").past).toEqual(["summer-slam:completed"]);
-    expect(view("omar@courtside.test").completed).toEqual(["fall-classic:completed"]);
+    expect(view("omar@courtside.test").completed).toEqual(["autumn-invitational:completed", "summer-slam:completed"]);
+    expect(view("omar@courtside.test").past).toEqual(["turkey-trot-doubles:completed", "fall-classic:completed"]);
+    // The demo director runs every sample but played in none: all finished ones are Past for them.
+    const director = view("director@courtside.test");
+    expect(director.completed).toBeUndefined();
+    expect(director.past).toEqual(["turkey-trot-doubles:completed", "autumn-invitational:completed", "fall-classic:completed", "summer-slam:completed"]);
     // Owners aren't part of every tournament: what's on today is under Playing right now
     expect(view("owner@courtside.test").playing).toEqual(["winter-smash:in_progress", "metro-league-night:in_progress"]);
     expect(view(null)).toEqual({
       playing: ["winter-smash:in_progress", "metro-league-night:in_progress"],
       upcoming: ["harbor-city-championships:upcoming", "lakeside-spring-open:upcoming", "founders-invitational:unscheduled"],
-      completed: ["fall-classic:completed", "summer-slam:completed"],
+      past: ["turkey-trot-doubles:completed", "autumn-invitational:completed", "fall-classic:completed", "summer-slam:completed"],
     });
 
     // Finished tournaments were played out; the one running today is part-way.
-    for (const id of ["fall-classic", "summer-slam"]) {
+    for (const id of ["fall-classic", "summer-slam", "turkey-trot-doubles", "autumn-invitational"]) {
       const s = loadTournament(db, id)!.state;
       expect(Object.keys(s.assignments)).toHaveLength(0);
       expect(Object.keys(s.results).length).toBeGreaterThan(5);

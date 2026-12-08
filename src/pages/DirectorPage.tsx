@@ -1,3 +1,4 @@
+import { PlayerRatingTag } from "../ui/Ratings";
 import { useEffect, useState } from "react";
 import { Link } from "../nav";
 import type { Settings } from "../engine/types";
@@ -8,7 +9,7 @@ import { EmptyState, MatchCard } from "../ui/components";
 import { eventProgress } from "../ui/helpers";
 
 export function DirectorPage() {
-  const { tid, state, resolver, viewer, perform, notify, me, role, can } = useStore();
+  const { tid, state, resolver, viewer, perform, notify, me, role, can, ratings } = useStore();
   const [roster, setRoster] = useState<PlayerRosterEntry[] | null>(null);
   const [rosterFilter, setRosterFilter] = useState("");
   const isDirector = viewer.role === "director";
@@ -188,6 +189,7 @@ export function DirectorPage() {
                 <tr key={r.playerId}>
                   <td>
                     <Link to={`/players/${r.playerId}`}>{r.name}</Link>
+                    <PlayerRatingTag ratings={ratings[r.playerId]} />
                   </td>
                   <td>
                     <code>{r.claimCode}</code>

@@ -1,3 +1,4 @@
+import { PlayerRatingTag } from "../ui/Ratings";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "../nav";
 import { needsHomeScreen } from "../push";
@@ -15,7 +16,7 @@ const ids = (v: string | null) => (v ?? "").split(",").filter((x) => /^[\w-]{1,8
 
 /** "My people": everyone and every bracket you follow, live, on one screen. */
 export function FollowingPage() {
-  const { tid, state, resolver, following, followingEvents, followMany, now, notify, signupAlerts, alerts } = useStore();
+  const { tid, state, resolver, following, followingEvents, followMany, now, notify, signupAlerts, alerts, ratings } = useStore();
   const [params, setParams] = useSearchParams();
   const waits = estimateWaits(state, 20, now);
 
@@ -194,6 +195,7 @@ export function FollowingPage() {
                     <Link to={`/players/${pid}`}>
                       <strong>{state.players[pid].name}</strong>
                     </Link>
+                    <PlayerRatingTag ratings={ratings[pid]} />
                     <FollowStar playerId={pid} />
                   </div>
                   {current ? (

@@ -1,3 +1,4 @@
+import { NameList } from "../ui/Ratings";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
 import { formatMoney, type MyEntry, type MyRegistration, type PublicDivision, type RegistrationOverview } from "../shared/api";
@@ -407,7 +408,7 @@ function DivisionCard({
           <ul className="reg-teams">
             {d.teams.map((t, i) => (
               <li key={i}>
-                {t.names.join(" / ")}
+                <NameList names={t.names} ratings={t.ratings} sep=" / " kind={d.teamSize === 2 ? "doubles" : "singles"} />
                 {t.needsPartner && <span className="muted"> / partner TBD</span>}
                 {t.confirmed && <span className="ok"> ✓</span>}
               </li>

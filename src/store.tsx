@@ -1,3 +1,5 @@
+import { useTournamentRatings } from "./ui/Ratings";
+import type { PlayerRatings } from "./shared/api";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Actor } from "./engine/actions";
 import { followAlerts } from "./engine/alerts";
@@ -76,6 +78,8 @@ interface Store {
   /** Whether the viewer's role allows this (the server checks again). */
   can: (perm: Permission) => boolean;
   state: TournamentState;
+  /** ORS for players in this tournament who have one, by player id. */
+  ratings: Record<Id, PlayerRatings>;
   resolver: Resolver;
   now: number;
   connected: boolean;
@@ -123,6 +127,7 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
   const [connected, setConnected] = useState(false);
   const [me, setMe] = useState<Me>(NOBODY);
   const [now, setNow] = useState(() => Date.now());
+  const ratings = useTournamentRatings(tid, state ? Object.values(state.results).filter((r) => r.status === "final").length : -1);
   const [following, setFollowing] = useState<Id[]>(() => (migrateOldFollows(), loadList(FOLLOW_KEY)));
   const [followingEvents, setFollowingEvents] = useState<Id[]>(() => loadList(FOLLOW_EVENTS_KEY));
   const [alerts, setAlertsState] = useState<AlertsState>(alertsState);
@@ -394,6 +399,7 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
     role: me.role,
     can: (perm) => can(me.role, perm),
     state,
+    ratings,
     resolver,
     now,
     connected,

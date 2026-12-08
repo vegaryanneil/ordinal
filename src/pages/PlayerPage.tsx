@@ -3,14 +3,13 @@ import { estimateWaits } from "../engine/scheduler";
 import { useStore } from "../store";
 import { EmptyState, FollowStar, MatchCard } from "../ui/components";
 import { playerEventState, playerMatches, sortForPlayer, teamsOfPlayer } from "../ui/helpers";
-import { OrsExplainer, PlayerRatingBadges, useTournamentRatings } from "../ui/Ratings";
+import { OrsExplainer, PlayerRatingBadges } from "../ui/Ratings";
 
 const MEDAL = { 1: "🥇 Gold", 2: "🥈 Silver", 3: "🥉 Bronze" } as const;
 
 export function PlayerPage() {
   const { playerId = "" } = useParams();
-  const { state, resolver, viewer, now } = useStore();
-  const ratings = useTournamentRatings(state.id, Object.values(state.results).filter((r) => r.status === "final").length);
+  const { state, resolver, viewer, now, ratings } = useStore();
   const player = state.players[playerId];
   if (!player) return <EmptyState>Player not found.</EmptyState>;
 
@@ -29,12 +28,10 @@ export function PlayerPage() {
         </h1>
         {isMe && <span className="pill pill-ready">This is you</span>}
       </div>
-      {ratings[playerId] && (
-        <div className="ors-player-line">
-          <PlayerRatingBadges ratings={ratings[playerId]} />
-          <OrsExplainer />
-        </div>
-      )}
+      <div className="ors-player-line">
+        {ratings[playerId] ? <PlayerRatingBadges ratings={ratings[playerId]} /> : <span className="muted small">Not rated yet: a rating appears after their first finished match.</span>}
+        <OrsExplainer />
+      </div>
 
       <h2 className="section-title">Brackets</h2>
       <ul className="event-list">

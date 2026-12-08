@@ -276,6 +276,8 @@ function migrate(db: DB) {
     db.exec("ALTER TABLE users ADD COLUMN dupr_doubles REAL");
     db.exec("ALTER TABLE users ADD COLUMN dupr_singles REAL");
   }
+  if (!cols("ors_ratings").has("volatility")) db.exec("ALTER TABLE ors_ratings ADD COLUMN volatility REAL NOT NULL DEFAULT 0.06"); // Glicko-2 σ
+  if (!cols("ors_history").has("detail")) db.exec("ALTER TABLE ors_history ADD COLUMN detail TEXT"); // JSON MatchExplanation
   if (!cols("users").has("email_verified_at")) db.exec("ALTER TABLE users ADD COLUMN email_verified_at INTEGER"); // ms; null = not confirmed
   // Sign-up alerts are opt-in per device.
   if (!cols("push_subscriptions").has("signup_alerts")) db.exec("ALTER TABLE push_subscriptions ADD COLUMN signup_alerts INTEGER NOT NULL DEFAULT 0");

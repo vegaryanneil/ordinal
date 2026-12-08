@@ -1,24 +1,72 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { api } from "../session";
 import type { OrsHistoryEntry, OrsSummary, PlayerRatings, RatingKind, RatingsMe } from "../shared/api";
-import { GAP_RULE, RELIABLE_AT } from "../shared/ors";
+import { FULL_WEIGHT_POINTS, HALF_WEIGHT_GAP, OUTCOME_POINTS, reliability, RELIABLE_AT, type MatchExplanation } from "../shared/ors";
 
 // Ordinal Rating System (ORS) on screen: badges, the account card, and the
 // "how it works" explainer.
 
 const KIND_LABEL: Record<RatingKind, string> = { doubles: "Doubles", singles: "Singles" };
 export const fmtRating = (r: number) => r.toFixed(3);
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const TREND_NOTE: Record<OrsSummary["trend"], string> = {
+  moving: "results have been surprising lately, so it's adapting faster",
+  normal: "",
+  steady: "results have been consistent, so it's settling",
+};
 const fmtChange = (c: number) => (c > 0 ? `+${c.toFixed(3)}` : c < 0 ? `−${Math.abs(c).toFixed(3)}` : "±0.000");
 
 /** Compact "ORS 3.742 doubles" pill. */
 export function OrsBadge({ kind, r }: { kind: RatingKind; r: OrsSummary }) {
   return (
-    <span className={`ors-badge${r.provisional ? " provisional" : ""}`} title={`${KIND_LABEL[kind]} ORS · ${r.reliability}% reliable · ${r.matches} rated matches`}>
+    <span
+      className={`ors-badge${r.provisional ? " provisional" : ""}`}
+      title={`${KIND_LABEL[kind]} ORS ${fmtRating(r.rating)} ± ${r.deviation.toFixed(2)} · ${r.reliability}% reliable · ${r.matches} rated matches${TREND_NOTE[r.trend] ? ` · ${TREND_NOTE[r.trend]}` : ""}`}
+    >
       <span className="ors-badge-label">ORS {kind === "doubles" ? "D" : "S"}</span>
       <strong>{fmtRating(r.rating)}</strong>
       {r.provisional && <span className="ors-badge-note">provisional</span>}
     </span>
   );
+}
+
+/** Which rating to show for a player: the given kind, or (no kind) doubles then singles. */
+export function pickRating(r: PlayerRatings | undefined, kind?: RatingKind): { kind: RatingKind; r: OrsSummary } | null {
+  if (!r) return null;
+  if (kind) return r[kind] ? { kind, r: r[kind]! } : null;
+  return r.doubles ? { kind: "doubles", r: r.doubles } : r.singles ? { kind: "singles", r: r.singles } : null;
+}
+
+/** Small rating shown right after a name. "NR" = not rated yet. */
+export function RatingTag({ tag, kind }: { tag: { rating: number; provisional: boolean } | null | undefined; kind?: RatingKind }) {
+  const what = kind ? `${KIND_LABEL[kind]} ORS` : "ORS";
+  if (!tag) return <span className="ors-tag nr" title={`${what}: not rated yet (no finished matches)`}>NR</span>;
+  return (
+    <span className={`ors-tag${tag.provisional ? " provisional" : ""}`} title={`${what} ${fmtRating(tag.rating)}${tag.provisional ? " · provisional (few matches)" : ""}`}>
+      {tag.rating.toFixed(2)}
+    </span>
+  );
+}
+
+/** "Ana 3.64 / Ben NR": names with their ratings. */
+export function NameList({ names, ratings, sep, kind }: { names: string[]; ratings?: ({ rating: number; provisional: boolean } | null)[]; sep: string; kind?: RatingKind }) {
+  return (
+    <>
+      {names.map((n, i) => (
+        <Fragment key={i}>
+          {i > 0 && sep}
+          {n}
+          {ratings && <RatingTag tag={ratings[i]} kind={kind} />}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/** RatingTag for a tournament player, from the store's ratings map. */
+export function PlayerRatingTag({ ratings, kind }: { ratings: PlayerRatings | undefined; kind?: RatingKind }) {
+  const p = pickRating(ratings, kind);
+  return <RatingTag tag={p ? { rating: p.r.rating, provisional: p.r.provisional } : null} kind={p?.kind ?? kind} />;
 }
 
 /** A tournament's ratings, by player id. */
@@ -69,8 +117,9 @@ function RatingTile({ kind, r, dupr }: { kind: RatingKind; r: OrsSummary | null;
             <span style={{ width: `${r.reliability}%` }} className={r.provisional ? "low" : ""} />
           </div>
           <span className="small muted">
-            {r.reliability}% reliable{r.provisional ? " · provisional" : ""} · {r.matches} {r.matches === 1 ? "match" : "matches"}
+            ± {r.deviation.toFixed(2)} · {r.reliability}% reliable{r.provisional ? " · provisional" : ""} · {r.matches} {r.matches === 1 ? "match" : "matches"}
           </span>
+          {r.trend !== "normal" && <span className={`small ors-trend ${r.trend}`}>{r.trend === "moving" ? "↗ Adapting faster" : "• Settling"}: {TREND_NOTE[r.trend]}</span>}
         </>
       ) : (
         <>
@@ -83,27 +132,75 @@ function RatingTile({ kind, r, dupr }: { kind: RatingKind; r: OrsSummary | null;
 }
 
 function HistoryRow({ h }: { h: OrsHistoryEntry }) {
-  const gap = Math.abs(h.mySide - h.theirSide);
   return (
     <li className="ors-history-row">
-      <div className="ors-history-main">
-        <span>
-          <span className={`pill ${h.won ? "pill-ev-live" : ""}`}>{h.won ? "W" : "L"}</span> <strong className="tabular">{h.score}</strong>{" "}
-          {h.partner ? `with ${h.partner} ` : ""}vs {h.opponents}
-        </span>
-        <span className="muted small">
-          {h.tournament} · {h.event} · {new Date(h.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} · {KIND_LABEL[h.kind]}
-        </span>
-        <span className="muted small">
-          {h.counted
-            ? `Expected ${Math.round(h.expected * 100)}% of points (${fmtRating(h.mySide)} vs ${fmtRating(h.theirSide)})`
-            : h.reason === "gap"
-              ? `Didn't count: ${h.won ? "your side was" : "they were"} ${gap.toFixed(2)} higher and won (${GAP_RULE}+ gap rule)`
-              : "Didn't count"}
-        </span>
+      <div className="ors-history-line">
+        <div className="ors-history-main">
+          <span>
+            <span className={`pill ${h.won ? "pill-ev-live" : ""}`}>{h.won ? "W" : "L"}</span> <strong className="tabular">{h.score}</strong>{" "}
+            {h.partner ? `with ${h.partner} ` : ""}vs {h.opponents}
+          </span>
+          <span className="muted small">
+            {h.tournament} · {h.event} · {new Date(h.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} · {KIND_LABEL[h.kind]}
+          </span>
+          {h.why ? <WhySummary w={h.why} /> : <span className="muted small">{h.counted ? `Expected ${pct(h.expected)} (${fmtRating(h.mySide)} vs ${fmtRating(h.theirSide)})` : "Didn't count"}</span>}
+        </div>
+        <span className={`ors-change tabular ${h.change > 0 ? "up" : h.change < 0 ? "down" : ""}`}>{fmtChange(h.change)}</span>
       </div>
-      <span className={`ors-change tabular ${h.change > 0 ? "up" : h.change < 0 ? "down" : ""}`}>{fmtChange(h.change)}</span>
+      {h.why && <WhyDetails w={h.why} change={h.change} doubles={h.kind === "doubles"} />}
     </li>
+  );
+}
+
+/** One line: what was expected and what happened. */
+function WhySummary({ w }: { w: MatchExplanation }) {
+  const diff = w.actual - w.expected;
+  const verdict = Math.abs(diff) < 0.02 ? "about as expected" : diff > 0 ? "better than expected" : "below expectations";
+  return (
+    <span className="small">
+      Expected {pct(w.expectedPoints)} of points ({pct(w.winChance)} to win) · you won {pct(w.pointShare)}: <strong>{verdict}</strong>
+    </span>
+  );
+}
+
+/** The full breakdown of one change. */
+function WhyDetails({ w, change, doubles }: { w: MatchExplanation; change: number; doubles: boolean }) {
+  return (
+    <details className="ors-why">
+      <summary className="small">Why {fmtChange(change)}?</summary>
+      <ol className="small">
+        <li>
+          <strong>Matchup.</strong> {doubles ? "Your team" : "You"} {fmtRating(w.mySide)} vs {fmtRating(w.theirSide)}
+          {doubles ? " (each team is its partners' average)" : ""}.
+        </li>
+        <li>
+          <strong>Expected result {pct(w.expected)}.</strong> {pct(w.expectedPoints)} of the points and a {pct(w.winChance)} chance to win, combined{" "}
+          {Math.round(OUTCOME_POINTS * 100)}/{Math.round((1 - OUTCOME_POINTS) * 100)}.
+        </li>
+        <li>
+          <strong>Actual result {pct(w.actual)}.</strong> You won {pct(w.pointShare)} of the points{w.actual > OUTCOME_POINTS * w.pointShare + 0.001 ? ", plus the win" : ""}.
+        </li>
+        <li>
+          <strong>Match weight {pct(w.weight)}.</strong> Length {pct(w.formatWeight)}
+          {w.formatWeight < 1 ? ` (a full-weight match is about ${FULL_WEIGHT_POINTS} points)` : ""} × competitiveness {pct(w.competitivenessWeight)}
+          {w.competitivenessWeight < 0.98 ? " (a lopsided matchup tells us less)" : w.mySide !== w.theirSide && Math.abs(w.mySide - w.theirSide) >= 0.3 ? " (surprises always count in full)" : ""}.
+        </li>
+        <li>
+          <strong>Certainty.</strong> Going in, your rating was ± {w.deviationBefore.toFixed(2)} ({reliability(w.deviationBefore)}% reliable); the less sure we are, the more a
+          match moves you. Afterwards ± {w.deviationAfter.toFixed(2)}.
+        </li>
+        {doubles && (
+          <li>
+            <strong>Team credit {w.teamShare.toFixed(2)}×.</strong>{" "}
+            {Math.abs(w.teamShare - 1) < 0.05
+              ? "You and your partner were about equally certain, so you split the team's change evenly."
+              : w.teamShare > 1
+                ? "We were less sure of your rating than your partner's, so you took more of the team's change."
+                : "We were surer of your rating than your partner's, so they took more of the team's change."}
+          </li>
+        )}
+      </ol>
+    </details>
   );
 }
 
@@ -215,23 +312,33 @@ export function OrsExplainer() {
       <summary className="small">How ORS works</summary>
       <div className="small">
         <p>
-          ORS is Ordinal&apos;s own rating, on the familiar 2.000–8.000 scale. It&apos;s inspired by how DUPR describes its rating, but it isn&apos;t DUPR and
-          isn&apos;t affiliated with it.
+          ORS is Ordinal&apos;s own rating on the familiar 2.000–8.000 scale. It blends three proven ideas: UTR&apos;s focus on the score and the opponent, Glicko-2&apos;s
+          math for certainty and volatility, and TrueSkill&apos;s way of sharing credit inside a team. It isn&apos;t affiliated with DUPR, UTR, Glicko or TrueSkill.
         </p>
         <ul>
           <li>
-            <strong>Points, not just wins.</strong> Before each match we predict what share of the points each side should win from their ratings (a doubles team is the
-            average of its two players). You move by how much you beat or fall short of that. A close loss to a stronger team can raise your rating.
+            <strong>The score matters, not just the win.</strong> Before each match we predict your share of the points and your chance to win. Your result is{" "}
+            {Math.round(OUTCOME_POINTS * 100)}% points won and {Math.round((1 - OUTCOME_POINTS) * 100)}% the win itself. Beat the prediction and you go up. A close loss to a
+            much stronger side can raise your rating.
           </li>
           <li>
-            <strong>Big gaps.</strong> When one side is {GAP_RULE} or more higher and wins, nobody&apos;s rating changes. Upsets always count.
+            <strong>Some matches tell us more.</strong> Longer matches count more than a single short game. A lopsided matchup counts less (half weight at a{" "}
+            {HALF_WEIGHT_GAP} gap), unless the underdog beats expectations: surprises always count in full.
           </li>
           <li>
-            <strong>Reliability.</strong> New players move quickly; the more you play, the steadier your rating gets. Time off lowers reliability so your next matches
-            count for more. Under {RELIABLE_AT}% is shown as provisional.
+            <strong>Certainty (±).</strong> Every rating has a ± range. New players move quickly, and each match narrows the range. Time off widens it again, so your first
+            matches back count for more. Under {RELIABLE_AT}% reliable is shown as provisional.
           </li>
           <li>
-            <strong>Doubles and singles</strong> are rated separately. Every final, confirmed match in Ordinal counts, and corrected scores are re-rated automatically.
+            <strong>Adapts to change.</strong> After each day of play we check whether your results keep surprising us (volatility). If they do, your rating is allowed to
+            move faster; if they&apos;re consistent, it settles.
+          </li>
+          <li>
+            <strong>Doubles teams.</strong> A team is its partners&apos; average. The team&apos;s change is shared by certainty: if we know less about one partner, they take
+            more of the change. Doubles and singles are rated separately.
+          </li>
+          <li>
+            <strong>Always explained.</strong> Every rated match on your Account page has a &quot;Why?&quot; breakdown. Corrected scores are re-rated automatically.
           </li>
         </ul>
       </div>

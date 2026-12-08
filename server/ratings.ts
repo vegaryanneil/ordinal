@@ -1,7 +1,7 @@
 import { Resolver } from "../src/engine/resolve";
 import type { TournamentState } from "../src/engine/types";
-import type { OrsSummary, PlayerRatings, RatingKind, RatingsMe } from "../src/shared/api";
-import { current, newRating, rateMatch, reliability, RELIABLE_AT, type RatingState } from "../src/shared/ors";
+import type { OrsSummary, OrsTag, PlayerRatings, RatingKind, RatingsMe } from "../src/shared/api";
+import { closePeriod, current, newRating, rateMatch, reliability, RELIABLE_AT, type MatchExplanation, type RatingState } from "../src/shared/ors";
 import { tx, type DB } from "./db";
 import { HttpError, listTournamentIds, loadTournament } from "./tournaments";
 
@@ -113,18 +113,22 @@ export function recomputeRatings(db: DB): number {
         m.event,
         out.sideRating[sideIdx],
         out.sideRating[1 - sideIdx],
-        sideIdx === 0 ? out.expectedA : 1 - out.expectedA,
+        c.why.expected,
+        JSON.stringify(c.why),
       ]);
     }
   }
   tx(db, () => {
     db.exec("DELETE FROM ors_history; DELETE FROM ors_ratings;");
-    const ins = db.prepare("INSERT INTO ors_ratings (player_key, kind, rating, deviation, matches, last_played_at) VALUES (?, ?, ?, ?, ?, ?)");
+    const ins = db.prepare("INSERT INTO ors_ratings (player_key, kind, rating, deviation, volatility, matches, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
     for (const kind of ["doubles", "singles"] as const)
-      for (const [k, r] of books[kind]) ins.run(k, kind, r.rating, r.deviation, r.matches, r.lastPlayedAt);
+      for (const [k, open] of books[kind]) {
+        const r = closePeriod(open);
+        ins.run(k, kind, r.rating, r.deviation, r.volatility, r.matches, r.lastPlayedAt);
+      }
     const h = db.prepare(
-      `INSERT INTO ors_history (player_key, kind, tournament_id, match_id, at, before, after, change, counted, reason, partner, opponents, score, won, tournament, event, my_side, their_side, expected)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO ors_history (player_key, kind, tournament_id, match_id, at, before, after, change, counted, reason, partner, opponents, score, won, tournament, event, my_side, their_side, expected, detail)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const row of history) h.run(...(row as (string | number | null)[]));
   });
@@ -164,15 +168,29 @@ interface RatingRow {
   kind: RatingKind;
   rating: number;
   deviation: number;
+  volatility: number;
   matches: number;
   last_played_at: number | null;
 }
 
+/** Volatility in plain words: how erratic recent results have been. */
+function trendOf(volatility: number): OrsSummary["trend"] {
+  return volatility >= 0.075 ? "moving" : volatility <= 0.05 ? "steady" : "normal";
+}
+
 function summary(row: RatingRow | undefined, now: number): OrsSummary | null {
   if (!row) return null;
-  const r = current({ rating: row.rating, deviation: row.deviation, matches: row.matches, lastPlayedAt: row.last_played_at }, now);
+  const r = current({ rating: row.rating, deviation: row.deviation, volatility: row.volatility, matches: row.matches, lastPlayedAt: row.last_played_at }, now);
   const rel = reliability(r.deviation);
-  return { rating: row.rating, reliability: rel, provisional: rel < RELIABLE_AT, matches: row.matches, lastPlayedAt: row.last_played_at };
+  return {
+    rating: row.rating,
+    reliability: rel,
+    provisional: rel < RELIABLE_AT,
+    matches: row.matches,
+    lastPlayedAt: row.last_played_at,
+    deviation: Math.round(r.deviation * 1000) / 1000,
+    trend: trendOf(row.volatility),
+  };
 }
 
 export function ratingsForUser(db: DB, userId: string, now = Date.now()): RatingsMe {
@@ -183,7 +201,7 @@ export function ratingsForUser(db: DB, userId: string, now = Date.now()): Rating
   const history = db
     .prepare(
       `SELECT kind, tournament_id AS tournamentId, match_id AS matchId, at, before, after, change, counted, reason, partner, opponents, score, won, tournament, event,
-              my_side AS mySide, their_side AS theirSide, expected
+              my_side AS mySide, their_side AS theirSide, expected, detail
        FROM ors_history WHERE player_key = ? ORDER BY at DESC, rowid DESC LIMIT 50`,
     )
     .all(userKey(userId)) as unknown as RatingsMe["history"];
@@ -191,7 +209,12 @@ export function ratingsForUser(db: DB, userId: string, now = Date.now()): Rating
     dupr: { id: u?.dupr_id ?? null, doubles: u?.dupr_doubles ?? null, singles: u?.dupr_singles ?? null },
     doubles: summary(rows.find((r) => r.kind === "doubles"), now),
     singles: summary(rows.find((r) => r.kind === "singles"), now),
-    history: history.map((h) => ({ ...h, counted: !!h.counted, won: !!h.won })),
+    history: (history as (RatingsMe["history"][number] & { detail: string | null })[]).map(({ detail, ...h }) => ({
+      ...h,
+      counted: !!h.counted,
+      won: !!h.won,
+      why: detail ? (JSON.parse(detail) as MatchExplanation) : null,
+    })),
   };
 }
 
@@ -229,3 +252,25 @@ export function setDupr(db: DB, userId: string, raw: unknown) {
   if (id && !/^[A-Z0-9]{4,20}$/.test(id)) throw new HttpError(400, "A DUPR ID is letters and numbers only (it's on your DUPR profile).");
   db.prepare("UPDATE users SET dupr_id = ?, dupr_doubles = ?, dupr_singles = ? WHERE id = ?").run(id || null, rating(i.doubles, "Doubles"), rating(i.singles, "Singles"), userId);
 }
+
+/**
+ * Looks up ratings to show next to names: by account, or by a tournament
+ * player profile (linked account if there is one, otherwise the guest rating).
+ * null = not rated yet.
+ */
+export function ratingTags(db: DB, now = Date.now()) {
+  const byKey = db.prepare("SELECT * FROM ors_ratings WHERE player_key = ? AND kind = ?");
+  const link = db.prepare("SELECT user_id FROM player_links WHERE tournament_id = ? AND player_id = ? AND user_id IS NOT NULL");
+  const tag = (key: string, kind: RatingKind): OrsTag => {
+    const s = summary(byKey.get(key, kind) as RatingRow | undefined, now);
+    return s ? { rating: s.rating, provisional: s.provisional } : null;
+  };
+  return {
+    user: (userId: string | null | undefined, kind: RatingKind): OrsTag => (userId ? tag(userKey(userId), kind) : null),
+    player: (tid: string, playerId: string, kind: RatingKind): OrsTag => {
+      const l = link.get(tid, playerId) as { user_id: string } | undefined;
+      return tag(l ? userKey(l.user_id) : guestKey(tid, playerId), kind);
+    },
+  };
+}
+export const kindForTeamSize = (n: number): RatingKind => (n >= 2 ? "doubles" : "singles");

@@ -1,3 +1,4 @@
+import { PlayerRatingTag } from "./Ratings";
 import { Fragment, useEffect, useState } from "react";
 import { Link } from "../nav";
 import { canScore } from "../engine/actions";
@@ -91,7 +92,7 @@ export function FollowTeamStar({ teamId }: { teamId: Id }) {
 
 /** Team name where each player is a link to their page. */
 export function TeamName({ teamId, fallback }: { teamId: Resolved; fallback?: string }) {
-  const { state, following, viewer } = useStore();
+  const { state, following, viewer, ratings } = useStore();
   if (teamId === BYE) return <span className="muted">Bye</span>;
   const team = teamId ? state.teams[teamId] : undefined;
   if (!team) return <span className="muted">{fallback ?? "TBD"}</span>;
@@ -105,6 +106,7 @@ export function TeamName({ teamId, fallback }: { teamId: Resolved; fallback?: st
             <Link to={`/players/${p}`} className={`player-link ${following.includes(p) ? "followed" : ""} ${me ? "me" : ""}`}>
               {state.players[p]?.name ?? p}
             </Link>
+            <PlayerRatingTag ratings={ratings[p]} kind={team.playerIds.length >= 2 ? "doubles" : "singles"} />
           </Fragment>
         );
       })}

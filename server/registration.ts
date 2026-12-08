@@ -1,3 +1,4 @@
+import { kindForTeamSize, ratingTags } from "./ratings";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { FORMAT_LABELS } from "../src/engine/formats";
 import { addEvent, addPlayers } from "../src/engine/tournament";
@@ -352,15 +353,18 @@ export function signupAlerts(before: SignupSnapshot, after: SignupSnapshot): Sig
 export function overview(db: DB, tid: string, provider: PaymentProvider | null): RegistrationOverview {
   const divs = db.prepare("SELECT * FROM divisions WHERE tournament_id = ? ORDER BY created_at").all(tid) as unknown as DivisionRow[];
   const needPartners: RegistrationOverview["needPartners"] = [];
+  const tags = ratingTags(db);
   const divisions: PublicDivision[] = divs.map((d) => {
     const es = db.prepare("SELECT * FROM entries WHERE division_id = ? AND state != 'withdrawn' ORDER BY created_at, rowid").all(d.id) as unknown as EntryRow[];
     const active = es.filter((e) => e.state === "active");
     const teams = active.map((e) => {
       const ms = members(db, e.id);
-      const names = ms.filter((m) => m.status === "accepted").map((m) => userName(db, m.user_id) ?? "Player");
+      const accepted = ms.filter((m) => m.status === "accepted");
+      const names = accepted.map((m) => userName(db, m.user_id) ?? "Player");
+      const ratings = accepted.map((m) => tags.user(m.user_id, kindForTeamSize(d.team_size)));
       const needsPartner = d.team_size === 2 && ms.some((m) => m.status !== "accepted");
       if (needsPartner && e.looking_for_partner) needPartners.push({ divisionId: d.id, division: d.name, name: names[0] ?? "Player" });
-      return { names, confirmed: isConfirmed(db, tid, d, e), needsPartner };
+      return { names, ratings, confirmed: isConfirmed(db, tid, d, e), needsPartner };
     });
     return publicDivision(d, teams, es.filter((e) => e.state === "waitlisted").length);
   });
@@ -864,6 +868,8 @@ export function adminView(db: DB, tid: string, provider: PaymentProvider | null)
   const divisions: AdminDivision[] = divs.map((d) => {
     const es = db.prepare("SELECT * FROM entries WHERE division_id = ? ORDER BY state = 'withdrawn', state = 'waitlisted', COALESCE(seed, 9999), created_at, rowid").all(d.id) as unknown as EntryRow[];
     let collected = 0;
+    const tags = ratingTags(db);
+    const kind = kindForTeamSize(d.team_size);
     const entries: AdminEntry[] = es.map((e) => ({
       id: e.id,
       state: e.state,
@@ -881,6 +887,7 @@ export function adminView(db: DB, tid: string, provider: PaymentProvider | null)
           role: m.role,
           userId: m.user_id,
           name: u?.name ?? null,
+          ors: tags.user(m.user_id, kind),
           email: u?.email ?? m.invite_email,
           status: m.status,
           paid: memberPaid(db, tid, d, m),
@@ -891,6 +898,7 @@ export function adminView(db: DB, tid: string, provider: PaymentProvider | null)
     const active = entries.filter((e) => e.state === "active");
     const teams = active.map((e) => ({
       names: e.members.filter((m) => m.status === "accepted").map((m) => m.name ?? "Player"),
+      ratings: e.members.filter((m) => m.status === "accepted").map((m) => m.ors ?? null),
       confirmed: e.confirmed,
       needsPartner: d.team_size === 2 && e.members.some((m) => m.status !== "accepted"),
     }));

@@ -1,3 +1,4 @@
+import { kindForTeamSize, ratingTags } from "./ratings";
 import { formatDateRange, isIsoDate, parseDateText } from "../src/shared/dates";
 import { randomBytes } from "node:crypto";
 import { buildDemo } from "../src/demo";
@@ -209,6 +210,7 @@ function summarize(db: DB, id: string, state: TournamentState, userId: string | 
  */
 function signupCounts(db: DB, id: string, state: TournamentState): Pick<TournamentSummary, "players" | "bracketSignups"> {
   const everyone = new Set(Object.keys(state.players).map((p) => `p:${p}`));
+  const tags = ratingTags(db);
   const bracketSignups: BracketSignup[] = state.events.map((ev) => {
     const teams = Object.values(state.teams)
       .filter((t) => t.eventId === ev.id)
@@ -220,7 +222,11 @@ function signupCounts(db: DB, id: string, state: TournamentState): Pick<Tourname
       status: "drawn",
       teamSize: Math.max(1, ...teams.map((t) => t.playerIds.length)),
       players: ids.size,
-      teams: teams.map((t) => ({ names: t.playerIds.map((p) => state.players[p]?.name ?? "Player"), needsPartner: false })),
+      teams: teams.map((t) => ({
+        names: t.playerIds.map((p) => state.players[p]?.name ?? "Player"),
+        ratings: t.playerIds.map((p) => tags.player(id, p, kindForTeamSize(t.playerIds.length))),
+        needsPartner: false,
+      })),
     };
   });
   const divisions = db
@@ -239,7 +245,11 @@ function signupCounts(db: DB, id: string, state: TournamentState): Pick<Tourname
       const ms = members.all(id, e.id) as { userId: string | null; status: string; name: string | null; playerId: string | null }[];
       const accepted = ms.filter((m) => m.status === "accepted" && m.userId);
       accepted.forEach((m) => ids.add(m.playerId ? `p:${m.playerId}` : `u:${m.userId}`));
-      return { names: accepted.map((m) => m.name ?? "Player"), needsPartner: d.team_size > 1 && accepted.length < d.team_size };
+      return {
+        names: accepted.map((m) => m.name ?? "Player"),
+        ratings: accepted.map((m) => tags.user(m.userId, kindForTeamSize(d.team_size))),
+        needsPartner: d.team_size > 1 && accepted.length < d.team_size,
+      };
     });
     ids.forEach((k) => everyone.add(k));
     bracketSignups.push({ id: d.id, name: d.name, status: d.status, teamSize: d.team_size, players: ids.size, teams });

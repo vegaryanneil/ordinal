@@ -1717,3 +1717,53 @@ details.tournament-section[open] > summary .section-title::before {
   font-size: 0.72rem;
   color: var(--muted);
 }
+
+/* ORS next to names */
+.ors-tag {
+  display: inline-block;
+  margin-left: 0.3em;
+  padding: 0 0.35em;
+  border-radius: 999px;
+  font-size: 0.72em;
+  font-weight: 600;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  vertical-align: 0.1em;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  white-space: nowrap;
+}
+.ors-tag.provisional { font-style: italic; opacity: 0.8; }
+.ors-tag.nr { color: var(--muted, #6b7280); background: color-mix(in srgb, currentColor 8%, transparent); font-weight: 500; }
+.ors-history-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.ors-history-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.ors-why summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 500;
+}
+.ors-why ol {
+  margin: 6px 0 2px;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+}
+.ors-why ol strong {
+  color: var(--text, inherit);
+}
+.ors-trend.moving {
+  color: var(--brand);
+}
+.ors-trend.steady {
+  color: var(--muted);
+}

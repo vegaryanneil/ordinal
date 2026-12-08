@@ -149,7 +149,7 @@ describe("doubles team with partner invite", () => {
     expect(a.entries[0].holdExpiresAt).toBeNull();
 
     const pub: RegistrationOverview = (await new Client().req("GET", ann.R())).json;
-    expect(pub.divisions[0].teams).toEqual([{ names: ["Ann", "Ben"], confirmed: true, needsPartner: false }]);
+    expect(pub.divisions[0].teams).toEqual([{ names: ["Ann", "Ben"], ratings: [null, null], confirmed: true, needsPartner: false }]);
     expect(pub.divisions[0].spotsLeft).toBe(1);
   });
 
@@ -361,11 +361,11 @@ describe("tournament list signup counts", () => {
         teamSize: 2,
         players: 3,
         teams: [
-          { names: ["Ann", "Ben"], needsPartner: false },
-          { names: ["Cat"], needsPartner: true },
+          { names: ["Ann", "Ben"], ratings: [null, null], needsPartner: false },
+          { names: ["Cat"], ratings: [null], needsPartner: true },
         ],
       },
-      { id: singles.json.id, name: "Singles", status: "open", teamSize: 1, players: 1, teams: [{ names: ["Ann"], needsPartner: false }] },
+      { id: singles.json.id, name: "Singles", status: "open", teamSize: 1, players: 1, teams: [{ names: ["Ann"], ratings: [null], needsPartner: false }] },
     ]);
     // Everyone here is already in the drawn bracket, so nobody is counted twice
     expect(t.players).toBe(4);

@@ -13,9 +13,9 @@ export interface Section {
  *
  *   Your active tournaments   in progress today, and you're registered, linked as a player, or on staff
  *   Playing right now         every other tournament in progress today
- *   Your past tournaments     finished, and you were in it
+ *   Completed tournaments     finished, and you played in it (registered or linked as a player)
  *   Upcoming tournaments      not started yet (yours included, marked), then ones with no dates
- *   Completed tournaments     everything else that's finished
+ *   Past tournaments          every other finished tournament (including ones you only ran as staff)
  *
  * A tournament is only ever "active" or "playing" on the days it runs: one
  * you're registered for next month is upcoming until its first day.
@@ -25,6 +25,8 @@ export function sectionTournaments(list: TournamentSummary[], today = todayIso()
   type Row = { t: TournamentSummary; timing: TournamentTiming };
   const rows: Row[] = list.map((t) => ({ t, timing: timingOf(t.startDate, t.endDate, today) }));
   const isMine = (r: Row) => r.t.entered || !!r.t.role;
+  /** Took part as a player, not just as staff. */
+  const played = (r: Row) => r.t.entered || r.t.role === "player";
   const soonest = (a: Row, b: Row) =>
     (a.t.startDate ?? "9999").localeCompare(b.t.startDate ?? "9999") || (a.t.endDate ?? "").localeCompare(b.t.endDate ?? "") || a.t.name.localeCompare(b.t.name);
   const latest = (a: Row, b: Row) =>
@@ -35,8 +37,8 @@ export function sectionTournaments(list: TournamentSummary[], today = todayIso()
   return [
     { key: "active", title: "Your active tournaments", items: rows.filter((r) => now(r) && isMine(r)).sort(soonest) },
     { key: "playing", title: "Playing right now", items: rows.filter((r) => now(r) && !isMine(r)).sort(soonest) },
-    { key: "past", title: "Your past tournaments", items: rows.filter((r) => done(r) && isMine(r)).sort(latest) },
+    { key: "completed", title: "Completed tournaments", items: rows.filter((r) => done(r) && played(r)).sort(latest) },
     { key: "upcoming", title: "Upcoming tournaments", items: rows.filter(later).sort(soonest) },
-    { key: "completed", title: "Completed tournaments", items: rows.filter((r) => done(r) && !isMine(r)).sort(latest), collapsed: true },
+    { key: "past", title: "Past tournaments", items: rows.filter((r) => done(r) && !played(r)).sort(latest), collapsed: true },
   ].filter((s) => s.items.length > 0);
 }

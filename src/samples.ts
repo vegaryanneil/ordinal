@@ -13,10 +13,12 @@ import { formatDateRange, todayIso } from "./shared/dates";
 // Seen as the demo player Isaac Ito (isaac@courtside.test):
 //   Your active       Winter Smash Open (the main demo, linked to his player profile)
 //   Playing now       Metro League Night (in progress today, he isn't in it)
-//   Your past         Fall Classic (played, linked to his player profile)
+//   Completed         Turkey Trot Doubles, Fall Classic (he played both)
 //   Upcoming          Harbor City Championships (registered with Omar), Lakeside Spring Open, Founders Invitational (no dates yet)
-//   Completed         Summer Slam (Omar played it, Isaac didn't)
-// Seen as Omar Okafor, Summer Slam moves to "Your past" too.
+//   Past              Autumn Invitational, Summer Slam (finished, he didn't play)
+// Seen as Omar Okafor, Summer Slam and Autumn Invitational are Completed and the other two are Past.
+// Signed out, every finished tournament is Past. The demo director runs them all
+// but played in none, so for them every finished one is Past too.
 
 const ONE_TO_11: ScoringRules = { gamesToWin: 1, pointsToWin: 11, winBy: 2 };
 
@@ -88,7 +90,7 @@ export interface SampleTournament {
 export function buildSamples(now = Date.now()): SampleTournament[] {
   const out: SampleTournament[] = [];
 
-  // 1. Finished two months ago. Isaac played (and is linked): "Your past" for him.
+  // 1. Finished two months ago. Isaac played (and is linked): "Completed" for him.
   {
     let s = base("fall-classic", "Fall Classic", "Cedar Park Racquet Club", now, -60, 2);
     s = addPlayers(s, [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(player));
@@ -99,12 +101,30 @@ export function buildSamples(now = Date.now()): SampleTournament[] {
     out.push({ state: play(s, morningIn(now, -60), 7), createdAt: now - 100 * DAY, links: [{ email: "isaac@courtside.test", playerId: ISAAC }] });
   }
 
-  // 2. Finished five months ago. Omar played, Isaac didn't: "Completed" for Isaac, "Your past" for Omar.
+  // 2. Finished five months ago. Omar played, Isaac didn't: "Past" for Isaac, "Completed" for Omar.
   {
     let s = base("summer-slam", "Summer Slam", "Riverside Pickleball Center", now, -150, 2, 6);
     s = addPlayers(s, [1, 13, 14, 15, 16, 17, 18, 19].map(player));
     s = addEvent(s, { id: "ss-md", name: "Men's Doubles Open", startsAt: "Sat 8:00 AM", format: "de", gfReset: false, rules: ONE_TO_11 }, [P(1, 13), P(15, 17), P(19, 14), P(16, 18)]);
     out.push({ state: play(s, morningIn(now, -150), 11), createdAt: now - 200 * DAY, links: [{ email: "omar@courtside.test", playerId: OMAR }] });
+  }
+
+  // 2b. Finished two weeks ago. Isaac played, Omar didn't: "Completed" for Isaac, "Past" for Omar.
+  {
+    let s = base("turkey-trot-doubles", "Turkey Trot Doubles", "Northside Community Courts", now, -14, 1, 3);
+    s = addPlayers(s, [0, 5, 6, 7, 8, 9, 10, 11].map(player));
+    s = addEvent(s, { id: "tt-md", name: "Men's Doubles 3.5", startsAt: "Sat 9:00 AM", format: "rr", rules: ONE_TO_11 }, [P(0, 5), P(6, 7), P(8, 9), P(10, 11)]);
+    out.push({ state: play(s, morningIn(now, -14), 31), createdAt: now - 45 * DAY, links: [{ email: "isaac@courtside.test", playerId: ISAAC }] });
+  }
+
+  // 2c. Finished a month ago. Omar played, Isaac didn't: "Past" for Isaac, "Completed" for Omar.
+  {
+    let s = base("autumn-invitational", "Autumn Invitational", "Lakeside Rec Center", now, -32, 2, 4);
+    s = addPlayers(s, [1, 2, 3, 4, 5, 6, 7, 8, 12, 13, 14, 15, 16, 17, 18, 19].map(player));
+    s = addEvent(s, { id: "ai-mx", name: "Mixed Doubles 4.0", startsAt: "Sat 8:30 AM", format: "se", thirdPlace: true, rules: ONE_TO_11 }, [
+      P(1, 2), P(3, 4), P(12, 13), P(14, 15), P(16, 17), P(18, 19), P(5, 6), P(7, 8),
+    ]);
+    out.push({ state: play(s, morningIn(now, -32), 37), createdAt: now - 70 * DAY, links: [{ email: "omar@courtside.test", playerId: OMAR }] });
   }
 
   // 3. Running today, nobody from the demo accounts in it: "Playing right now".

@@ -1,5 +1,6 @@
 // Types shared by the web app and the server.
 import type { FormatKind } from "../engine/formats";
+import type { MatchExplanation } from "./ors";
 import type { GameScore, Id, ScoringRules, Settings, TournamentState } from "../engine/types";
 import type { SiteRole, StaffRole, TournamentRole } from "./permissions";
 export type { Permission, SiteRole, StaffRole, TournamentRole } from "./permissions";
@@ -86,7 +87,7 @@ export interface BracketSignup {
   teamSize: number;
   players: number;
   /** Teams (or single players) in the bracket, in seed or sign-up order. */
-  teams: { names: string[]; needsPartner: boolean }[];
+  teams: { names: string[]; ratings?: OrsTag[]; needsPartner: boolean }[];
   /** drawn = a bracket with teams; open / closed = a division still taking (or done taking) registrations. */
   status: "drawn" | "open" | "closed";
 }
@@ -127,7 +128,14 @@ export interface OrsSummary {
   /** Matches that counted. */
   matches: number;
   lastPlayedAt: number | null;
+  /** ± uncertainty in rating points right now (grows with time off). */
+  deviation: number;
+  /** From volatility: "moving" = results have been surprising, so the rating is adapting faster; "steady" = consistent. */
+  trend: "moving" | "normal" | "steady";
 }
+
+/** A rating to show next to a name; null = not rated yet. */
+export type OrsTag = { rating: number; provisional: boolean } | null;
 
 export interface PlayerRatings {
   doubles: OrsSummary | null;
@@ -145,7 +153,7 @@ export interface OrsHistoryEntry {
   after: number;
   change: number;
   counted: boolean;
-  /** Why it didn't count: "gap" (favorite 0.5+ higher won) or "no_points". */
+  /** Why it didn't count: "no_points". */
   reason: string | null;
   partner: string | null;
   opponents: string;
@@ -156,8 +164,10 @@ export interface OrsHistoryEntry {
   /** Side ratings (average for doubles) going in. */
   mySide: number;
   theirSide: number;
-  /** Share of points you were expected to win (0–1). */
+  /** Expected outcome (0–1): mostly share of points, partly the win. */
   expected: number;
+  /** Everything that went into the change (null for matches rated before explanations existed). */
+  why: MatchExplanation | null;
 }
 
 export interface RatingsMe {
@@ -223,6 +233,8 @@ export interface RegistrationSettings {
 
 export interface PublicTeam {
   names: string[];
+  /** ORS for each name (doubles or singles, to match the division). */
+  ratings?: OrsTag[];
   confirmed: boolean;
   needsPartner: boolean;
 }
@@ -293,6 +305,8 @@ export interface MyRegistration {
 }
 
 export interface AdminMember {
+  /** ORS for the division's kind; null = not rated yet. */
+  ors?: OrsTag;
   memberId: Id;
   role: "captain" | "partner";
   userId: Id | null;

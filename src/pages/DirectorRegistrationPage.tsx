@@ -1,3 +1,4 @@
+import { RatingTag } from "../ui/Ratings";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "../nav";
 import { FORMAT_LABELS, type FormatKind } from "../engine/formats";
@@ -473,7 +474,8 @@ function EntryRow({
           <div key={m.memberId}>
             {m.status === "accepted" ? (
               <>
-                {m.name} <span className="muted small">{m.email}</span>{" "}
+                {m.name}
+                <RatingTag tag={m.ors} /> <span className="muted small">{m.email}</span>{" "}
                 {m.paid ? (
                   <span className="ok small">✓ paid</span>
                 ) : (
