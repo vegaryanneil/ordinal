@@ -240,6 +240,7 @@ code {
   display: flex;
   gap: 2px;
   overflow-x: auto;
+  position: relative;
   scrollbar-width: none;
 }
 .tabs a,
@@ -264,6 +265,25 @@ code {
   color: var(--accent);
   border-bottom-color: var(--accent);
   font-weight: 600;
+}
+.tabs.fade-right {
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+.tabs.fade-left {
+  mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+}
+.tabs.fade-left.fade-right {
+  mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+}
+.court-help {
+  margin: 4px 0 12px;
+}
+.court-help summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.court-help p {
+  margin: 6px 0;
 }
 .tabs.sub {
   border-bottom: 1px solid var(--border);

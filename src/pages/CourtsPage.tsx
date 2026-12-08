@@ -112,11 +112,25 @@ export function CourtsPage() {
           </Link>
         </div>
       </div>
-      {board && (
-        <p className="muted small board-hint">
-          <strong>Court board:</strong> drag a match onto a court to call it there. Drop it on a busy court to swap (or, from the queue, to send that court&apos;s match
-          back to the queue). Drag a match to the queue to take it off its court. On a phone, tap <em>Move</em> and then choose a court.
-        </p>
+      {(board || (isDirector && !tv)) && (
+        <details className="court-help">
+          <summary className="muted small">
+            {board ? "How the court board works" : "Dispatch rules"}
+            {isDirector && !tv && <> · auto-dispatch is <strong>{state.settings.autoDispatch ? "on" : "off"}</strong></>}
+          </summary>
+          {board && (
+            <p className="muted small board-hint">
+              <strong>Court board:</strong> drag a match onto a court to call it there. Drop it on a busy court to swap (or, from the queue, to send that court&apos;s match
+              back to the queue). Drag a match to the queue to take it off its court. On a phone, tap <em>Move</em> and then choose a court.
+            </p>
+          )}
+          {isDirector && !tv && (
+            <p className="muted small">
+              Auto-dispatch is <strong>{state.settings.autoDispatch ? "on" : "off"}</strong>: {state.settings.autoDispatch ? "free courts are filled as soon as a score is entered" : "use “Send to court” on each match"}.
+              Players get at least {state.settings.restMinutes} min rest and are never put on two courts at once.
+            </p>
+          )}
+        </details>
       )}
       {picked && (
         <div className="card pick-bar" role="status">
@@ -130,12 +144,6 @@ export function CourtsPage() {
             Cancel
           </button>
         </div>
-      )}
-      {isDirector && !tv && (
-        <p className="muted small">
-          Auto-dispatch is <strong>{state.settings.autoDispatch ? "on" : "off"}</strong>: {state.settings.autoDispatch ? "free courts are filled as soon as a score is entered" : "use “Send to court” on each match"}.
-          Players get at least {state.settings.restMinutes} min rest and are never put on two courts at once.
-        </p>
       )}
 
       <div className="court-grid">

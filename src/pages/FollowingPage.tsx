@@ -6,7 +6,7 @@ import type { PublicDivision, RegistrationOverview } from "../shared/api";
 import { api } from "../store";
 import { estimateWaits, eventHold, startLabel } from "../engine/scheduler";
 import { useStore } from "../store";
-import { EmptyState, FollowEventButton, FollowStar, MatchCard, TeamName } from "../ui/components";
+import { EmptyState, FollowEventButton, FollowStar, MatchCard, TeamName, formatMinutes } from "../ui/components";
 import { eventProgress, playerMatches, sortForPlayer } from "../ui/helpers";
 
 // Following works without an account: the list lives on this device. A share
@@ -201,7 +201,7 @@ export function FollowingPage() {
                   {current ? (
                     <>
                       <MatchCard v={current} showEvent highlightPlayer={pid} />
-                      {eta !== undefined && <p className="muted small eta">Estimated start: ~{eta} min</p>}
+                      {eta !== undefined && <p className="muted small eta">Estimated start: ~{formatMinutes(eta)}</p>}
                     </>
                   ) : last ? (
                     <>

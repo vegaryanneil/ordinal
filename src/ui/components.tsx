@@ -114,9 +114,19 @@ export function TeamName({ teamId, fallback }: { teamId: Resolved; fallback?: st
   );
 }
 
+/** "45 min", "1 h 5 min", "3 h", "2 d 4 h". */
+export function formatMinutes(mins: number) {
+  const m = Math.max(0, Math.round(mins));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+  const d = Math.floor(h / 24);
+  return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
+}
+
 export function minutesAgo(now: number, t: number) {
   const m = Math.max(0, Math.round((now - t) / 60_000));
-  return m === 0 ? "just now" : `${m} min ago`;
+  return m === 0 ? "just now" : `${formatMinutes(m)} ago`;
 }
 
 export function roundLabel(v: MatchView, totalWRounds?: number): string {
@@ -238,7 +248,7 @@ export function MatchCard({
       {r && v.status === "awaiting_confirm" && (
         <p className="note">
           Entered by {r.submittedBy} {minutesAgo(now, r.submittedAt)}. Auto-confirms in{" "}
-          {Math.max(0, state.settings.autoConfirmMinutes - Math.round((now - r.submittedAt) / 60_000))} min unless disputed.
+          {formatMinutes(state.settings.autoConfirmMinutes - (now - r.submittedAt) / 60_000)} unless disputed.
         </p>
       )}
       {r && v.status === "disputed" && <p className="note warn">Disputed: {r.note}. A director will sort it out.</p>}

@@ -2,7 +2,7 @@ import { FlyerCard, SponsorsSection } from "../ui/promo";
 import { Link } from "../nav";
 import { estimateWaits } from "../engine/scheduler";
 import { useStore } from "../store";
-import { MatchCard } from "../ui/components";
+import { MatchCard, formatMinutes } from "../ui/components";
 import { eventProgress, playerMatches, sortForPlayer } from "../ui/helpers";
 
 export function HomePage() {
@@ -15,6 +15,9 @@ export function HomePage() {
   const me = viewer.role === "player" ? viewer.playerId : null;
   const myMatches = me ? sortForPlayer(playerMatches(state, resolver, me)).filter((v) => v.status !== "final" && v.status !== "waiting") : [];
   const waits = estimateWaits(state, 20, now);
+  // Once play starts, live matches matter more than the flyer: move it below the brackets.
+  const underway = onCourt.length > 0 || resolver.allMatches().some((v) => v.status === "final");
+  const flyer = state.flyer && <FlyerCard flyer={state.flyer} tournament={state.name} compact />;
 
   return (
     <section>
@@ -26,7 +29,7 @@ export function HomePage() {
               {myMatches.map((v) => (
                 <div key={v.def.id}>
                   <MatchCard v={v} showEvent highlightPlayer={me} />
-                  {v.status === "ready" && waits.has(v.def.id) && <p className="muted small eta">Estimated start: ~{waits.get(v.def.id)} min</p>}
+                  {v.status === "ready" && waits.has(v.def.id) && <p className="muted small eta">Estimated start: ~{formatMinutes(waits.get(v.def.id)!)}</p>}
                 </div>
               ))}
             </div>
@@ -44,7 +47,7 @@ export function HomePage() {
         </Link>
       )}
 
-      {state.flyer && <FlyerCard flyer={state.flyer} tournament={state.name} compact />}
+      {!underway && flyer}
 
       <div className="page-head">
         <h2>On court now</h2>
@@ -94,6 +97,8 @@ export function HomePage() {
           );
         })}
       </ul>
+
+      {underway && flyer}
 
       <SponsorsSection sponsors={state.sponsors} />
 

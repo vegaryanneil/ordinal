@@ -157,6 +157,37 @@ function Toasts() {
   );
 }
 
+/** Main tab bar. On narrow screens it scrolls sideways: keep the active tab in view and fade whichever edge has more tabs. */
+function ScrollTabs({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const nav = ref.current;
+    if (!nav) return;
+    const update = () => setEdges({ left: nav.scrollLeft > 2, right: nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2 });
+    update();
+    nav.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      nav.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  useEffect(() => {
+    const nav = ref.current;
+    const active = nav?.querySelector<HTMLElement>("a.active");
+    if (!nav || !active) return;
+    const { offsetLeft: l, offsetWidth: w } = active;
+    if (l < nav.scrollLeft || l + w > nav.scrollLeft + nav.clientWidth) nav.scrollTo({ left: l - (nav.clientWidth - w) / 2, behavior: "smooth" });
+  }, [pathname]);
+  return (
+    <nav ref={ref} className={`tabs${edges.left ? " fade-left" : ""}${edges.right ? " fade-right" : ""}`} aria-label="Main">
+      {children}
+    </nav>
+  );
+}
+
 function TournamentLayout() {
   const { state, viewer, me } = useStore();
   const club = me.club;
@@ -187,7 +218,7 @@ function TournamentLayout() {
           <AccountMenu />
         </div>
         <div className="topbar-row">
-          <nav className="tabs" aria-label="Main">
+          <ScrollTabs>
             <NavLink to="/" end>
               Home
             </NavLink>
@@ -196,7 +227,7 @@ function TournamentLayout() {
             <NavLink to="/courts">Courts</NavLink>
             <NavLink to="/register">Register</NavLink>
             {viewer.role === "director" && <NavLink to="/director">Director</NavLink>}
-          </nav>
+          </ScrollTabs>
           <GlobalSearch />
         </div>
       </header>

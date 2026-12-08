@@ -5,7 +5,7 @@ import { Link } from "../nav";
 import { api } from "../session";
 import type { CheckInWaitInfo } from "../shared/api";
 import { useStore } from "../store";
-import { EmptyState } from "../ui/components";
+import { EmptyState, formatMinutes } from "../ui/components";
 
 // Check-in desk: mark players present, see who is holding up a ready match,
 // and turn on "require check-in" so the dispatcher skips teams that aren't here.
@@ -140,7 +140,7 @@ export function CheckInPage() {
                       <Link to={`/events/${encodeURIComponent(v.def.eventId)}?match=${encodeURIComponent(matchId)}`}>
                         {ev?.name} #{v.def.number}
                       </Link>{" "}
-                      · waiting {Math.max(0, Math.round((now - since) / 60_000))} min
+                      · waiting {formatMinutes((now - since) / 60_000)}
                     </span>
                   </div>
                   <button type="button" className="btn small primary" onClick={() => checkIn(missing.map((w) => w.playerId))}>

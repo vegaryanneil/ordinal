@@ -6,7 +6,7 @@ import type { PlayerProfile } from "../shared/api";
 import { MedalCounts } from "./ProfilePage";
 import { estimateWaits } from "../engine/scheduler";
 import { useStore } from "../store";
-import { EmptyState, FollowStar, MatchCard } from "../ui/components";
+import { EmptyState, FollowStar, MatchCard, formatMinutes } from "../ui/components";
 import { playerEventState, playerMatches, sortForPlayer, teamsOfPlayer } from "../ui/helpers";
 import { OrsExplainer, PlayerRatingBadges } from "../ui/Ratings";
 
@@ -110,7 +110,7 @@ export function PlayerPage() {
           {live.map((v) => (
             <div key={v.def.id}>
               <MatchCard v={v} showEvent highlightPlayer={playerId} />
-              {v.status === "ready" && waits.has(v.def.id) && <p className="muted small eta">Estimated start: ~{waits.get(v.def.id)} min</p>}
+              {v.status === "ready" && waits.has(v.def.id) && <p className="muted small eta">Estimated start: ~{formatMinutes(waits.get(v.def.id)!)}</p>}
             </div>
           ))}
         </div>
