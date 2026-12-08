@@ -3480,25 +3480,12 @@ html[data-contrast="high"] .lp-final :focus-visible {
 .find-q {
   grid-column: 1 / -1;
 }
-.find-kinds {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
-}
-.find-kinds .row {
-  flex-wrap: wrap;
-}
 .find-open {
   align-self: end;
 }
 .find-more {
   font-size: 0.875rem;
   padding-left: 13px;
-}
-.find-help {
-  grid-column: 1 / -1;
-  margin: 0;
 }
 .find-results-head {
   display: flex;

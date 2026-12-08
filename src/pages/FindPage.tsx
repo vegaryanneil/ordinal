@@ -1,24 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
-import type { BracketKind } from "../shared/achievements";
 import { formatMoney, type ClubCard, type DiscoverDivision, type DiscoverEvent } from "../shared/api";
 import { cityState, formatAddress, stateName } from "../shared/address";
 import { timingOf, todayIso } from "../shared/dates";
 import { ClubBadge } from "./ClubPages";
 
-// /find — the public event finder: search every tournament by name, place, club,
-// dates, bracket type and skill level; and follow clubs to hear when they open
-// registration. Filters live in the URL, so a search can be shared or bookmarked.
+// /find — the public event finder: search every tournament by name, venue,
+// address or club, filter by state, city and dates; and follow clubs to hear when
+// they open registration. Filters live in the URL, so a search can be shared or bookmarked.
 
 type Res<T> = ({ ok: true } & T) | { ok: false; error: string };
 type When = "upcoming" | "30" | "90" | "past" | "all";
 
-const KINDS: { id: BracketKind; label: string }[] = [
-  { id: "doubles", label: "Doubles" },
-  { id: "mixed", label: "Mixed" },
-  { id: "singles", label: "Singles" },
-];
 const WHEN_LABEL: Record<When, string> = {
   upcoming: "Upcoming and in progress",
   "30": "Next 30 days",
@@ -32,23 +26,6 @@ const addDays = (iso: string, n: number) => {
   d.setDate(d.getDate() + n);
   return d.toISOString().slice(0, 10);
 };
-
-/** Skill level written in a division's name, e.g. "Mixed Doubles 3.5" → 3.5. */
-const levelInName = (name: string) => {
-  const m = name.match(/\b([1-7]\.\d{1,2})\b/);
-  return m ? Number(m[1]) : null;
-};
-
-/**
- * Does this division suit a player rated `r`? Its eligibility limits decide when it
- * has them; otherwise a level in its name (3.5) suits ratings from half a point
- * below to just above it. Divisions with neither ("Open") suit everyone.
- */
-export function divisionFits(d: DiscoverDivision, r: number): boolean {
-  if (d.minRating !== null || d.maxRating !== null) return (d.minRating === null || r >= d.minRating) && (d.maxRating === null || r <= d.maxRating);
-  const level = levelInName(d.name);
-  return level === null || (r >= level - 0.5 && r <= level + 0.24);
-}
 
 function inWindow(e: DiscoverEvent, when: When, today: string) {
   const timing = timingOf(e.startDate, e.endDate, today);
@@ -75,10 +52,10 @@ function DivisionChip({ d, currency }: { d: DiscoverDivision; currency: string }
   );
 }
 
-function EventCard({ e, today, matching }: { e: DiscoverEvent; today: string; matching: DiscoverDivision[] }) {
+function EventCard({ e, today }: { e: DiscoverEvent; today: string }) {
   const timing = timingOf(e.startDate, e.endDate, today);
   const path = `/t/${encodeURIComponent(e.id)}`;
-  const shown = matching.length ? matching : e.divisions;
+  const shown = e.divisions;
   return (
     <li className="card find-card">
       <div className="find-card-head">
@@ -178,11 +155,7 @@ export function FindPage() {
 
   const q = params.get("q") ?? "";
   const when = (params.get("when") as When) || "upcoming";
-  const kinds = (params.get("type") ?? "").split(",").filter(Boolean) as BracketKind[];
-  const ratingText = params.get("rating") ?? "";
-  const rating = ratingText && !Number.isNaN(Number(ratingText)) ? Number(ratingText) : null;
   const openOnly = params.get("open") === "1";
-  const club = params.get("club") ?? "";
   const place = (params.get("state") ?? "").toUpperCase();
   const city = params.get("city") ?? "";
 
@@ -209,16 +182,13 @@ export function FindPage() {
     const needle = q.trim().toLowerCase();
     return events
       .map((e) => {
-        const matching = e.divisions.filter((d) => (!kinds.length || kinds.includes(d.kind)) && (rating === null || divisionFits(d, rating)));
-        return { e, matching };
+        return { e };
       })
-      .filter(({ e, matching }) => {
+      .filter(({ e }) => {
         if (!inWindow(e, when, today)) return false;
         if (openOnly && !(e.registrationOpen && timingOf(e.startDate, e.endDate, today) !== "completed")) return false;
-        if (club && e.club?.slug !== club) return false;
         if (place && e.address?.state !== place) return false;
         if (city && cityState(e.address).toLowerCase() !== city.toLowerCase()) return false;
-        if ((kinds.length || rating !== null) && !matching.length) return false;
         const where = e.address ? [formatAddress(e.address), stateName(e.address.state)] : [];
         if (needle && ![e.name, e.venue, e.club?.name ?? "", e.dates, ...where].some((s) => s.toLowerCase().includes(needle))) return false;
         return true;
@@ -228,7 +198,7 @@ export function FindPage() {
         const y = b.e.startDate ?? "9999";
         return when === "past" ? y.localeCompare(x) : x.localeCompare(y) || Number(a.e.isDemo) - Number(b.e.isDemo);
       });
-  }, [events, q, when, kinds.join(), rating, openOnly, club, place, city, today]);
+  }, [events, q, when, openOnly, place, city, today]);
 
   // States and cities that have tournaments in the chosen time window, with how many.
   const places = useMemo(() => {
@@ -260,7 +230,7 @@ export function FindPage() {
     notify(data.following ? `Following ${c.name}. We'll email you when it opens registration.` : `Unfollowed ${c.name}`);
   };
 
-  const filtersOn = !!(q || kinds.length || rating !== null || openOnly || club || place || city || when !== "upcoming");
+  const filtersOn = !!(q || openOnly || place || city || when !== "upcoming");
 
   return (
     <section className="find">
@@ -331,58 +301,9 @@ export function FindPage() {
             ))}
           </select>
         </label>
-        <label>
-          <span>Your rating</span>
-          <input
-            type="number"
-            inputMode="decimal"
-            step="0.25"
-            min="1"
-            max="8"
-            value={ratingText}
-            placeholder="e.g. 3.5"
-            aria-describedby="rating-help"
-            onChange={(e) => set("rating", e.target.value || null)}
-          />
-        </label>
-        {clubs.length > 0 && (
-          <label>
-            <span>Club</span>
-            <select value={club} onChange={(e) => set("club", e.target.value || null)}>
-              <option value="">Any club</option>
-              {clubs.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <fieldset className="find-kinds">
-          <legend>Type</legend>
-          <div className="row gap">
-            {KINDS.map((k) => {
-              const on = kinds.includes(k.id);
-              return (
-                <button
-                  key={k.id}
-                  type="button"
-                  className={`court-chip ${on ? "on" : ""}`}
-                  aria-pressed={on}
-                  onClick={() => set("type", (on ? kinds.filter((x) => x !== k.id) : [...kinds, k.id]).join(",") || null)}
-                >
-                  {k.label}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
         <label className="check-row find-open">
           <input type="checkbox" checked={openOnly} onChange={(e) => set("open", e.target.checked ? "1" : null)} /> Registration open only
         </label>
-        <p id="rating-help" className="muted small find-help">
-          With a rating, you&apos;ll see divisions whose skill limits include it, or whose name says a level close to it.
-        </p>
       </form>
 
       {error && (
@@ -400,11 +321,11 @@ export function FindPage() {
         )}
       </div>
       {events && !results.length ? (
-        <p className="empty">No tournaments match. Try a wider date range or another place, or clear the rating or type.</p>
+        <p className="empty">No tournaments match. Try a wider date range or another place.</p>
       ) : (
         <ul className="find-list">
-          {results.map(({ e, matching }) => (
-            <EventCard key={e.id} e={e} today={today} matching={kinds.length || rating !== null ? matching : []} />
+          {results.map(({ e }) => (
+            <EventCard key={e.id} e={e} today={today} />
           ))}
         </ul>
       )}
