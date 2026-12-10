@@ -1,3 +1,4 @@
+import { Loading } from "../ui/Loading";
 import { US_STATES, cityState, emptyAddress, type Address } from "../shared/address";
 import { useEffect, useState } from "react";
 import { STANDARD_BRACKETS } from "../shared/standardBrackets";
@@ -210,7 +211,7 @@ export function TournamentsPage() {
         )}
       </div>
       {error && <p className="note error" role="alert">{error}</p>}
-      {!list && !error && <p className="muted">Loading…</p>}
+      {!list && !error && <Loading label="Finding tournaments…" />}
       {list && list.length === 0 && <p className="empty">No tournaments yet. {canCreate ? <Link to="/new">Create the first one</Link> : null}</p>}
       {user && !canCreate && (
         <p className="muted small">
@@ -333,7 +334,7 @@ export function NewTournamentPage() {
   const [busy, setBusy] = useState(false);
   const [standard, setStandard] = useState(true);
 
-  if (user === undefined) return <p className="muted">Loading…</p>;
+  if (user === undefined) return <Loading />;
   if (!user)
     return (
       <p className="empty">
@@ -403,7 +404,7 @@ export function SiteAccountPage() {
   const { user, siteRole, logout } = useSession();
   const { list } = useTournaments();
   const navigate = useNavigate();
-  if (user === undefined) return <p className="muted">Loading…</p>;
+  if (user === undefined) return <Loading />;
   if (!user)
     return (
       <p className="empty">

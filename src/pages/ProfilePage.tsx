@@ -1,3 +1,4 @@
+import { Loading } from "../ui/Loading";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "../nav";
 import { api, useSession } from "../session";
@@ -266,7 +267,7 @@ export function ProfilePage() {
         )}
       </div>
     );
-  if (!profile) return <p className="muted">Loading…</p>;
+  if (!profile) return <Loading />;
 
   return (
     <section className="profile">

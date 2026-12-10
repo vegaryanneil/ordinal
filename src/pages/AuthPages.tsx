@@ -1,3 +1,4 @@
+import { Loading } from "../ui/Loading";
 import { useEffect, useRef, useState } from "react";
 import { Link as SiteLink, useParams } from "react-router-dom";
 import { Link, useLocation, useNavigate } from "../nav";
@@ -443,7 +444,7 @@ export function DevMailPage() {
   }, []);
 
   if (error) return <p className="empty">{error}</p>;
-  if (!emails) return <p className="muted">Loading…</p>;
+  if (!emails) return <Loading />;
   return (
     <section className="dev-mail">
       <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>

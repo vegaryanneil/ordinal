@@ -53,6 +53,7 @@ import type { PaymentProvider } from "./payments";
 import type { PushService } from "./push";
 import { addStandardDivisions, expireHolds, setBirthDate, signupAlerts, signupSnapshot } from "./registration";
 import { mountMedia } from "./media";
+import { mountLeagues } from "./leagues";
 import { mountRegistration, mountStripeWebhook } from "./registrationRoutes";
 import { sendOffers } from "./waitlistOffers";
 import { discoverEvents, listClubs, setFollowClub } from "./discovery";
@@ -801,6 +802,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   );
 
   mountMedia(app, db, hub, { uploadsPerUser: opts.limits?.uploadsPerUser });
+  mountLeagues(app, db, { fail });
   mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail, sms, platformFeeCents: feeCents, partnerEmailsPerUser: opts.limits?.partnerEmailsPerUser });
 
   // ---- Push notifications (no account needed) ----

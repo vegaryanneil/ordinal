@@ -1,3 +1,4 @@
+import { Loading } from "../ui/Loading";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
@@ -93,7 +94,7 @@ export function NewClubPage() {
   const [form, setForm] = useState({ name: "", tagline: "", color: CLUB_COLORS[0] });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  if (user === undefined) return <p className="muted">Loading…</p>;
+  if (user === undefined) return <Loading />;
   if (!user) return <SignInFirst what="start a club" />;
   return (
     <section className="auth">
@@ -147,7 +148,7 @@ export function ClubPage() {
   useEffect(load, [load, user?.id]);
 
   if (error) return <p className="empty">{error}</p>;
-  if (!club) return <p className="muted">Loading…</p>;
+  if (!club) return <Loading />;
   const runs = club.myRole === "admin" || club.myRole === "director";
 
   return (
@@ -424,7 +425,7 @@ export function ClubJoinPage() {
   }, [path, user?.id]);
 
   if (error && !invite) return <p className="empty">{error}</p>;
-  if (!invite || user === undefined) return <p className="muted">Loading…</p>;
+  if (!invite || user === undefined) return <Loading />;
   return (
     <section className="auth">
       <div className="card form club-invite">

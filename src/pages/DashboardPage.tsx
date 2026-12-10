@@ -1,3 +1,4 @@
+import { Loading } from "../ui/Loading";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "../nav";
 import { api } from "../session";
@@ -415,7 +416,7 @@ export function DashboardPage() {
       </EmptyState>
     );
   if (error) return <EmptyState>{error}</EmptyState>;
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Loading label="Adding up the numbers…" />;
 
   const m = data.money;
   const r = data.registrations;

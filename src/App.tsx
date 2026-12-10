@@ -1,4 +1,6 @@
+import { Loading } from "./ui/Loading";
 import { PromoPage } from "./pages/PromoPage";
+import { LeaguePage, LeaguesPage, NewLeaguePage } from "./pages/LeaguePages";
 import { cityState } from "./shared/address";
 import { pickRating } from "./ui/Ratings";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -284,6 +286,9 @@ function SiteMenu({ owner }: { owner: boolean }) {
           <SiteLink to="/find" aria-current={current("/find")}>
             Find events
           </SiteLink>
+          <SiteLink to="/leagues" aria-current={current("/leagues")}>
+            Leagues
+          </SiteLink>
           {owner && (
             <SiteLink to="/admin" aria-current={current("/admin")}>
               Users &amp; roles
@@ -313,6 +318,9 @@ function SiteLayout() {
               </SiteLink>
               <SiteLink to="/find" className="btn small ghost" aria-current={location.pathname === "/find" ? "page" : undefined}>
                 Find events
+              </SiteLink>
+              <SiteLink to="/leagues" className="btn small ghost" aria-current={location.pathname.startsWith("/leagues") ? "page" : undefined}>
+                Leagues
               </SiteLink>
               {siteRole === "owner" && (
                 <SiteLink to="/admin" className="btn small ghost">
@@ -374,12 +382,16 @@ function TournamentRoot() {
                     <h1>Tournament not found</h1>
                     <p>It may have been deleted, or the link is wrong.</p>
                   </>
+                ) : status === "loading" ? (
+                  <Loading label="Getting the tournament ready…" />
                 ) : (
                   <p>{message}</p>
                 )}
-                <p>
-                  <SiteLink to="/tournaments">See all tournaments</SiteLink>
-                </p>
+                {status !== "loading" && (
+                  <p>
+                    <SiteLink to="/tournaments">See all tournaments</SiteLink>
+                  </p>
+                )}
               </div>
             </main>
           </div>
@@ -398,7 +410,7 @@ function TournamentRoot() {
 function RequireAccount({ children }: { children?: React.ReactNode }) {
   const { user, guest } = useSession();
   const location = useRRLocation();
-  if (user === undefined) return null; // still checking; avoids a flash of the sign-in page
+  if (user === undefined) return <Loading />; // still checking; avoids a flash of the sign-in page
   if (!user && !guest) return <Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash, gated: true }} />;
   return <>{children ?? <Outlet />}</>;
 }
@@ -441,6 +453,9 @@ const router = createBrowserRouter([
             children: [
               { path: "/tournaments", element: <TournamentsPage /> },
               { path: "/find", element: <FindPage /> },
+              { path: "/leagues", element: <LeaguesPage /> },
+              { path: "/leagues/new", element: <NewLeaguePage /> },
+              { path: "/leagues/:id", element: <LeaguePage /> },
               { path: "/u/:id", element: <ProfilePage /> },
               { path: "/new", element: <NewTournamentPage /> },
               { path: "/account", element: <SiteAccountPage /> },

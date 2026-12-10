@@ -1,3 +1,4 @@
+import { Loading } from "../ui/Loading";
 import { emptyAddress } from "../shared/address";
 import { CLUB_ROLE_LABELS } from "../shared/clubs";
 import { useEffect, useState } from "react";
@@ -95,7 +96,7 @@ export function TournamentSettingsPage() {
           remove them. <strong>Co-Tournament Directors</strong> run the day: scores, courts, brackets and check-in.
         </p>
         {directors === null ? (
-          <p className="muted">Loading…</p>
+          <Loading inline label="Loading directors…" />
         ) : (
           <ul className="plain-list">
             {directors.map((d) => {

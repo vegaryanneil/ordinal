@@ -94,6 +94,31 @@ demo player accounts aren't registered, so you can try the whole flow:
 register, invite, pay in test mode, accept as the partner, then draw as the
 director.
 
+**Seeding.** Directors can auto-seed a division by team DUPR, team ORS, or the
+higher of each player's two (Director → Registration). Teams with an unrated
+player or no partner go last; ▲▼ adjusts the order before the draw.
+
+**Moneyball divisions.** Any division can pay prize money: a share of its
+division fees (not the tournament entry fee) builds a pool, split between up
+to three places. Players see the pool on the sign-up card. Drawing the bracket
+locks the pool onto it, and each medal shows the team's winnings. Ordinal
+doesn't pay winners; the director does.
+
+## Leagues
+
+Weekly league nights live at `/leagues`. An organizer (the club's admins and
+directors, or a site-wide Tournament Director) sets up a season: day and time,
+first night, number of weeks, courts, rounds per night and the player limit.
+Players join from the league page, or the organizer adds them by account email.
+
+Each night the organizer checks in who showed up and Ordinal builds
+rotating-partner doubles rounds: new partners and opponents as much as
+possible, with sit-outs shared fairly when there are more players than court
+spots. Players in a game, or the organizer, enter its score. Standings rank
+players by games won, then point difference, then points scored. Once a night
+is finished only organizers can fix its scores. Leagues are free for now (no
+league fees).
+
 ## Deploying (Fly.io test server)
 
 The test server is `fly.toml` + `Dockerfile`: one always-on machine in `iad`

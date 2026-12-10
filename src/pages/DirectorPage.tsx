@@ -1,3 +1,4 @@
+import { Loading } from "../ui/Loading";
 import { PlayerRatingTag } from "../ui/Ratings";
 import { useEffect, useState } from "react";
 import { Link } from "../nav";
@@ -198,7 +199,7 @@ export function DirectorPage() {
         onChange={(e) => setRosterFilter(e.target.value)}
       />
       {roster === null ? (
-        <p className="muted">Loading…</p>
+        <Loading inline label="Loading players…" />
       ) : (
         <table className="standings card roster">
           <thead>

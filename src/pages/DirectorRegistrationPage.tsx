@@ -1,3 +1,4 @@
+import { Loading } from "../ui/Loading";
 import { PrizeEditor, PrizeLine } from "../ui/Prize";
 import { RatingTag } from "../ui/Ratings";
 import { useCallback, useEffect, useState } from "react";
@@ -40,7 +41,7 @@ export function DirectorRegistrationPage() {
 
   if (!isDirector)
     return <EmptyState>{me.user ? "Your account isn't a director for this tournament." : <>Directors need to <Link to="/login">sign in</Link>.</>}</EmptyState>;
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Loading label="Loading registration…" />;
 
   const call = async <T,>(method: string, path: string, body?: unknown): Promise<Res<T>> => {
     const { data: out } = await api<Res<T>>(method, path, body ?? {});

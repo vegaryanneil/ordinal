@@ -1,3 +1,4 @@
+import { Loading } from "../ui/Loading";
 import { PrizeLine } from "../ui/Prize";
 import { FlyerCard, SponsorsSection } from "../ui/promo";
 import { eventGroupOf, STANDARD_EVENTS } from "../shared/standardBrackets";
@@ -100,7 +101,7 @@ export function RegisterPage() {
   }, [paidOrder, mine]);
 
   if (error) return <EmptyState>{error}</EmptyState>;
-  if (!overview) return <p className="muted">Loading…</p>;
+  if (!overview) return <Loading label="Loading divisions…" />;
   const { settings } = overview;
 
   const pay = async () => {
@@ -624,7 +625,7 @@ export function InvitePage() {
   }, [token]);
 
   if (error) return <EmptyState>{error}</EmptyState>;
-  if (!info) return <p className="muted">Loading…</p>;
+  if (!info) return <Loading />;
 
   const respond = async (action: "accept" | "decline") => {
     const { data } = await api<Res>("POST", `/api/invites/${encodeURIComponent(token)}`, { action });
@@ -701,7 +702,7 @@ export function TestPayPage() {
   }, [orderId]);
 
   if (error) return <EmptyState>{error}</EmptyState>;
-  if (!order) return <p className="muted">Loading…</p>;
+  if (!order) return <Loading />;
 
   const act = async (action: "pay" | "cancel") => {
     setBusy(true);

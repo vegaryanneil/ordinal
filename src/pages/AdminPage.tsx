@@ -1,3 +1,4 @@
+import { Loading } from "../ui/Loading";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "../nav";
 import { api, useSession } from "../session";
@@ -33,7 +34,7 @@ export function AdminPage() {
     return () => clearTimeout(t);
   }, [q, siteRole, load]);
 
-  if (user === undefined) return <p className="muted">Loading…</p>;
+  if (user === undefined) return <Loading />;
   if (siteRole !== "owner") return <p className="empty">Only the site owner can manage users and roles.</p>;
 
   const setRole = async (u: AdminUser, value: string) => {
@@ -67,7 +68,7 @@ export function AdminPage() {
       </div>
       <input type="search" className="admin-search" placeholder="Search by name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search users" />
       {error && <p className="note error" role="alert">{error}</p>}
-      {!users && !error && <p className="muted">Loading…</p>}
+      {!users && !error && <Loading inline label="Loading accounts…" />}
       {users && users.length === 0 && <p className="muted">No users match.</p>}
       {users && users.length > 0 && (
         <ul className="event-list">

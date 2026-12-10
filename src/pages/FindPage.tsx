@@ -322,7 +322,7 @@ export function FindPage() {
       )}
 
       <div className="find-results-head">
-        <h2 aria-live="polite">{events ? `${results.length} ${results.length === 1 ? "tournament" : "tournaments"}` : "Loading…"}</h2>
+        <h2 aria-live="polite">{events ? `${results.length} ${results.length === 1 ? "tournament" : "tournaments"}` : "Finding tournaments…"}</h2>
         {filtersOn && (
           <button type="button" className="btn small ghost" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
             Clear filters
