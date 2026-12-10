@@ -4444,3 +4444,107 @@ h3.reg-group-title {
   margin-top: 3px;
   flex-shrink: 0;
 }
+.delete-blockers {
+  margin: 4px 0 8px;
+  padding-left: 22px;
+}
+.delete-blockers li {
+  margin: 4px 0;
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lp-deleted {
+  max-width: 1120px;
+  margin: 16px auto 0;
+  padding: 12px 16px;
+}
+
+/* ---- Director guide ---- */
+.guide {
+  max-width: 760px;
+  margin: 0 auto;
+  line-height: 1.55;
+}
+.guide h1 {
+  margin: 8px 0 4px;
+}
+.guide-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding: 10px 16px;
+  margin: 16px 0 28px;
+}
+.guide-section {
+  margin-bottom: 36px;
+  scroll-margin-top: 80px;
+}
+.guide-steps {
+  list-style: none;
+  counter-reset: step;
+  padding: 0;
+  margin: 0;
+}
+.guide-steps li {
+  counter-increment: step;
+  position: relative;
+  padding: 0 0 18px 48px;
+}
+.guide-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.guide-steps h3 {
+  margin: 4px 0 2px;
+  font-size: 1.05rem;
+}
+.guide-steps p {
+  margin: 0;
+}
+.guide-filter {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.guide-filter input {
+  width: 100%;
+}
+.guide-topic h3 {
+  font-size: 1rem;
+  margin: 20px 0 8px;
+  color: var(--muted);
+}
+.guide-faq {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  margin-bottom: 8px;
+}
+.guide-faq summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-weight: 600;
+}
+.guide-answer {
+  padding: 0 16px 12px;
+}
+.guide-answer p,
+.guide-answer ul {
+  margin: 0 0 8px;
+}
+.guide-answer ul {
+  padding-left: 22px;
+}

@@ -5,7 +5,7 @@ import * as RR from "react-router-dom";
 // short paths like "/events/x"; these wrappers add the tournament prefix, so a
 // page works the same in any tournament. Site-wide pages are left alone.
 
-const SITE_PATHS = ["/login", "/signup", "/new", "/admin", "/invite/", "/pay/", "/t/", "/clubs/", "/terms", "/privacy", "/text-terms", "/prize-rules"];
+const SITE_PATHS = ["/login", "/signup", "/new", "/admin", "/invite/", "/pay/", "/t/", "/clubs/", "/terms", "/privacy", "/text-terms", "/prize-rules", "/guide"];
 
 export const TidContext = createContext<string | null>(null);
 

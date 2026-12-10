@@ -68,6 +68,8 @@ export interface Me {
   role: TournamentRole;
   /** Any staff role here (owner, director or co-director): runs the day. */
   isDirector: boolean;
+  /** Runs events anywhere: site owner or Tournament Director, any club role, or staff of any tournament. Shows the director guide. */
+  runsEvents?: boolean;
   playerId: Id | null;
   /** Clubs the signed-in user belongs to. */
   clubs?: MyClub[];
@@ -365,6 +367,11 @@ export interface MyRegistration {
   owedCents: number;
   orders: MyOrder[];
   currency: string;
+}
+
+/** Whether an account can be deleted now, and if not, what to do first. */
+export interface AccountDeletionCheck {
+  blockers: string[];
 }
 
 export interface AdminMember {

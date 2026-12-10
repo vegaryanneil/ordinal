@@ -40,6 +40,8 @@ interface Session {
   user: PublicUser | null | undefined;
   /** Site-wide role: owner, director (may create tournaments) or null. */
   siteRole: SiteRole;
+  /** Runs events somewhere (see Me.runsEvents): shows the director guide. */
+  runsEvents: boolean;
   /** Clubs the signed-in user belongs to. */
   clubs: MyClub[];
   /** May create tournaments: a site-wide Tournament Director, or an admin/director of a club. */
@@ -64,6 +66,7 @@ const Ctx = createContext<Session | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null | undefined>(undefined);
   const [siteRole, setSiteRole] = useState<SiteRole>(null);
+  const [runsEvents, setRunsEvents] = useState(false);
   const [mail, setMail] = useState<Me["mail"]>(null);
   const [clubs, setClubs] = useState<MyClub[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -84,12 +87,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setUser(data && "user" in data ? data.user : null);
       setGuest(!!data?.guest);
       setSiteRole(data?.siteRole ?? null);
+      setRunsEvents(!!data?.runsEvents);
       setMail(data?.mail ?? null);
       setClubs(data?.clubs ?? []);
     } catch {
       setUser(null);
       setGuest(false);
       setSiteRole(null);
+      setRunsEvents(false);
       setClubs([]);
     }
   }, []);
@@ -136,7 +141,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   const canCreate = canCreateTournaments(siteRole) || clubs.some((c) => c.role !== "staff");
-  return <Ctx.Provider value={{ user, siteRole, clubs, canCreate, mail, login, signup, logout, guest, continueAsGuest, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, siteRole, runsEvents, clubs, canCreate, mail, login, signup, logout, guest, continueAsGuest, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;
 }
 
 export function useSession(): Session {

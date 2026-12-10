@@ -1,0 +1,569 @@
+import { useMemo, useState, type ReactNode } from "react";
+import { Link as SiteLink } from "react-router-dom";
+import { useSession } from "../session";
+import { Loading } from "../ui/Loading";
+import { LEGAL_PATHS } from "../shared/legal";
+import { DEMO_TOURNAMENT_ID } from "../shared/api";
+
+// The director's quick start guide and FAQ (/guide). Only for signed-in people who run
+// events: site Tournament Directors and owners, club admins, directors and staff, and
+// anyone on a tournament's staff (see `runsEvents` in /api/me). Everyone else gets a
+// short note instead. Loaded as its own chunk, so it isn't in the main app bundle.
+
+type Faq = { q: string; a: ReactNode; topic: Topic };
+type Topic = "Setting up" | "Registration and payments" | "Brackets and seeding" | "Game day" | "Players and alerts" | "Staff, clubs and leagues";
+const TOPICS: Topic[] = ["Setting up", "Registration and payments", "Brackets and seeding", "Game day", "Players and alerts", "Staff, clubs and leagues"];
+
+const FAQS: Faq[] = [
+  // ---- Setting up
+  {
+    topic: "Setting up",
+    q: "How many tournaments can I create?",
+    a: <p>Up to 10 per account. Delete an old one (Director › Tournament settings) to make room.</p>,
+  },
+  {
+    topic: "Setting up",
+    q: "Should I create the tournament under my club or with no club?",
+    a: (
+      <p>
+        Under a club if you have one. The club&apos;s admins and directors become Tournament Directors automatically, its staff become co-directors, the club&apos;s
+        branding shows on the event, and online payments go to the club&apos;s own Stripe account. With no club, card payments go to the site&apos;s Stripe account and
+        only you (plus anyone you add) can run it.
+      </p>
+    ),
+  },
+  {
+    topic: "Setting up",
+    q: "I started with the 60 standard divisions. How do I get rid of the ones I won't run?",
+    a: (
+      <p>
+        Director › Registration &amp; payments › Brackets: tick the ones you won&apos;t run and choose <strong>Remove brackets</strong>. Any with teams signed up stay
+        until those teams withdraw. <strong>Add division</strong> creates your own (for example, an open division or a custom skill range), and you can bring the
+        standard set back later.
+      </p>
+    ),
+  },
+  {
+    topic: "Setting up",
+    q: "Can I change the dates, venue or number of courts later?",
+    a: (
+      <p>
+        Yes, in Director › Tournament settings. A court with a match on it can&apos;t be removed until that match is off the court. Only Tournament Directors can change
+        these, not co-directors.
+      </p>
+    ),
+  },
+  {
+    topic: "Setting up",
+    q: "How do I add a flyer and thank sponsors?",
+    a: (
+      <p>
+        Director › Flyer and sponsors. One flyer (JPEG, PNG, WebP or PDF, up to 5 MB) and up to 30 sponsors with a logo, a link and a short thank-you line. Players
+        see them on the tournament&apos;s home and registration pages.
+      </p>
+    ),
+  },
+  {
+    topic: "Setting up",
+    q: "How do I delete a tournament?",
+    a: (
+      <p>
+        Director › Tournament settings › Delete tournament, then type its name to confirm. It removes every bracket, score and registration and can&apos;t be undone.
+        Once anyone has paid online it can&apos;t be deleted, so their payment records stay; withdraw and refund teams instead.
+      </p>
+    ),
+  },
+
+  // ---- Registration and payments
+  {
+    topic: "Registration and payments",
+    q: "How do fees work?",
+    a: (
+      <p>
+        Each player pays the tournament entry fee once, plus the fee of every division they enter. In doubles, each partner pays their own share. Set both in Director ›
+        Registration &amp; payments.
+      </p>
+    ),
+  },
+  {
+    topic: "Registration and payments",
+    q: "What happens when a team registers?",
+    a: (
+      <ul>
+        <li>The team holds a spot for the hold time you set (48 hours unless you change it).</li>
+        <li>The player who registered gets an invite link to send their partner. The partner signs in, accepts and pays their share.</li>
+        <li>The team is confirmed once both players have joined and paid.</li>
+        <li>If the hold runs out first, the spot is released, anything paid is refunded, and the next team on the waitlist is offered it.</li>
+      </ul>
+    ),
+  },
+  {
+    topic: "Registration and payments",
+    q: "How does the waitlist work?",
+    a: (
+      <p>
+        When a division is full, new teams join the waitlist and pay nothing yet. When a spot opens, the next team is emailed or texted (if they turned alerts on) and
+        gets the <strong>waitlist claim time</strong> to take it before it passes to the team after them.
+      </p>
+    ),
+  },
+  {
+    topic: "Registration and payments",
+    q: "How do refunds work?",
+    a: (
+      <ul>
+        <li>
+          Players who withdraw before your <strong>Refunds until</strong> date get that division&apos;s fees back. With no date set, refunds are allowed until the
+          bracket is drawn.
+        </li>
+        <li>The entry fee is refunded too once the player has no other divisions left.</li>
+        <li>You can withdraw any team, with or without a refund.</li>
+        <li>A payment that arrives twice, or after the team withdrew, is refunded automatically.</li>
+      </ul>
+    ),
+  },
+  {
+    topic: "Registration and payments",
+    q: "Someone paid cash at the desk. How do I record it?",
+    a: (
+      <p>
+        Find the team in Director › Registration &amp; payments and choose <strong>Mark paid at desk</strong>. The Dashboard keeps desk payments separate from online
+        ones, since that money is with you, not in Stripe.
+      </p>
+    ),
+  },
+  {
+    topic: "Registration and payments",
+    q: "Where does online payment money go, and when?",
+    a: (
+      <p>
+        Card payments go through Stripe. For a club&apos;s tournament they go to the club&apos;s Stripe account, which a club admin sets up on the club page (business
+        details and a bank account). Stripe pays out on its own schedule and shows its card fees in Stripe. Until the club finishes Stripe setup, players can&apos;t pay
+        online and you can still take desk payments. The Dashboard&apos;s <strong>Payouts</strong> section shows what was paid online and at the desk.
+      </p>
+    ),
+  },
+  {
+    topic: "Registration and payments",
+    q: "Can I limit a division by age or rating?",
+    a: (
+      <p>
+        Yes. Each division has optional eligibility limits (age and skill rating) and a choice to let unrated players in. New limits apply to new sign-ups; teams
+        already in stay and anyone outside the limits is flagged for you to decide.
+      </p>
+    ),
+  },
+  {
+    topic: "Registration and payments",
+    q: "How do I export registrations or payments?",
+    a: <p>Director › Dashboard has Registrations CSV and Payments CSV buttons, ready for a spreadsheet.</p>,
+  },
+  {
+    topic: "Registration and payments",
+    q: "How do prize-money (moneyball) divisions work?",
+    a: (
+      <>
+        <p>
+          Any division can pay prize money. A share of its division fees (never the tournament entry fee) builds a pool split between up to three places. Players see
+          the pool when they sign up. Drawing the bracket locks the pool in, and each medal then shows the team&apos;s winnings.
+        </p>
+        <p>
+          Ordinal doesn&apos;t pay winners: you do, usually within 30 days. Prize divisions follow the{" "}
+          <SiteLink to={LEGAL_PATHS.prize}>Prize Division Rules</SiteLink>, and you&apos;re responsible for checking they&apos;re allowed where you hold the event and for
+          any tax forms.
+        </p>
+      </>
+    ),
+  },
+
+  // ---- Brackets and seeding
+  {
+    topic: "Brackets and seeding",
+    q: "Which formats can I run?",
+    a: (
+      <p>
+        Round robin (once or twice through), single elimination, double elimination, and pools into a single- or double-elimination playoff. Games can be one game or
+        best of 3, to 11, 15 or 21, with different targets for pools and the playoff. Single elimination can add a 3rd-place match.
+      </p>
+    ),
+  },
+  {
+    topic: "Brackets and seeding",
+    q: "How do I seed a division?",
+    a: (
+      <p>
+        In Director › Registration &amp; payments, open the division and auto-seed by team DUPR, team ORS (Ordinal&apos;s own rating), or the higher of the two. The
+        highest combined rating gets seed 1; teams with an unrated player or no partner go last. Use ▲▼ to adjust the order before you draw.
+      </p>
+    ),
+  },
+  {
+    topic: "Brackets and seeding",
+    q: "What does “Draw bracket” do?",
+    a: (
+      <p>
+        It turns the division&apos;s confirmed teams, in the seed order shown, into a bracket, and links each player&apos;s account so they can enter their own scores
+        straight away. Unconfirmed and waitlisted teams aren&apos;t included. Drawing also ends refunds if you didn&apos;t set a refund date. A division is drawn only
+        once, so check the seed order before you draw.
+      </p>
+    ),
+  },
+  {
+    topic: "Brackets and seeding",
+    q: "Can I make a bracket without registration, from a list of names?",
+    a: (
+      <p>
+        Yes: Director › + New bracket. Paste the teams one per line, best seed first, with partners separated by “/”. Give players their{" "}
+        <strong>claim codes</strong> (Director › Players and claim codes) so they can link their accounts and enter scores.
+      </p>
+    ),
+  },
+  {
+    topic: "Brackets and seeding",
+    q: "How do I stop tomorrow's divisions from taking courts today?",
+    a: (
+      <p>
+        Give the bracket (or the division, before the draw) a start time. Ordinal won&apos;t call its matches before then. On the bracket page you can also{" "}
+        <strong>Start now</strong>, <strong>Pause</strong> (matches already on court carry on, no new ones are called), or limit the bracket to certain courts.
+      </p>
+    ),
+  },
+  {
+    topic: "Brackets and seeding",
+    q: "Will my schedule finish on time?",
+    a: (
+      <p>
+        Director › Schedule simulator plays the rest of the event forward with the same rules as the dispatcher and shows when the last match should end, how busy
+        each court is and any bracket that can&apos;t finish. Try more courts, different start times, minutes per game or rest, and divisions filling up; nothing
+        changes until you apply it.
+      </p>
+    ),
+  },
+
+  // ---- Game day
+  {
+    topic: "Game day",
+    q: "How are matches sent to courts?",
+    a: (
+      <p>
+        With <strong>Automatically send ready matches to free courts</strong> on (Director › Settings), Ordinal calls the best ready match whenever a court frees up:
+        earlier rounds first so every division keeps moving, skipping anyone already on another court or still resting. The Courts page shows why a waiting match is
+        held. You can always send a match to a specific court yourself, move it, or take it off court.
+      </p>
+    ),
+  },
+  {
+    topic: "Game day",
+    q: "How should I run check-in?",
+    a: (
+      <ul>
+        <li>Director › Check-in lists everyone, with a search and Here / Not here filters. Tap Check in as players arrive.</li>
+        <li>
+          Turn on <strong>Require check-in before matches are called</strong> to keep a match off court until everyone in it has checked in. Players with alerts
+          on get a reminder, then a last call at your no-show time.
+        </li>
+        <li>Leave it off and check-in is just a record; matches are called either way.</li>
+      </ul>
+    ),
+  },
+  {
+    topic: "Game day",
+    q: "Who enters scores?",
+    a: (
+      <p>
+        Players enter their own. The other team confirms or disputes it, and it confirms itself after the auto-confirm time you set (Director › Settings). Anything
+        you or a co-director enters is final straight away.
+      </p>
+    ),
+  },
+  {
+    topic: "Game day",
+    q: "A score is wrong or disputed. What do I do?",
+    a: (
+      <p>
+        Disputes show at the top of the Director page under <strong>Needs you</strong>. Enter the right score on the match; it&apos;s final. If a correction changes who
+        advanced, Ordinal re-works the bracket after it and flags any later scores that no longer fit as <strong>Needs fixing</strong>, rather than guessing.
+      </p>
+    ),
+  },
+  {
+    topic: "Game day",
+    q: "Can I put the court board on a TV?",
+    a: <p>Yes. Open Courts and choose TV mode on a screen at the venue. It updates live as matches are called and finished.</p>,
+  },
+  {
+    topic: "Game day",
+    q: "Do I need to keep a laptop open for the event to run?",
+    a: (
+      <p>
+        No. Ordinal runs on the server: courts fill, holds expire and scores auto-confirm even with every screen closed. A phone is enough to run the desk.
+      </p>
+    ),
+  },
+
+  // ---- Players and alerts
+  {
+    topic: "Players and alerts",
+    q: "How do players find out they're up?",
+    a: (
+      <p>
+        Players who turn on alerts on their Account page get an email or text when they&apos;re called to a court, plus results and what&apos;s next. Anyone, even
+        without an account, can follow players and brackets and turn on browser notifications. Tell players to set alerts up before the event.
+      </p>
+    ),
+  },
+  {
+    topic: "Players and alerts",
+    q: "What is a claim code?",
+    a: (
+      <p>
+        A code per player (Director › Players and claim codes) that links a player in a bracket to their Ordinal account. Players who registered through Ordinal are
+        linked automatically when you draw, so claim codes are mainly for brackets you typed in yourself.
+      </p>
+    ),
+  },
+  {
+    topic: "Players and alerts",
+    q: "What's ORS, and how is it different from DUPR?",
+    a: (
+      <p>
+        ORS is Ordinal&apos;s own rating, worked out from every match played on Ordinal. DUPR is a separate rating players can link to their account. Ordinal
+        isn&apos;t affiliated with DUPR. You can seed by either, or the higher of the two.
+      </p>
+    ),
+  },
+  {
+    topic: "Players and alerts",
+    q: "Can I see a player's date of birth?",
+    a: (
+      <p>
+        No. For age-limited divisions you see whether each player meets the limit, not their date of birth. You do see what you need to run the event: their name,
+        email, partner, payment and check-in status, and DUPR.
+      </p>
+    ),
+  },
+  {
+    topic: "Players and alerts",
+    q: "Can I delete my own account?",
+    a: (
+      <p>
+        Yes, from your Account page. As a director you&apos;ll be asked first to hand over any tournament you&apos;re the only Tournament Director of, any club
+        you&apos;re the only admin of, and any league you&apos;re still running.
+      </p>
+    ),
+  },
+
+  // ---- Staff, clubs and leagues
+  {
+    topic: "Staff, clubs and leagues",
+    q: "What's the difference between a Tournament Director and a co-director?",
+    a: (
+      <p>
+        Co-directors run the day: scores, courts, brackets, start times, check-in, desk payments, drawing brackets and claim codes. Tournament Directors can also
+        delete brackets, change the tournament&apos;s details, set up registration and fees, issue refunds, add co-directors and delete the tournament.
+      </p>
+    ),
+  },
+  {
+    topic: "Staff, clubs and leagues",
+    q: "How do I add a co-director?",
+    a: (
+      <p>
+        Director › Tournament settings › Staff: enter the email of their Ordinal account. They need to sign up first. Only the site owner can add another Tournament
+        Director to a tournament without a club; for a club&apos;s tournament, make them a club admin or director instead.
+      </p>
+    ),
+  },
+  {
+    topic: "Staff, clubs and leagues",
+    q: "Why start a club?",
+    a: (
+      <p>
+        A club runs tournaments together: invite directors and staff once and they can run every event the club hosts, the club&apos;s colors and tagline brand each
+        event, players can follow the club to hear when registration opens, and the club takes payments into its own Stripe account.
+      </p>
+    ),
+  },
+  {
+    topic: "Staff, clubs and leagues",
+    q: "How do league nights work?",
+    a: (
+      <p>
+        Leagues (in the site menu) set up a weekly season: day and time, first night, number of weeks, courts, rounds per night and a player limit. Each night,
+        check in who showed up and Ordinal builds rotating-partner doubles rounds with fair sit-outs. Standings rank by games won, then point difference. Leagues
+        are free for now.
+      </p>
+    ),
+  },
+];
+
+const STEPS: { title: string; body: ReactNode }[] = [
+  {
+    title: "Create the tournament",
+    body: (
+      <>
+        Choose <strong>New tournament</strong> on the Tournaments page. Pick your club (if you have one), then the name, venue, dates and number of courts. Start with
+        the standard divisions if you run the usual skill levels.
+      </>
+    ),
+  },
+  {
+    title: "Set up registration",
+    body: (
+      <>
+        In <strong>Director › Registration &amp; payments</strong>, set the entry fee, how long a new team holds its spot, the waitlist claim time and your refund
+        date. Remove the divisions you won&apos;t run, add your own, and set each one&apos;s fee, team limit, start time and any age or rating limits.
+      </>
+    ),
+  },
+  {
+    title: "Check payments",
+    body: (
+      <>
+        For a club&apos;s tournament, make sure a club admin has finished <strong>Stripe setup</strong> on the club page so players can pay online. Until then, players
+        can still register and pay you at the desk.
+      </>
+    ),
+  },
+  {
+    title: "Make it look good and open sign-ups",
+    body: (
+      <>
+        Add a flyer and sponsors (<strong>Director › Flyer and sponsors</strong>), then switch <strong>Registration open</strong> on and share the tournament link.
+        Watch sign-ups and money on the <strong>Dashboard</strong>.
+      </>
+    ),
+  },
+  {
+    title: "Add your helpers",
+    body: (
+      <>
+        Add co-directors in <strong>Director › Tournament settings › Staff</strong> using their Ordinal account email, so they can run courts, scores and check-in on
+        the day.
+      </>
+    ),
+  },
+  {
+    title: "Seed and draw",
+    body: (
+      <>
+        After registration closes, auto-seed each division, adjust with ▲▼, and choose <strong>Draw bracket</strong>. Run the <strong>Schedule simulator</strong> to check
+        the day finishes on time, and set start times so later divisions don&apos;t take courts early.
+      </>
+    ),
+  },
+  {
+    title: "Run the day",
+    body: (
+      <>
+        Check players in at <strong>Director › Check-in</strong>, turn on automatic court calls, and put the Courts page on a TV. Players enter and confirm their own
+        scores; you only step in for anything under <strong>Needs you</strong>.
+      </>
+    ),
+  },
+  {
+    title: "Wrap up",
+    body: (
+      <>
+        Medals and results appear as brackets finish. Download the Registrations and Payments CSVs from the Dashboard, and pay any prize-division winners.
+      </>
+    ),
+  },
+];
+
+export function DirectorGuidePage() {
+  const { user, runsEvents } = useSession();
+  const [q, setQ] = useState("");
+  const [topic, setTopic] = useState<Topic | "All">("All");
+  const shown = useMemo(() => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return FAQS.filter((f) => {
+      if (topic !== "All" && f.topic !== topic) return false;
+      if (!words.length) return true;
+      const text = (f.q + " " + textOf(f.a)).toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  }, [q, topic]);
+
+  if (user === undefined) return <Loading />;
+  if (!user || !runsEvents)
+    return (
+      <section className="empty">
+        <h1>For tournament directors</h1>
+        <p>This guide is for people who run tournaments, clubs or leagues on Ordinal.</p>
+        <p>
+          <SiteLink to="/tournaments">Back to tournaments</SiteLink>
+        </p>
+      </section>
+    );
+
+  return (
+    <article className="guide">
+      <h1>Director guide</h1>
+      <p className="muted">Everything you need to run a tournament on Ordinal, from setting it up to the last medal. Only directors and club staff see this page.</p>
+
+      <nav className="card guide-jump" aria-label="On this page">
+        <a href="#quick-start">Quick start</a>
+        <a href="#faq">Frequently asked questions</a>
+      </nav>
+
+      <section id="quick-start" className="guide-section">
+        <h2>Quick start</h2>
+        <ol className="guide-steps">
+          {STEPS.map((s) => (
+            <li key={s.title}>
+              <h3>{s.title}</h3>
+              <p>{s.body}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="muted small">
+          New to Ordinal? <SiteLink to={`/t/${DEMO_TOURNAMENT_ID}/director`}>Open the demo tournament&apos;s Director page</SiteLink> and try anything: it can be reset.
+        </p>
+      </section>
+
+      <section id="faq" className="guide-section">
+        <h2>Frequently asked questions</h2>
+        <div className="guide-filter">
+          <label className="visually-hidden" htmlFor="guide-q">
+            Search the questions
+          </label>
+          <input id="guide-q" type="search" placeholder="Search, e.g. refund, waitlist, TV" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="chips" role="group" aria-label="Topic">
+            {(["All", ...TOPICS] as const).map((t) => (
+              <button key={t} type="button" className={`chip${topic === t ? " on" : ""}`} aria-pressed={topic === t} onClick={() => setTopic(t)}>
+                {t}
+              </button>
+            ))}
+          </div>
+        </div>
+        {shown.length === 0 ? (
+          <p className="muted">No questions match. Try another word, or pick All.</p>
+        ) : (
+          TOPICS.filter((t) => shown.some((f) => f.topic === t)).map((t) => (
+            <div key={t} className="guide-topic">
+              <h3>{t}</h3>
+              {shown
+                .filter((f) => f.topic === t)
+                .map((f) => (
+                  <details key={f.q} className="guide-faq" open={q.trim().length > 0}>
+                    <summary>{f.q}</summary>
+                    <div className="guide-answer">{f.a}</div>
+                  </details>
+                ))}
+            </div>
+          ))
+        )}
+      </section>
+    </article>
+  );
+}
+
+/** Plain text of an answer, for search. */
+function textOf(node: ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join(" ");
+  if (typeof node === "object" && "props" in node) return textOf((node.props as { children?: ReactNode }).children);
+  return "";
+}

@@ -11,6 +11,7 @@ import { ClubChip, MyClubsCard } from "./ClubPages";
 import type { TournamentTiming } from "../shared/dates";
 import { sectionTournaments } from "../shared/sections";
 import { MatchNotificationsCard } from "../ui/Notifications";
+import { DeleteAccountCard } from "../ui/DeleteAccount";
 import { MyRatingsCard, NameList } from "../ui/Ratings";
 
 // Site-wide pages: every tournament on this server, and creating a new one.
@@ -479,6 +480,7 @@ export function SiteAccountPage() {
       <MyClubsCard />
       <MatchNotificationsCard />
       <MyRatingsCard />
+      <DeleteAccountCard />
     </section>
   );
 }

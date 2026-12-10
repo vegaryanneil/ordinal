@@ -552,7 +552,7 @@ export function listUsers(db: DB, query: unknown): AdminUser[] {
   const users = db
     .prepare(
       `SELECT id, name, email, site_role, created_at FROM users
-       WHERE ? = '' OR lower(name) LIKE '%' || ? || '%' OR lower(email) LIKE '%' || ? || '%'
+       WHERE deleted_at IS NULL AND (? = '' OR lower(name) LIKE '%' || ? || '%' OR lower(email) LIKE '%' || ? || '%')
        ORDER BY (site_role = 'owner') DESC, (site_role = 'director') DESC, name LIMIT 200`,
     )
     .all(q, q, q) as { id: string; name: string; email: string; site_role: string | null; created_at: number }[];
@@ -641,6 +641,16 @@ function newClaimCode(): string {
 }
 
 // ---- Roles -----------------------------------------------------------------
+
+/** Signed in and runs events somewhere: site owner or Tournament Director, any club role, or staff of any tournament. */
+export function runsEvents(db: DB, userId: string | undefined): boolean {
+  if (!userId) return false;
+  const role = siteRoleOf(db, userId);
+  if (role === "owner" || role === "director") return true;
+  return !!db
+    .prepare("SELECT 1 FROM club_members WHERE user_id = ? UNION ALL SELECT 1 FROM tournament_directors WHERE user_id = ? LIMIT 1")
+    .get(userId, userId);
+}
 
 export function siteRoleOf(db: DB, userId: string | undefined): SiteRole {
   if (!userId) return null;

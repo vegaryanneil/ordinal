@@ -128,6 +128,11 @@ export function LandingPage() {
     if (id) requestAnimationFrame(() => jumpTo(id));
   };
   useEffect(jumpToHash, []);
+  // Arriving from "Delete my account": say it worked, once, then tidy the address.
+  const [deleted] = useState(() => new URLSearchParams(location.search).get("deleted") === "1");
+  useEffect(() => {
+    if (deleted) history.replaceState(history.state, "", location.pathname + location.hash);
+  }, [deleted]);
   return (
     <div className="lp">
       <header className="lp-header">
@@ -152,6 +157,11 @@ export function LandingPage() {
       </header>
 
       <main id="main" tabIndex={-1}>
+        {deleted && (
+          <p className="note lp-deleted" role="status">
+            Your account has been deleted. Thanks for playing with Ordinal.
+          </p>
+        )}
         <section className="lp-hero">
           <div className="lp-wrap lp-hero-grid">
             <div className="lp-hero-copy">

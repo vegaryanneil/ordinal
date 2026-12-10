@@ -232,7 +232,7 @@ export function TermsPage() {
 
       <S id="ending" title="13. Suspending and closing accounts">
         <p>
-          You can stop using Ordinal and ask us to delete your account at any time (see our <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>). We may suspend or
+          You can stop using Ordinal and delete your account from your Account page at any time (see our <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>). We may suspend or
           close accounts that break these terms, put others at risk or expose us to legal liability. We&apos;ll tell you why when we can. Sections 6–8 and 10–17 continue
           after an account is closed.
         </p>
@@ -439,10 +439,13 @@ export function PrivacyPage() {
 
       <S id="keep" title="7. How long we keep it">
         <ul>
-          <li>Account and profile information: while you have an account. We delete it after you ask us to close the account.</li>
           <li>
-            Results in brackets that have been played stay part of the event&apos;s record so standings and other players&apos; ratings stay correct. If you close your
-            account, your name stays on those results and your account is removed.
+            Account and profile information: while you have an account. When you delete your account (on your Account page) we erase your name, email, password,
+            phone, date of birth, DUPR link, alerts, follows and memberships right away.
+          </li>
+          <li>
+            Results in brackets that have been played stay part of the event&apos;s record so standings and other players&apos; ratings stay correct. After you delete
+            your account they stay under the name the organizer entered for you, no longer linked to any account.
           </li>
           <li>Payment and refund records: as long as tax and accounting laws require (usually up to 7 years).</li>
           <li>Security logs and records of changes: as long as needed to keep Ordinal secure and settle disputes.</li>
@@ -455,7 +458,11 @@ export function PrivacyPage() {
           <li>Update your name, date of birth, DUPR and alerts in your account at any time.</li>
           <li>Turn off texts (reply STOP, or switch them off in Ordinal), email alerts and browser notifications whenever you like.</li>
           <li>
-            Ask us for a copy of your information, to correct it, or to delete your account by emailing <Mail /> from the address on your account. We&apos;ll confirm
+            Delete your account yourself from your Account page. If you run a tournament, club or league, or are registered for an upcoming event, you&apos;ll be asked
+            to hand it over or withdraw first so other people aren&apos;t left stranded.
+          </li>
+          <li>
+            Ask us for a copy of your information, to correct it, or to delete it for you by emailing <Mail /> from the address on your account. We&apos;ll confirm
             it&apos;s you and reply within 30 days, or sooner if your state&apos;s law requires.
           </li>
           <li>

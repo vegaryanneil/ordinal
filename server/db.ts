@@ -437,6 +437,8 @@ function migrate(db: DB) {
     db.exec("ALTER TABLE users ADD COLUMN terms_version TEXT");
     db.exec("ALTER TABLE users ADD COLUMN terms_accepted_at INTEGER");
   }
+  // Set when the person deleted their account (the row stays, emptied, behind payment records and played results).
+  if (!cols("users").has("deleted_at")) db.exec("ALTER TABLE users ADD COLUMN deleted_at INTEGER");
   // Sign-up alerts are opt-in per device.
   if (!cols("push_subscriptions").has("signup_alerts")) db.exec("ALTER TABLE push_subscriptions ADD COLUMN signup_alerts INTEGER NOT NULL DEFAULT 0");
 }

@@ -1,3 +1,4 @@
+import { deleteAccount, deletionCheck } from "./accountDeletion";
 import { TERMS_VERSION } from "../src/shared/legal";
 import { gzipSync } from "node:zlib";
 import express, { type NextFunction, type Request, type Response } from "express";
@@ -75,6 +76,7 @@ import {
   deleteTournament,
   HttpError,
   isDirector,
+  runsEvents,
   linkedPlayerId,
   listDirectors,
   listTournamentIds,
@@ -354,6 +356,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     siteRole: siteRoleOf(db, req.user?.id),
     role: tid ? roleIn(db, tid, req.user?.id) : null,
     isDirector: !!tid && isDirector(db, tid, req.user?.id),
+    runsEvents: runsEvents(db, req.user?.id),
     playerId: linkedPlayerId(db, tid, req.user?.id),
     clubs: myClubs(db, req.user?.id),
     club: tid ? clubForTournament(db, tid) : null,
@@ -529,6 +532,29 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     const t = loadTournament(db, tidOf(req));
     if (!t) return res.status(404).json({ ok: false, error: "Tournament not found." });
     res.json({ ok: true, players: ratingsForTournament(db, tidOf(req), t.state) });
+  });
+
+  // Self-serve account deletion (see server/accountDeletion.ts for what's erased and what stays).
+  app.get("/api/account/deletion", (req: Req, res) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
+    res.json({ ok: true, ...deletionCheck(db, req.user.id) });
+  });
+  app.post("/api/account/delete", async (req: Req, res) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
+    const password = req.body?.password;
+    if (typeof password !== "string" || !password) return res.status(400).json({ ok: false, error: "Enter your password to delete your account." });
+    if (!limiter.allow(`${req.ip}|delete|${req.user.id}`)) return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
+    const row = findUserByEmail(db, req.user.email);
+    if (!row || !(await verifyPassword(password, row.password_hash))) return res.status(401).json({ ok: false, error: "That password isn't right." });
+    try {
+      deleteAccount(db, req.user.id);
+      audit(db, "", req.user.id, { type: "deleteAccount" }, null);
+    } catch (e) {
+      return fail(res, e);
+    }
+    res.clearCookie(SESSION_COOKIE, { path: "/" });
+    await ratings.refresh(); // their results now count as guest ratings in each tournament
+    res.json({ ok: true });
   });
 
   app.post("/api/auth/logout", (req: Req, res) => {

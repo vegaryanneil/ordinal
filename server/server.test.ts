@@ -103,6 +103,16 @@ describe("auth", () => {
     expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, email: "ALICE@example.test", name: "X", password: "longenough" })).status).toBe(409);
   });
 
+  it("tells the app who runs events (for the director guide)", async () => {
+    const td = new Client();
+    await td.login("td@example.test");
+    expect((await td.req("GET", "/api/me")).json.runsEvents).toBe(true);
+    const player = new Client();
+    await player.login("alice@example.test");
+    expect((await player.req("GET", "/api/me")).json.runsEvents).toBe(false);
+    expect((await new Client().req("GET", "/api/me")).json.runsEvents).toBe(false);
+  });
+
   it("asks new accounts to agree to the Terms, and records which version", async () => {
     const c = new Client();
     const refused = await c.req("POST", "/api/auth/signup", { email: "terms@example.test", name: "Tess", password: "longenough" });

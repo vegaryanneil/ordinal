@@ -70,6 +70,9 @@ export function DirectorPage() {
           <Link to="/director/settings" className="btn small">
             Tournament settings
           </Link>
+          <Link to="/guide" className="btn small">
+            Guide &amp; FAQ
+          </Link>
         </span>
       </div>
 

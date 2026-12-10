@@ -4,12 +4,15 @@ import { LeaguePage, LeaguesPage, NewLeaguePage } from "./pages/LeaguePages";
 import { LegalLinks, PrivacyPage, PrizeRulesPage, TermsPage, TextTermsPage } from "./pages/LegalPages";
 import { cityState } from "./shared/address";
 import { pickRating } from "./ui/Ratings";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserRouter, Link as SiteLink, Outlet, RouterProvider, ScrollRestoration, useLocation as useRRLocation, useParams } from "react-router-dom";
 import { Link, Navigate, NavLink, TidContext, useLocation, useNavigate } from "./nav";
 import { SessionProvider, useSession } from "./session";
 import { StoreProvider, useStore } from "./store";
 import { DEMO_TOURNAMENT_ID } from "./shared/api";
+
+// Directors only, so it loads as its own file rather than in everyone's app bundle.
+const DirectorGuidePage = lazy(() => import("./pages/DirectorGuidePage").then((m) => ({ default: m.DirectorGuidePage })));
 import { LogoMark, Wordmark } from "./ui/Logo";
 import { NewTournamentPage, SiteAccountPage, TournamentsPage } from "./pages/TournamentsPage";
 import { TournamentSettingsPage } from "./pages/TournamentSettingsPage";
@@ -245,7 +248,7 @@ function TournamentLayout() {
 }
 
 /** Phone-only menu button for the site header: holds the links that don't fit on one row. */
-function SiteMenu({ owner }: { owner: boolean }) {
+function SiteMenu({ owner, guide }: { owner: boolean; guide: boolean }) {
   const [open, setOpen] = useState(false);
   const location = useRRLocation();
   const button = useRef<HTMLButtonElement>(null);
@@ -293,6 +296,11 @@ function SiteMenu({ owner }: { owner: boolean }) {
           <SiteLink to="/leagues" aria-current={current("/leagues")}>
             Leagues
           </SiteLink>
+          {guide && (
+            <SiteLink to="/guide" aria-current={current("/guide")}>
+              Director guide
+            </SiteLink>
+          )}
           {owner && (
             <SiteLink to="/admin" aria-current={current("/admin")}>
               Users &amp; roles
@@ -306,7 +314,7 @@ function SiteMenu({ owner }: { owner: boolean }) {
 
 /** Header for pages that aren't inside one tournament. */
 function SiteLayout() {
-  const { user, siteRole } = useSession();
+  const { user, siteRole, runsEvents } = useSession();
   const location = useRRLocation();
   return (
     <div className="app">
@@ -326,6 +334,11 @@ function SiteLayout() {
               <SiteLink to="/leagues" className="btn small ghost" aria-current={location.pathname.startsWith("/leagues") ? "page" : undefined}>
                 Leagues
               </SiteLink>
+              {user && runsEvents && (
+                <SiteLink to="/guide" className="btn small ghost" aria-current={location.pathname === "/guide" ? "page" : undefined}>
+                  Director guide
+                </SiteLink>
+              )}
               {siteRole === "owner" && (
                 <SiteLink to="/admin" className="btn small ghost">
                   Users &amp; roles
@@ -342,7 +355,7 @@ function SiteLayout() {
                 Sign in
               </SiteLink>
             ) : null}
-            <SiteMenu owner={siteRole === "owner"} />
+            <SiteMenu owner={siteRole === "owner"} guide={!!user && runsEvents} />
           </div>
         </div>
       </header>
@@ -471,6 +484,14 @@ const router = createBrowserRouter([
               { path: "/u/:id", element: <ProfilePage /> },
               { path: "/new", element: <NewTournamentPage /> },
               { path: "/account", element: <SiteAccountPage /> },
+              {
+                path: "/guide",
+                element: (
+                  <Suspense fallback={<Loading />}>
+                    <DirectorGuidePage />
+                  </Suspense>
+                ),
+              },
               { path: "/admin", element: <AdminPage /> },
               { path: "/clubs/new", element: <NewClubPage /> },
               { path: "/clubs/:slug", element: <ClubPage /> },
