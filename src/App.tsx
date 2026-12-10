@@ -1,6 +1,7 @@
 import { Loading } from "./ui/Loading";
 import { PromoPage } from "./pages/PromoPage";
 import { LeaguePage, LeaguesPage, NewLeaguePage } from "./pages/LeaguePages";
+import { LegalLinks, PrivacyPage, PrizeRulesPage, TermsPage, TextTermsPage } from "./pages/LegalPages";
 import { cityState } from "./shared/address";
 import { pickRating } from "./ui/Ratings";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -236,6 +237,9 @@ function TournamentLayout() {
       <main className="content" id="main" tabIndex={-1}>
         <Outlet />
       </main>
+      <footer className="site-footer">
+        <LegalLinks />
+      </footer>
     </div>
   );
 }
@@ -345,6 +349,9 @@ function SiteLayout() {
       <main className="content" id="main" tabIndex={-1}>
         <Outlet />
       </main>
+      <footer className="site-footer">
+        <LegalLinks />
+      </footer>
     </div>
   );
 }
@@ -448,6 +455,11 @@ const router = createBrowserRouter([
           { path: "/dev/mail", element: <DevMailPage /> },
           { path: "/invite/:token", element: <InvitePage /> },
           { path: "/clubs/join/:token", element: <ClubJoinPage /> },
+          // Legal pages are open to everyone, signed in or not.
+          { path: "/terms", element: <TermsPage /> },
+          { path: "/privacy", element: <PrivacyPage /> },
+          { path: "/text-terms", element: <TextTermsPage /> },
+          { path: "/prize-rules", element: <PrizeRulesPage /> },
           {
             element: <RequireAccount />,
             children: [

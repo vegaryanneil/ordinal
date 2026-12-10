@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Link } from "../nav";
+import { LEGAL_PATHS } from "../shared/legal";
 import { formatMoney, type DivisionPrize } from "../shared/api";
 import { DEFAULT_PRIZE, describeSplits, parseSplits, placeLabel, type EventPrize, type PrizeConfig } from "../shared/prize";
 
@@ -16,7 +18,10 @@ export function PrizeLine({ prize, currency, drawn }: { prize: DivisionPrize | n
       ) : (
         <>{describeSplits(prize.splits)} of the pool</>
       )}
-      {!drawn && prize.fullPoolCents > prize.poolCents && <span className="muted"> · up to {formatMoney(prize.fullPoolCents, currency)} if full</span>}
+      {!drawn && prize.fullPoolCents > prize.poolCents && <span className="muted"> · up to {formatMoney(prize.fullPoolCents, currency)} if full</span>}{" "}
+      <Link to={LEGAL_PATHS.prize} className="muted">
+        Rules
+      </Link>
     </p>
   );
 }

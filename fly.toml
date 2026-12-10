@@ -2,12 +2,20 @@
 # The app name is set when it's first created (fly launch / fly apps create).
 app = "courtside-4cc8ed"
 primary_region = "iad"
+# Disk-backed swap: a safety net so a brief memory spike slows the server
+# down instead of getting it killed on this 512 MB machine.
+swap_size_mb = 512
 
 [build]
 
 [env]
   PORT = "8080"
   NODE_ENV = "production"
+  # The JavaScript heap's limits, sized for the 512 MB machine (see "Load
+  # testing" in the README): ~95 MB in use at full load, 319 MB at most
+  # (long-lived 256 + short-lived 3 x 16 + code), with the rest of the
+  # process (~90 MB) on top.
+  NODE_OPTIONS = "--max-old-space-size=256 --max-semi-space-size=16"
   TRUST_PROXY = "1"
   # Test deployment: fake checkout, no real money. Live Stripe keys stay blocked.
   ALLOW_TEST_PAYMENTS = "1"

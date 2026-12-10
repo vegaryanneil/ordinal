@@ -17,6 +17,16 @@ const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof
 
 export type DB = DatabaseSyncType;
 
+const statements = new WeakMap<DB, Map<string, ReturnType<DB["prepare"]>>>();
+/** A prepared statement, reused across calls (for queries on hot paths). */
+export function stmt(db: DB, sql: string): ReturnType<DB["prepare"]> {
+  let m = statements.get(db);
+  if (!m) statements.set(db, (m = new Map()));
+  let st = m.get(sql);
+  if (!st) m.set(sql, (st = db.prepare(sql)));
+  return st;
+}
+
 /** Runs fn in a write transaction (BEGIN IMMEDIATE), rolling back on error. */
 export function tx<T>(db: DB, fn: () => T): T {
   db.exec("BEGIN IMMEDIATE");
@@ -267,6 +277,7 @@ export function openDb(path: string): DB {
       expected REAL NOT NULL
     );
     CREATE INDEX IF NOT EXISTS ors_history_player ON ors_history (player_key, at);
+    CREATE INDEX IF NOT EXISTS ors_history_match ON ors_history (tournament_id, match_id);
 
     -- ---- Clubs (organizations) ----
     CREATE TABLE IF NOT EXISTS clubs (
@@ -363,6 +374,10 @@ function migrate(db: DB) {
   }
   if (!cols("users").has("email_verified_at")) db.exec("ALTER TABLE users ADD COLUMN email_verified_at INTEGER"); // ms; null = not confirmed
   if (!cols("tournaments").has("club_id")) db.exec("ALTER TABLE tournaments ADD COLUMN club_id TEXT REFERENCES clubs(id)"); // hosting club, if any
+  // The small columns sit after the (large) state document in each row, so
+  // reading them means stepping over it. This index holds them on their own:
+  // listing tournaments and checking versions never touch the documents.
+  db.exec("CREATE INDEX IF NOT EXISTS tournaments_meta ON tournaments (id, version, created_at, club_id)");
   if (!cols("clubs").has("stripe_account_id")) {
     // Stripe Connect: where a club's entry fees go.
     db.exec("ALTER TABLE clubs ADD COLUMN stripe_account_id TEXT");
@@ -417,6 +432,11 @@ function migrate(db: DB) {
     CREATE INDEX IF NOT EXISTS uploads_tournament ON uploads(tournament_id, kind);
   `);
   if (!cols("users").has("birth_date")) db.exec("ALTER TABLE users ADD COLUMN birth_date TEXT"); // YYYY-MM-DD, self-reported
+  if (!cols("users").has("terms_version")) {
+    // Which Terms of Service (and Privacy Policy) the person agreed to at sign-up, and when. Null = an account from before sign-up asked.
+    db.exec("ALTER TABLE users ADD COLUMN terms_version TEXT");
+    db.exec("ALTER TABLE users ADD COLUMN terms_accepted_at INTEGER");
+  }
   // Sign-up alerts are opt-in per device.
   if (!cols("push_subscriptions").has("signup_alerts")) db.exec("ALTER TABLE push_subscriptions ADD COLUMN signup_alerts INTEGER NOT NULL DEFAULT 0");
 }

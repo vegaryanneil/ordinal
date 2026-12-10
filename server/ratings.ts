@@ -2,8 +2,8 @@ import { Resolver } from "../src/engine/resolve";
 import type { TournamentState } from "../src/engine/types";
 import type { OrsSummary, OrsTag, PlayerRatings, RatingKind, RatingsMe } from "../src/shared/api";
 import { closePeriod, current, newRating, rateMatch, reliability, RELIABLE_AT, type MatchExplanation, type RatingState } from "../src/shared/ors";
-import { tx, type DB } from "./db";
-import { HttpError, listTournamentIds, loadTournament } from "./tournaments";
+import { stmt, tx, type DB } from "./db";
+import { HttpError, listTournamentVersions, loadTournament } from "./tournaments";
 
 // Ordinal Rating System (ORS) storage. Ratings are always recalculated from
 // scratch by replaying every final match in every tournament, oldest first, so
@@ -29,19 +29,31 @@ interface RatedMatch {
   games: [number, number][];
 }
 
-/** Every final, played match, with players keyed by account where linked. */
-function collectMatches(db: DB): RatedMatch[] {
+/** A tournament's rated matches, kept while its version and account links stay the same. */
+const matchCaches = new WeakMap<DB, Map<string, { stamp: string; matches: RatedMatch[] }>>();
+
+function tournamentMatches(db: DB, tid: string, version: number): RatedMatch[] {
+  let cache = matchCaches.get(db);
+  if (!cache) matchCaches.set(db, (cache = new Map()));
+  const linkRows = stmt(db, "SELECT player_id, user_id FROM player_links WHERE tournament_id = ? AND user_id IS NOT NULL ORDER BY player_id").all(tid) as {
+    player_id: string;
+    user_id: string;
+  }[];
+  const stamp = `${version}|${linkRows.map((r) => `${r.player_id}=${r.user_id}`).join(",")}`;
+  const hit = cache.get(tid);
+  if (hit?.stamp === stamp) return hit.matches;
+  const t = loadTournament(db, tid, { keep: false });
   const out: RatedMatch[] = [];
-  for (const tid of listTournamentIds(db)) {
-    const t = loadTournament(db, tid);
-    if (!t) continue;
+  if (t) {
     const s: TournamentState = t.state;
-    const links = new Map(
-      (db.prepare("SELECT player_id, user_id FROM player_links WHERE tournament_id = ? AND user_id IS NOT NULL").all(tid) as { player_id: string; user_id: string }[]).map(
-        (r) => [r.player_id, r.user_id],
-      ),
-    );
-    const key = (pid: string) => (links.has(pid) ? userKey(links.get(pid)!) : guestKey(tid, pid));
+    const links = new Map(linkRows.map((r) => [r.player_id, r.user_id]));
+    // One string per player, shared by all their matches (there can be tens of thousands of matches in memory).
+    const keys = new Map<string, string>();
+    const key = (pid: string) => {
+      let k = keys.get(pid);
+      if (!k) keys.set(pid, (k = links.has(pid) ? userKey(links.get(pid)!) : guestKey(tid, pid)));
+      return k;
+    };
     const r = new Resolver(s);
     for (const v of r.allMatches()) {
       if (v.status !== "final" || !v.result || !v.teamA || !v.teamB || v.teamA === "BYE" || v.teamB === "BYE") continue;
@@ -64,11 +76,64 @@ function collectMatches(db: DB): RatedMatch[] {
       });
     }
   }
+  cache.set(tid, { stamp, matches: out });
+  return out;
+}
+
+/** Every final, played match, with players keyed by account where linked. Yields now and then so the server keeps answering. */
+function* collectMatches(db: DB): Generator<void, RatedMatch[]> {
+  const out: RatedMatch[] = [];
+  const live = new Set<string>();
+  for (const { id, version } of listTournamentVersions(db)) {
+    live.add(id);
+    for (const m of tournamentMatches(db, id, version)) out.push(m);
+    yield;
+  }
+  const cache = matchCaches.get(db);
+  for (const tid of cache?.keys() ?? []) if (!live.has(tid)) cache!.delete(tid); // deleted tournaments
   return out.sort((a, b) => a.at - b.at || a.tid.localeCompare(b.tid) || a.number - b.number);
 }
 
-/** Replays every match and stores the results. Returns how many matches were rated. */
-export function recomputeRatings(db: DB): number {
+type Row = (string | number | null)[];
+
+/** Where a recalculation's rows go: straight into the tables, or compared with what's there. */
+interface Sink {
+  rating(key: string, row: Row): void;
+  /** One match's history rows (one per player in it). */
+  match(key: string, rows: Row[]): void;
+}
+
+/**
+ * A short fingerprint of each row in ors_ratings and ors_history, so a
+ * recalculation writes only the rows that changed (a new score moves a few
+ * players; rewriting every row ever played each time doesn't scale) and
+ * never holds every row in memory at once.
+ */
+const written = new WeakMap<DB, { ratings: Map<string, number>; history: Map<string, number> }>(); // history: by match
+
+/** 53-bit hash of a string (two 32-bit FNV-style lanes). */
+function fingerprint(str: string): number {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 16777619);
+    h2 = Math.imul(h2 ^ c, 2246822507);
+  }
+  return (h1 >>> 0) * 2097152 + ((h2 >>> 0) & 0x1fffff);
+}
+
+const HISTORY_COLUMNS =
+  "player_key, kind, tournament_id, match_id, at, before, after, change, counted, reason, partner, opponents, score, won, tournament, event, my_side, their_side, expected, detail";
+const insertRating = (db: DB) =>
+  stmt(db, "INSERT OR REPLACE INTO ors_ratings (player_key, kind, rating, deviation, volatility, matches, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+const insertHistory = (db: DB) => stmt(db, `INSERT INTO ors_history (${HISTORY_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+const deleteMatch = (db: DB) => stmt(db, "DELETE FROM ors_history WHERE tournament_id = ? AND match_id = ?");
+/** A match's key in the fingerprints: tournament and match id (neither contains a line break). */
+const matchKey = (tid: string, matchId: string) => `${tid}\n${matchId}`;
+
+/** Replays every match, oldest first, handing each rating and history row to `sink`. Yields now and then. */
+function* replay(db: DB, sink: Sink): Generator<void, number> {
   const seeds = new Map(
     (db.prepare("SELECT id, dupr_doubles, dupr_singles FROM users").all() as { id: string; dupr_doubles: number | null; dupr_singles: number | null }[]).map((u) => [
       userKey(u.id),
@@ -76,9 +141,10 @@ export function recomputeRatings(db: DB): number {
     ]),
   );
   const books: Record<RatingKind, Map<string, RatingState>> = { doubles: new Map(), singles: new Map() };
-  const history: unknown[][] = [];
-  const matches = collectMatches(db);
+  const matches = yield* collectMatches(db);
+  let n = 0;
   for (const m of matches) {
+    if (++n % 1000 === 0) yield;
     const book = books[m.kind];
     const get = (k: string) => {
       if (!book.has(k)) {
@@ -88,13 +154,14 @@ export function recomputeRatings(db: DB): number {
       return book.get(k)!;
     };
     const out = rateMatch({ sideA: m.sides[0], sideB: m.sides[1], games: m.games, at: m.at }, get, (k, r) => book.set(k, r));
+    const rows: Row[] = [];
     for (const c of out.changes) {
       const sideIdx = m.sides[0].includes(c.key) ? 0 : 1;
       const mine = m.names[sideIdx];
       const i = m.sides[sideIdx].indexOf(c.key);
       const games = m.games.map(([x, y]) => (sideIdx === 0 ? `${x}–${y}` : `${y}–${x}`)).join(", ");
       const won = m.games.filter(([x, y]) => (sideIdx === 0 ? x > y : y > x)).length > m.games.length / 2;
-      history.push([
+      const row: (string | number | null)[] = [
         c.key,
         m.kind,
         m.tid,
@@ -115,45 +182,137 @@ export function recomputeRatings(db: DB): number {
         out.sideRating[1 - sideIdx],
         c.why.expected,
         JSON.stringify(c.why),
-      ]);
+      ];
+      rows.push(row);
     }
+    sink.match(matchKey(m.tid, m.matchId), rows);
   }
-  tx(db, () => {
-    db.exec("DELETE FROM ors_history; DELETE FROM ors_ratings;");
-    const ins = db.prepare("INSERT INTO ors_ratings (player_key, kind, rating, deviation, volatility, matches, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    for (const kind of ["doubles", "singles"] as const)
-      for (const [k, open] of books[kind]) {
-        const r = closePeriod(open);
-        ins.run(k, kind, r.rating, r.deviation, r.volatility, r.matches, r.lastPlayedAt);
-      }
-    const h = db.prepare(
-      `INSERT INTO ors_history (player_key, kind, tournament_id, match_id, at, before, after, change, counted, reason, partner, opponents, score, won, tournament, event, my_side, their_side, expected, detail)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    for (const row of history) h.run(...(row as (string | number | null)[]));
-  });
+  for (const kind of ["doubles", "singles"] as const)
+    for (const [k, open] of books[kind]) {
+      const r = closePeriod(open);
+      sink.rating(`${k}|${kind}`, [k, kind, r.rating, r.deviation, r.volatility, r.matches, r.lastPlayedAt]);
+    }
   return matches.length;
 }
 
-/** Recalculates shortly after changes, at most once per burst. */
+/** Replays every match and rewrites both tables from scratch, all at once. Returns how many matches were rated. */
+export function recomputeRatings(db: DB): number {
+  const next = { ratings: new Map<string, number>(), history: new Map<string, number>() };
+  const insR = insertRating(db);
+  const insH = insertHistory(db);
+  const count = tx(db, () => {
+    db.exec("DELETE FROM ors_history; DELETE FROM ors_ratings;");
+    const steps = replay(db, {
+      rating: (k, row) => (insR.run(...row), next.ratings.set(k, fingerprint(JSON.stringify(row)))),
+      match: (k, rows) => {
+        for (const row of rows) insH.run(...row);
+        next.history.set(k, fingerprint(JSON.stringify(rows)));
+      },
+    });
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return r.value;
+    }
+  });
+  written.set(db, next);
+  return count;
+}
+
+/**
+ * Recalculates in slices (the server answers requests in between), then
+ * writes only the rows that changed. Falls back to a full rewrite the first
+ * time, when there's nothing to compare with.
+ */
+async function recomputeChanged(db: DB, sliceMs: number): Promise<number> {
+  const prev = written.get(db);
+  if (!prev) return recomputeRatings(db);
+  const next = { ratings: new Map<string, number>(), history: new Map<string, number>() };
+  const changedRatings: Row[] = [];
+  const changedMatches: { key: string; rows: Row[]; existed: boolean }[] = [];
+  const steps = replay(db, {
+    rating: (k, row) => {
+      const fp = fingerprint(JSON.stringify(row));
+      next.ratings.set(k, fp);
+      if (prev.ratings.get(k) !== fp) changedRatings.push(row);
+    },
+    match: (k, rows) => {
+      const fp = fingerprint(JSON.stringify(rows));
+      next.history.set(k, fp);
+      if (prev.history.get(k) !== fp) changedMatches.push({ key: k, rows, existed: prev.history.has(k) });
+    },
+  });
+  let slice = performance.now();
+  let count = 0;
+  for (;;) {
+    const r = steps.next();
+    if (r.done) {
+      count = r.value;
+      break;
+    }
+    if (performance.now() - slice > sliceMs) {
+      await new Promise((res) => setImmediate(res));
+      slice = performance.now();
+    }
+  }
+  // Another write may have landed while this ran; it was compared against the same fingerprints, so start again from scratch if so.
+  if (written.get(db) !== prev) return recomputeChanged(db, sliceMs);
+  const insR = insertRating(db);
+  const insH = insertHistory(db);
+  const delM = deleteMatch(db);
+  const delR = stmt(db, "DELETE FROM ors_ratings WHERE player_key = ? AND kind = ?");
+  tx(db, () => {
+    for (const row of changedRatings) insR.run(...row);
+    for (const k of prev.ratings.keys()) if (!next.ratings.has(k)) delR.run(...(k.split("|") as [string, string]));
+    for (const { key, rows, existed } of changedMatches) {
+      if (existed) delM.run(...(key.split("\n") as [string, string]));
+      for (const row of rows) insH.run(...row);
+    }
+    for (const k of prev.history.keys()) if (!next.history.has(k)) delM.run(...(k.split("\n") as [string, string]));
+  });
+  written.set(db, next);
+  return count;
+}
+
+/**
+ * Recalculates shortly after changes, at most once per burst. The work is
+ * done in slices with the server answering requests in between, and the
+ * busier it is, the longer it waits before the next run (rating gets at most
+ * about a fifth of the server's time), so a busy day can't starve live scoring.
+ */
 export class RatingService {
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private chain: Promise<unknown> = Promise.resolve();
+  private nextAllowed = 0;
   constructor(
     private db: DB,
     private delayMs = 2000,
   ) {}
   schedule() {
     if (this.timer) return;
+    const wait = Math.max(this.delayMs, this.nextAllowed - Date.now());
     this.timer = setTimeout(() => {
       this.timer = null;
+      void this.refresh();
+    }, wait);
+    this.timer.unref?.();
+  }
+  /** Recalculates now (after any run in progress), without holding up other requests; resolves when the new ratings are stored. */
+  refresh(): Promise<void> {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const run = this.chain.then(async () => {
+      const started = performance.now();
       try {
-        recomputeRatings(this.db);
+        await recomputeChanged(this.db, 15);
       } catch (e) {
         console.error("rating recalculation failed", e);
       }
-    }, this.delayMs);
-    this.timer.unref?.();
+      this.nextAllowed = Date.now() + 4 * (performance.now() - started);
+    });
+    this.chain = run;
+    return run;
   }
+  /** Recalculates everything right away, blocking (start-up). */
   now() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -260,8 +419,8 @@ export function setDupr(db: DB, userId: string, raw: unknown) {
  * null = not rated yet.
  */
 export function ratingTags(db: DB, now = Date.now()) {
-  const byKey = db.prepare("SELECT * FROM ors_ratings WHERE player_key = ? AND kind = ?");
-  const link = db.prepare("SELECT user_id FROM player_links WHERE tournament_id = ? AND player_id = ? AND user_id IS NOT NULL");
+  const byKey = stmt(db, "SELECT * FROM ors_ratings WHERE player_key = ? AND kind = ?");
+  const link = stmt(db, "SELECT user_id FROM player_links WHERE tournament_id = ? AND player_id = ? AND user_id IS NOT NULL");
   const tag = (key: string, kind: RatingKind): OrsTag => {
     const s = summary(byKey.get(key, kind) as RatingRow | undefined, now);
     return s ? { rating: s.rating, provisional: s.provisional } : null;

@@ -1,3 +1,4 @@
+import { Resolver } from "../src/engine/resolve";
 import { addressProblem, cleanAddress, type Address } from "../src/shared/address";
 import { placeOnCourt } from "../src/engine/courts";
 import { kindForTeamSize, ratingTags } from "./ratings";
@@ -23,8 +24,8 @@ import { addEvent, addPlayers, emptyTournament, removeEvent } from "../src/engin
 import type { GameScore, Player, ScoringRules, Settings, TournamentState } from "../src/engine/types";
 import { can, isStaff, type Permission, type SiteRole, type StaffRole, type TournamentRole } from "../src/shared/permissions";
 import { DEMO_TOURNAMENT_ID, type AdminUser, type BracketSignup, type ClientAction, type DirectorEntry, type NewEventInput, type PlayerRosterEntry, type PublicUser, type TournamentInput, type TournamentSummary } from "../src/shared/api";
-import { tx, type DB } from "./db";
-import { canCreateInSomeClub, clubForNewTournament, clubForTournament, clubStaffFor, clubStaffRoleIn } from "./clubs";
+import { stmt, tx, type DB } from "./db";
+import { canCreateInSomeClub, clubForNewTournament, clubsByTournament, clubStaffFor, clubStaffRoleIn, clubStaffRolesOf } from "./clubs";
 
 export class HttpError extends Error {
   constructor(
@@ -37,21 +38,94 @@ export class HttpError extends Error {
 
 // ---- Storage ---------------------------------------------------------------
 
-export function loadTournament(db: DB, id: string): { state: TournamentState; version: number } | null {
-  const row = db.prepare("SELECT state_json, version FROM tournaments WHERE id = ?").get(id) as { state_json: string; version: number } | undefined;
-  return row ? { state: JSON.parse(row.state_json), version: row.version } : null;
+// Parsed tournaments, kept in memory while they're in use so each request and
+// score doesn't re-read and re-parse the whole document. Entries are checked
+// against the stored version, so a change made any other way is never missed.
+// The engine never edits a state in place (every change returns a new object),
+// so sharing one parsed copy between requests is safe.
+// Bounded by size as well as count: the server runs in 512 MB, and a parsed
+// tournament takes several times its JSON size in memory.
+const STATE_CACHE_MAX = 100;
+const STATE_CACHE_BYTES = 12_000_000; // of JSON
+const stateCaches = new WeakMap<DB, { entries: Map<string, { version: number; state: TournamentState; json: string }>; bytes: number }>();
+const stateCache = (db: DB) => {
+  let c = stateCaches.get(db);
+  if (!c) stateCaches.set(db, (c = { entries: new Map(), bytes: 0 }));
+  return c;
+};
+function forget(db: DB, id: string) {
+  const c = stateCache(db);
+  const old = c.entries.get(id);
+  if (!old) return;
+  c.bytes -= old.json.length;
+  c.entries.delete(id);
+}
+function remember(db: DB, id: string, version: number, state: TournamentState, json: string) {
+  const c = stateCache(db);
+  forget(db, id); // most recently used goes last
+  c.entries.set(id, { version, state, json });
+  c.bytes += json.length;
+  while (c.entries.size > 1 && (c.entries.size > STATE_CACHE_MAX || c.bytes > STATE_CACHE_BYTES)) forget(db, c.entries.keys().next().value!);
+}
+
+/**
+ * The tournament's current state and version: from memory if it changed
+ * recently, otherwise read and parsed. `keep: false` doesn't count the read
+ * as a use of the memory copy (for sweeps over every tournament).
+ */
+export function loadTournament(db: DB, id: string, opts: { keep?: boolean } = {}): { state: TournamentState; version: number } | null {
+  const entry = loadEntry(db, id, opts.keep ?? true);
+  return entry && { state: entry.state, version: entry.version };
+}
+
+/** The stored JSON of the current state too, so a response can send it without serializing again. */
+export function loadEntry(db: DB, id: string, keep = true): { state: TournamentState; version: number; json: string } | null {
+  const v = stmt(db, "SELECT version FROM tournaments INDEXED BY tournaments_meta WHERE id = ?").get(id) as { version: number } | undefined;
+  if (!v) {
+    forget(db, id);
+    return null;
+  }
+  const hit = stateCache(db).entries.get(id);
+  if (hit && hit.version === v.version) {
+    if (keep) remember(db, id, hit.version, hit.state, hit.json);
+    return hit;
+  }
+  const row = stmt(db, "SELECT state_json, version FROM tournaments WHERE id = ?").get(id) as { state_json: string; version: number } | undefined;
+  if (!row) return null;
+  // Only tournaments being changed (saved) are added; reading one that's
+  // finished or quiet doesn't push out the ones being played.
+  return { state: JSON.parse(row.state_json) as TournamentState, version: row.version, json: row.state_json };
+}
+
+/** Just the stored JSON and version, for sending as-is: from memory if it's there, without parsing it if not. */
+export function loadJson(db: DB, id: string): { version: number; json: string } | null {
+  const v = stmt(db, "SELECT version FROM tournaments INDEXED BY tournaments_meta WHERE id = ?").get(id) as { version: number } | undefined;
+  if (!v) return null;
+  const hit = stateCache(db).entries.get(id);
+  if (hit && hit.version === v.version) return hit;
+  const row = stmt(db, "SELECT state_json, version FROM tournaments WHERE id = ?").get(id) as { state_json: string; version: number } | undefined;
+  return row ? { version: row.version, json: row.state_json } : null;
 }
 
 export function listTournamentIds(db: DB): string[] {
-  return (db.prepare("SELECT id FROM tournaments").all() as { id: string }[]).map((r) => r.id);
+  return (stmt(db, "SELECT id FROM tournaments INDEXED BY tournaments_meta").all() as { id: string }[]).map((r) => r.id);
+}
+
+/** Every tournament's id and version, without reading the documents. */
+export function listTournamentVersions(db: DB): { id: string; version: number; createdAt: number }[] {
+  return (stmt(db, "SELECT id, version, created_at FROM tournaments INDEXED BY tournaments_meta").all() as { id: string; version: number; created_at: number }[]).map((r) => ({
+    id: r.id,
+    version: r.version,
+    createdAt: r.created_at,
+  }));
 }
 
 function saveTournament(db: DB, id: string, state: TournamentState, expectedVersion: number): number {
   const next = expectedVersion + 1;
-  const res = db
-    .prepare("UPDATE tournaments SET state_json = ?, version = ?, updated_at = ? WHERE id = ? AND version = ?")
-    .run(JSON.stringify(state), next, Date.now(), id, expectedVersion);
+  const json = JSON.stringify(state);
+  const res = stmt(db, "UPDATE tournaments SET state_json = ?, version = ?, updated_at = ? WHERE id = ? AND version = ?").run(json, next, Date.now(), id, expectedVersion);
   if (res.changes !== 1) throw new HttpError(409, "The tournament changed while saving. Please try again.");
+  remember(db, id, next, state, json);
   return next;
 }
 
@@ -61,8 +135,8 @@ export function mutateTournament(db: DB, id: string, fn: (s: TournamentState) =>
   if (!loaded) throw new HttpError(404, "Tournament not found.");
   const next = settle(fn(loaded.state), now);
   const version = saveTournament(db, id, next, loaded.version);
-  ensureClaimCodes(db, next);
-  return { state: next, version };
+  if (next.players !== loaded.state.players) ensureClaimCodes(db, next); // states are never edited in place, so same object = same players
+  return { state: next, version, before: loaded.state };
 }
 
 export function createTournament(db: DB, state: TournamentState, createdBy: string | null = null, now = Date.now(), clubId: string | null = null) {
@@ -179,7 +253,7 @@ export function createNewTournament(db: DB, user: PublicUser, raw: unknown, now 
   const state = emptyTournament({ id, ...input });
   createTournament(db, state, user.id, now, clubId);
   if (!clubId) addDirector(db, id, user.id); // in a club, the club role already makes them Tournament Director
-  return summarize(db, id, state, user.id)!;
+  return summarize(db, listContext(db, user.id), id, coreOf(state, now), now);
 }
 
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
@@ -191,71 +265,161 @@ function tournamentDates(state: TournamentState, createdAt: number): { startDate
   return { startDate: guess?.start ?? null, endDate: guess?.end ?? null };
 }
 
-function hasEntry(db: DB, tid: string, userId: string): boolean {
-  return !!db
-    .prepare(
-      `SELECT 1 FROM entry_members m JOIN entries e ON e.id = m.entry_id JOIN divisions d ON d.id = e.division_id
-       WHERE d.tournament_id = ? AND m.user_id = ? AND m.status = 'accepted' AND e.state != 'withdrawn'`,
-    )
-    .get(tid, userId);
+/** What a tournament's card needs from its document; worked out once per version. */
+interface Core {
+  name: string;
+  venue: string;
+  address: NonNullable<TournamentState["address"]> | null;
+  flyer: NonNullable<TournamentState["flyer"]> | null;
+  dates: string;
+  startDate: string | null;
+  endDate: string | null;
+  courts: number;
+  brackets: number;
+  /** Everyone on the draw, as `p:<playerId>`. */
+  players: string[];
+  /** Drawn brackets, without their teams. */
+  drawn: BracketSignup[];
+  /** Each bracket's id, name and team size (for Find events). */
+  events: { id: string; name: string; teamSize: number }[];
 }
+const coreCaches = new WeakMap<DB, Map<string, { version: number; core: Core }>>();
 
-function summarize(db: DB, id: string, state: TournamentState, userId: string | undefined): TournamentSummary | null {
-  const row = db.prepare("SELECT created_at FROM tournaments WHERE id = ?").get(id) as { created_at: number } | undefined;
-  if (!row) return null;
-  const reg = db.prepare("SELECT open FROM registration_settings WHERE tournament_id = ?").get(id) as { open: number } | undefined;
-  return {
-    id,
-    name: state.name,
-    venue: state.venue,
-    address: state.address ?? null,
-    flyer: state.flyer ?? null,
-    dates: state.dates,
-    ...tournamentDates(state, row.created_at),
-    entered: !!userId && (!!linkedPlayerId(db, id, userId) || hasEntry(db, id, userId)),
-    courts: state.courts.length,
-    brackets: state.events.length,
-    ...signupCounts(db, id, state),
-    role: staffRoleOf(db, id, userId) ?? (linkedPlayerId(db, id, userId) ? "player" : null),
-    club: clubForTournament(db, id),
-    registrationOpen: !!reg?.open,
-    isDemo: id === DEMO_TOURNAMENT_ID,
-    createdAt: row.created_at,
-  };
-}
-
-/**
- * Players signed up, in all and per bracket, with each bracket's teams. Drawn
- * brackets use the teams on the draw; divisions still taking registrations use
- * active entries and count their accepted members. The total counts each
- * person once, across every bracket.
- */
-function signupCounts(db: DB, id: string, state: TournamentState): Pick<TournamentSummary, "players" | "bracketSignups"> {
-  const everyone = new Set(Object.keys(state.players).map((p) => `p:${p}`));
-  const tags = ratingTags(db);
-  const bracketSignups: BracketSignup[] = state.events.map((ev) => {
-    const teams = Object.values(state.teams)
-      .filter((t) => t.eventId === ev.id)
-      .sort((x, y) => x.seed - y.seed);
-    const ids = new Set(teams.flatMap((t) => t.playerIds));
+function coreOf(state: TournamentState, createdAt: number): Core {
+  const drawn: BracketSignup[] = state.events.map((ev) => {
+    const teams = Object.values(state.teams).filter((t) => t.eventId === ev.id);
     return {
       id: ev.id,
       name: ev.name,
       status: "drawn",
       teamSize: Math.max(1, ...teams.map((t) => t.playerIds.length)),
-      players: ids.size,
-      teams: teams.map((t) => ({
-        names: t.playerIds.map((p) => state.players[p]?.name ?? "Player"),
-        ratings: t.playerIds.map((p) => tags.player(id, p, kindForTeamSize(t.playerIds.length))),
-        needsPartner: false,
-      })),
+      players: new Set(teams.flatMap((t) => t.playerIds)).size,
+      teamCount: teams.length,
     };
   });
-  const divisions = db
-    .prepare("SELECT id, name, status, team_size FROM divisions WHERE tournament_id = ? AND status != 'drawn' ORDER BY created_at")
-    .all(id) as { id: string; name: string; status: "open" | "closed"; team_size: number }[];
-  const entries = db.prepare("SELECT id FROM entries WHERE division_id = ? AND state = 'active' ORDER BY created_at, rowid");
-  const members = db.prepare(
+  return {
+    name: state.name,
+    venue: state.venue,
+    address: state.address ?? null,
+    flyer: state.flyer ?? null,
+    dates: state.dates,
+    ...tournamentDates(state, createdAt),
+    courts: state.courts.length,
+    brackets: state.events.length,
+    players: Object.keys(state.players).map((p) => `p:${p}`),
+    drawn,
+    events: drawn.map((d) => ({ id: d.id, name: d.name, teamSize: d.teamSize })),
+  };
+}
+
+/**
+ * The card details of a tournament, from memory when its version hasn't
+ * changed, so listing every tournament doesn't re-read every document.
+ */
+export function tournamentCore(db: DB, id: string, version: number, createdAt: number): Core | null {
+  let cache = coreCaches.get(db);
+  if (!cache) coreCaches.set(db, (cache = new Map()));
+  const hit = cache.get(id);
+  if (hit && hit.version === version) return hit.core;
+  const entry = loadEntry(db, id, false);
+  if (!entry) return null;
+  const core = coreOf(entry.state, createdAt);
+  cache.set(id, { version: entry.version, core });
+  return core;
+}
+
+type DivisionRow = { id: string; name: string; status: "open" | "closed"; team_size: number };
+
+/**
+ * Everything a tournament card needs from the other tables, for every
+ * tournament at once: a handful of queries per list instead of several per
+ * tournament.
+ */
+function listContext(db: DB, userId: string | undefined) {
+  const regOpen = new Set((stmt(db, "SELECT tournament_id FROM registration_settings WHERE open = 1").all() as { tournament_id: string }[]).map((r) => r.tournament_id));
+  const clubs = clubsByTournament(db);
+  const divisions = new Map<string, DivisionRow[]>();
+  for (const d of stmt(db, "SELECT tournament_id, id, name, status, team_size FROM divisions WHERE status != 'drawn' ORDER BY created_at").all() as (DivisionRow & {
+    tournament_id: string;
+  })[]) {
+    const list = divisions.get(d.tournament_id) ?? [];
+    list.push(d);
+    divisions.set(d.tournament_id, list);
+  }
+  const byUser = <T,>(sql: string, map: (r: Record<string, unknown>) => [string, T]) =>
+    new Map(userId ? (stmt(db, sql).all(userId) as Record<string, unknown>[]).map(map) : []);
+  const links = byUser("SELECT tournament_id, player_id FROM player_links WHERE user_id = ?", (r) => [r.tournament_id as string, r.player_id as string]);
+  const staff = byUser("SELECT tournament_id, role FROM tournament_directors WHERE user_id = ?", (r) => [
+    r.tournament_id as string,
+    (r.role === "co_director" ? "co_director" : "director") as StaffRole,
+  ]);
+  const clubRoles = userId ? clubStaffRolesOf(db, userId) : new Map<string, StaffRole>();
+  const entered = byUser(
+    `SELECT DISTINCT d.tournament_id FROM entry_members m JOIN entries e ON e.id = m.entry_id JOIN divisions d ON d.id = e.division_id
+     WHERE m.user_id = ? AND m.status = 'accepted' AND e.state != 'withdrawn'`,
+    (r) => [r.tournament_id as string, true],
+  );
+  return {
+    userId,
+    regOpen,
+    divisions: (tid: string) => divisions.get(tid) ?? [],
+    club: (tid: string) => clubs.get(tid)?.brand ?? null,
+    linked: (tid: string) => links.get(tid) ?? null,
+    entered: (tid: string) => entered.has(tid),
+    /** Same as staffRoleOf: given here or through the hosting club, whichever is higher. */
+    staffRole: (tid: string): StaffRole | null => {
+      const own = staff.get(tid) ?? null;
+      const clubId = clubs.get(tid)?.clubId;
+      const viaClub = clubId ? (clubRoles.get(clubId) ?? null) : null;
+      return own === "director" || viaClub === "director" ? "director" : (own ?? viaClub);
+    },
+  };
+}
+type ListContext = ReturnType<typeof listContext>;
+
+function summarize(db: DB, ctx: ListContext, id: string, core: Core, createdAt: number): TournamentSummary {
+  const linked = ctx.linked(id);
+  const { players, bracketSignups } = divisionSignups(db, id, new Set(core.players), false, ctx.divisions(id));
+  return {
+    id,
+    name: core.name,
+    venue: core.venue,
+    address: core.address,
+    flyer: core.flyer,
+    dates: core.dates,
+    startDate: core.startDate,
+    endDate: core.endDate,
+    entered: !!ctx.userId && (!!linked || ctx.entered(id)),
+    courts: core.courts,
+    brackets: core.brackets,
+    players,
+    bracketSignups: [...core.drawn, ...bracketSignups],
+    role: ctx.staffRole(id) ?? (linked ? "player" : null),
+    club: ctx.club(id),
+    registrationOpen: ctx.regOpen.has(id),
+    isDemo: id === DEMO_TOURNAMENT_ID,
+    createdAt,
+  };
+}
+
+/**
+ * Divisions still taking (or done taking) registrations: how many players
+ * and teams each has, and with `withTeams`, who they are. Adds each person to
+ * `everyone`, so the total counts them once across every bracket.
+ */
+function divisionSignups(
+  db: DB,
+  id: string,
+  everyone: Set<string>,
+  withTeams: boolean,
+  divisions = stmt(db, "SELECT id, name, status, team_size FROM divisions WHERE tournament_id = ? AND status != 'drawn' ORDER BY created_at").all(id) as DivisionRow[],
+): Pick<TournamentSummary, "players" | "bracketSignups"> {
+  const bracketSignups: BracketSignup[] = [];
+  if (!divisions.length) return { players: everyone.size, bracketSignups };
+  const tags = withTeams ? ratingTags(db) : null;
+  const entries = stmt(db, "SELECT id FROM entries WHERE division_id = ? AND state = 'active' ORDER BY created_at, rowid");
+  const members = stmt(
+    db,
     `SELECT m.user_id AS userId, m.status, u.name, l.player_id AS playerId FROM entry_members m
        LEFT JOIN users u ON u.id = m.user_id
        LEFT JOIN player_links l ON l.tournament_id = ? AND l.user_id = m.user_id
@@ -269,26 +433,62 @@ function signupCounts(db: DB, id: string, state: TournamentState): Pick<Tourname
       accepted.forEach((m) => ids.add(m.playerId ? `p:${m.playerId}` : `u:${m.userId}`));
       return {
         names: accepted.map((m) => m.name ?? "Player"),
-        ratings: accepted.map((m) => tags.user(m.userId, kindForTeamSize(d.team_size))),
+        ratings: accepted.map((m) => tags?.user(m.userId, kindForTeamSize(d.team_size)) ?? null),
         needsPartner: d.team_size > 1 && accepted.length < d.team_size,
       };
     });
     ids.forEach((k) => everyone.add(k));
     // Empty divisions (most of the standard set, early on) would only pad the list.
     if (teams.length === 0) continue;
-    bracketSignups.push({ id: d.id, name: d.name, status: d.status, teamSize: d.team_size, players: ids.size, teams });
+    const row: BracketSignup = { id: d.id, name: d.name, status: d.status, teamSize: d.team_size, players: ids.size, teamCount: teams.length };
+    if (withTeams) row.teams = teams;
+    bracketSignups.push(row);
   }
   return { players: everyone.size, bracketSignups };
 }
 
+/**
+ * Who's signed up to each bracket, by name with ratings: drawn brackets use
+ * the teams on the draw (in seed order), divisions use their active entries.
+ * Loaded when someone opens a tournament card's bracket list, not with the
+ * list itself (with many tournaments that would be megabytes).
+ */
+export function tournamentSignups(db: DB, id: string): BracketSignup[] {
+  const loaded = loadTournament(db, id, { keep: false });
+  if (!loaded) throw new HttpError(404, "Tournament not found.");
+  const state = loaded.state;
+  const tags = ratingTags(db);
+  const drawn: BracketSignup[] = state.events.map((ev) => {
+    const teams = Object.values(state.teams)
+      .filter((t) => t.eventId === ev.id)
+      .sort((x, y) => x.seed - y.seed);
+    return {
+      id: ev.id,
+      name: ev.name,
+      status: "drawn",
+      teamSize: Math.max(1, ...teams.map((t) => t.playerIds.length)),
+      players: new Set(teams.flatMap((t) => t.playerIds)).size,
+      teamCount: teams.length,
+      teams: teams.map((t) => ({
+        names: t.playerIds.map((p) => state.players[p]?.name ?? "Player"),
+        ratings: t.playerIds.map((p) => tags.player(id, p, kindForTeamSize(t.playerIds.length))),
+        needsPartner: false,
+      })),
+    };
+  });
+  return [...drawn, ...divisionSignups(db, id, new Set(), true).bracketSignups];
+}
+
 /** Every tournament on this server, the user's own first, then newest first. */
 export function listTournaments(db: DB, userId: string | undefined): TournamentSummary[] {
-  const rows = db.prepare("SELECT id, state_json FROM tournaments").all() as { id: string; state_json: string }[];
   const rank = (t: TournamentSummary) => (t.role === "director" ? 0 : t.role === "co_director" ? 1 : t.role === "player" ? 2 : 3);
-  return rows
-    .map((r) => summarize(db, r.id, JSON.parse(r.state_json), userId)!)
-    .filter(Boolean)
-    .sort((a, b) => rank(a) - rank(b) || b.createdAt - a.createdAt || a.name.localeCompare(b.name));
+  const out: TournamentSummary[] = [];
+  const ctx = listContext(db, userId);
+  for (const r of listTournamentVersions(db)) {
+    const core = tournamentCore(db, r.id, r.version, r.createdAt);
+    if (core) out.push(summarize(db, ctx, r.id, core, r.createdAt));
+  }
+  return out.sort((a, b) => rank(a) - rank(b) || b.createdAt - a.createdAt || a.name.localeCompare(b.name));
 }
 
 export function listDirectors(db: DB, tournamentId: string): DirectorEntry[] {
@@ -450,7 +650,7 @@ export function siteRoleOf(db: DB, userId: string | undefined): SiteRole {
 
 /** The staff role a user was given in this tournament only (not through its club). */
 function assignedStaffRole(db: DB, tournamentId: string, userId: string): StaffRole | null {
-  const row = db.prepare("SELECT role FROM tournament_directors WHERE tournament_id = ? AND user_id = ?").get(tournamentId, userId) as
+  const row = stmt(db, "SELECT role FROM tournament_directors WHERE tournament_id = ? AND user_id = ?").get(tournamentId, userId) as
     | { role: string }
     | undefined;
   return row ? (row.role === "co_director" ? "co_director" : "director") : null;
@@ -484,7 +684,7 @@ export function isDirector(db: DB, tournamentId: string, userId: string | undefi
 
 export function linkedPlayerId(db: DB, tournamentId: string, userId: string | undefined): string | null {
   if (!userId) return null;
-  const row = db.prepare("SELECT player_id FROM player_links WHERE tournament_id = ? AND user_id = ?").get(tournamentId, userId) as
+  const row = stmt(db, "SELECT player_id FROM player_links WHERE tournament_id = ? AND user_id = ?").get(tournamentId, userId) as
     | { player_id: string }
     | undefined;
   return row?.player_id ?? null;
@@ -643,6 +843,8 @@ const ACTION_PERM: Record<ClientAction["type"], Permission> = {
 export interface Applied {
   state: TournamentState;
   version: number;
+  /** The state just before this change (for alerts that compare the two). */
+  before?: TournamentState;
   message?: string;
 }
 
@@ -807,8 +1009,8 @@ export function applyAction(db: DB, tournamentId: string, user: PublicUser | nul
 
   next = settle(next, now);
   const version = saveTournament(db, tournamentId, next, loaded.version);
-  ensureClaimCodes(db, next);
-  return { state: next, version, message };
+  if (next.players !== loaded.state.players) ensureClaimCodes(db, next); // states are never edited in place, so same object = same players
+  return { state: next, version, message, before: loaded.state };
 }
 
 export function audit(db: DB, tournamentId: string, userId: string | null, action: unknown, error: string | null) {
@@ -822,11 +1024,31 @@ export function audit(db: DB, tournamentId: string, userId: string | null, actio
   );
 }
 
+/** Tournaments with nothing left to play, by the version they were at (the background step skips them until they change). */
+const doneCaches = new WeakMap<DB, Map<string, number>>();
+const QUIET = new Set(["final", "bye", "skipped"]);
+
+/** True when the background step found nothing left to play here and the tournament hasn't changed since. */
+export function tournamentIsDone(db: DB, tournamentId: string): boolean {
+  const at = doneCaches.get(db)?.get(tournamentId);
+  if (at === undefined) return false;
+  const v = stmt(db, "SELECT version FROM tournaments INDEXED BY tournaments_meta WHERE id = ?").get(tournamentId) as { version: number } | undefined;
+  return v?.version === at;
+}
+
 /** Background step: auto-confirm scores and fill free courts. Returns new version if anything changed. */
 export function tick(db: DB, tournamentId: string, now = Date.now()): Applied | null {
-  const loaded = loadTournament(db, tournamentId);
+  let done = doneCaches.get(db);
+  if (!done) doneCaches.set(db, (done = new Map()));
+  const v = stmt(db, "SELECT version FROM tournaments INDEXED BY tournaments_meta WHERE id = ?").get(tournamentId) as { version: number } | undefined;
+  if (!v || done.get(tournamentId) === v.version) return null;
+  // Finished tournaments are read without caching, so they don't push out the ones being played.
+  const loaded = loadTournament(db, tournamentId, { keep: false });
   if (!loaded) return null;
   const next = settle(loaded.state, now);
-  if (next === loaded.state) return null;
-  return { state: next, version: saveTournament(db, tournamentId, next, loaded.version) };
+  if (next === loaded.state) {
+    if (new Resolver(loaded.state).allMatches().every((m) => QUIET.has(m.status))) done.set(tournamentId, loaded.version);
+    return null;
+  }
+  return { state: next, version: saveTournament(db, tournamentId, next, loaded.version), before: loaded.state };
 }

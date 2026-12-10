@@ -140,6 +140,38 @@ fly ssh console                         # shell on the machine
 - **Reset the demo:** sign in as the director and use "Reset demo" on the Director page.
 - **Remove everything:** `fly apps destroy <app-name>` deletes the app and its volume.
 
+## Load testing
+
+`npm run loadtest` builds a throwaway database with 400 finished and 60 live
+tournaments, starts the server in its own process (heap capped at 256 MB, like
+the 512 MB machine), and runs 3,000 phones watching live, 300 people browsing
+and directors entering 30 scores a second for a minute. It prints latency per
+endpoint, how long scores take to reach spectators, event-loop delay, memory
+and live-update bandwidth. Sizes are flags (`--live 20 --history 50
+--spectators 500 --browsers 100 --scores 10 --seconds 20`);
+`LOADTEST_PROF=<dir>` saves a CPU profile of the server. Run it locally, never
+against the live site.
+
+The live server stays on a 512 MB machine: `fly.toml` caps the JavaScript heap
+at 256 MB plus 48 MB for short-lived objects (`NODE_OPTIONS`) and adds 512 MB of swap as a safety net. If you
+move to a bigger machine, raise the heap cap with it (about half the memory).
+
+What keeps it fast at that size:
+
+- Tournaments being played stay parsed in memory (bounded by count and size),
+  checked against the stored version on every read; reads of other tournaments
+  send the stored JSON as-is.
+- The tournament list and Find events reuse each tournament's card details
+  until its version changes, and look up the rest in a few queries per request.
+  Team names load when someone opens a card's bracket list
+  (`GET /api/tournaments/:tid/signups`), not with the list.
+- Live updates are serialized and gzipped once per change, not per watcher, and
+  phones that can't keep up are skipped until the next change.
+- Ratings are recalculated in slices between requests, reuse the matches of
+  tournaments that haven't changed, write only the rows that changed, and back
+  off when the server is busy.
+- The 15-second background step skips tournaments with nothing left to play.
+
 ## How it's built
 
 ```

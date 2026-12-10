@@ -263,7 +263,7 @@ export function mountRegistration(
       const tid = tidOf(req);
       const out = reg.drawDivision(db, tid, idOf(req));
       audit(db, tid, u.id, { type: "drawDivision", divisionId: idOf(req) }, null);
-      hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state });
+      hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state }, out.before);
       return { eventId: out.eventId, teams: out.teams };
     }),
   );

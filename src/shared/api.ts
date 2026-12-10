@@ -103,8 +103,13 @@ export interface BracketSignup {
   /** 1 for singles, 2 for doubles. */
   teamSize: number;
   players: number;
-  /** Teams (or single players) in the bracket, in seed or sign-up order. */
-  teams: { names: string[]; ratings?: OrsTag[]; needsPartner: boolean }[];
+  /** How many teams (or single players) are in it. */
+  teamCount: number;
+  /**
+   * The teams (or single players), in seed or sign-up order. Only from
+   * GET /api/tournaments/:tid/signups; the tournament list leaves them out.
+   */
+  teams?: { names: string[]; ratings?: OrsTag[]; needsPartner: boolean }[];
   /** drawn = a bracket with teams; open / closed = a division still taking (or done taking) registrations. */
   status: "drawn" | "open" | "closed";
 }

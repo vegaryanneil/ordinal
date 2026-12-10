@@ -5,6 +5,7 @@ import { WebSocket } from "ws";
 import { Resolver } from "../src/engine/resolve";
 import { addEvent, addPlayers, emptyTournament } from "../src/engine/tournament";
 import type { TournamentState } from "../src/engine/types";
+import { TERMS_VERSION } from "../src/shared/legal";
 import { createApp } from "./app";
 import { createUser } from "./auth";
 import { openDb, type DB } from "./db";
@@ -97,9 +98,20 @@ describe("auth", () => {
 
   it("validates sign-up and refuses duplicate emails", async () => {
     const c = new Client();
-    expect((await c.req("POST", "/api/auth/signup", { email: "bad", name: "X", password: "longenough" })).status).toBe(400);
-    expect((await c.req("POST", "/api/auth/signup", { email: "x@example.test", name: "X", password: "short" })).status).toBe(400);
-    expect((await c.req("POST", "/api/auth/signup", { email: "ALICE@example.test", name: "X", password: "longenough" })).status).toBe(409);
+    expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, email: "bad", name: "X", password: "longenough" })).status).toBe(400);
+    expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, email: "x@example.test", name: "X", password: "short" })).status).toBe(400);
+    expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, email: "ALICE@example.test", name: "X", password: "longenough" })).status).toBe(409);
+  });
+
+  it("asks new accounts to agree to the Terms, and records which version", async () => {
+    const c = new Client();
+    const refused = await c.req("POST", "/api/auth/signup", { email: "terms@example.test", name: "Tess", password: "longenough" });
+    expect(refused.status).toBe(400);
+    expect(refused.json.error).toMatch(/Terms of Service/);
+    expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, email: "terms@example.test", name: "Tess", password: "longenough" })).status).toBe(200);
+    const row = db.prepare("SELECT terms_version, terms_accepted_at FROM users WHERE email = ?").get("terms@example.test") as { terms_version: string; terms_accepted_at: number };
+    expect(row.terms_version).toBe(TERMS_VERSION);
+    expect(row.terms_accepted_at).toBeGreaterThan(0);
   });
 });
 
@@ -203,7 +215,7 @@ describe("claim codes", () => {
     expect(JSON.stringify(pub.json)).not.toContain(p2.claimCode);
 
     const bob = new Client();
-    const s = await bob.req("POST", "/api/auth/signup", {
+    const s = await bob.req("POST", "/api/auth/signup", { acceptTerms: true,
       email: "bob@example.test",
       name: "Bob",
       password: PW,
@@ -214,7 +226,7 @@ describe("claim codes", () => {
     expect((await bob.req("GET", `/api/me?tournament=${TID}`)).json.playerId).toBe("p2");
 
     const eve = new Client();
-    const e = await eve.req("POST", "/api/auth/signup", { email: "eve@example.test", name: "Eve", password: PW, claimCode: p2.claimCode, tournamentId: TID });
+    const e = await eve.req("POST", "/api/auth/signup", { acceptTerms: true, email: "eve@example.test", name: "Eve", password: PW, claimCode: p2.claimCode, tournamentId: TID });
     expect(e.json.claimError).toMatch(/already linked/);
   });
 });

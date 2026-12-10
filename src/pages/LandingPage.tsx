@@ -274,6 +274,12 @@ export function LandingPage() {
             <SiteLink to={DEMO}>Demo</SiteLink>
             <SiteLink to={signedIn ? "/account" : "/login"}>{signedIn ? "Account" : "Sign in"}</SiteLink>
           </nav>
+          <nav aria-label="Legal" className="lp-legal">
+            <SiteLink to="/terms">Terms</SiteLink>
+            <SiteLink to="/privacy">Privacy</SiteLink>
+            <SiteLink to="/text-terms">Text messages</SiteLink>
+            <SiteLink to="/prize-rules">Prize divisions</SiteLink>
+          </nav>
         </div>
       </footer>
     </div>

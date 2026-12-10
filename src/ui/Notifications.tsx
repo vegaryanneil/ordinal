@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../session";
 import type { NotifySettings } from "../shared/api";
+import { Link } from "../nav";
+import { LEGAL_PATHS } from "../shared/legal";
 
 type Res = ({ ok: true; settings: NotifySettings; sentTo?: string } | { ok: false; error: string }) & Record<string, unknown>;
 
@@ -126,8 +128,16 @@ export function MatchNotificationsCard() {
           <label className="check small">
             <input type="checkbox" aria-label="I agree to match texts" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
             <span>
-              I agree to get automated texts from Ordinal about my matches at this number. Up to a few texts per match you play. Message and data rates may apply. Reply
-              STOP to opt out, HELP for help.
+              I agree to get automated texts from Ordinal Match Alerts at this number: court calls for my matches and waitlist spots for my team. Usually a few texts per
+              match I play. Message and data rates may apply. Reply STOP to opt out, HELP for help. Consent isn&apos;t a condition of any purchase. See the{" "}
+              <Link to={LEGAL_PATHS.texts} target="_blank">
+                Text Message Terms
+              </Link>{" "}
+              and{" "}
+              <Link to={LEGAL_PATHS.privacy} target="_blank">
+                Privacy Policy
+              </Link>
+              .
             </span>
           </label>
           <div className="row gap">

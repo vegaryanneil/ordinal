@@ -82,7 +82,7 @@ describe("audit log flooding", () => {
 
 describe("owner emails", () => {
   it("makes an owner only after the address is confirmed", async () => {
-    const s = await req("POST", "/api/auth/signup", { email: OWNER, name: "Boss", password: "long-password-1" });
+    const s = await req("POST", "/api/auth/signup", { acceptTerms: true, email: OWNER, name: "Boss", password: "long-password-1" });
     expect(s.status).toBe(200);
     const id = findUserByEmail(db, OWNER)!.id;
     expect(siteRoleOf(db, id)).toBeNull();
@@ -97,14 +97,14 @@ describe("owner emails", () => {
 
 describe("abuse limits", () => {
   it("reserves the demo email domain", async () => {
-    const r = await req("POST", "/api/auth/signup", { email: "sneaky@courtside.test", name: "Sneaky", password: "long-password-1" });
+    const r = await req("POST", "/api/auth/signup", { acceptTerms: true, email: "sneaky@courtside.test", name: "Sneaky", password: "long-password-1" });
     expect(r.status).toBe(400);
   });
 
   it("limits new accounts per network", async () => {
     // Limit is 3; the owner sign-up and the reserved-domain attempt above already count.
-    expect((await req("POST", "/api/auth/signup", { email: "a1@example.test", name: "A", password: "long-password-1" })).status).toBe(200);
-    expect((await req("POST", "/api/auth/signup", { email: "a2@example.test", name: "A", password: "long-password-1" })).status).toBe(429);
+    expect((await req("POST", "/api/auth/signup", { acceptTerms: true, email: "a1@example.test", name: "A", password: "long-password-1" })).status).toBe(200);
+    expect((await req("POST", "/api/auth/signup", { acceptTerms: true, email: "a2@example.test", name: "A", password: "long-password-1" })).status).toBe(429);
   });
 
   it("limits sign-in attempts per network across different emails", async () => {

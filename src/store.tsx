@@ -116,6 +116,11 @@ interface Store {
 const Ctx = createContext<Store | null>(null);
 const NOBODY: Me = { user: null, siteRole: null, role: null, isDirector: false, playerId: null };
 
+/** Unpacks a gzipped live update. */
+async function gunzip(buf: ArrayBuffer): Promise<string> {
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
+
 export function StoreProvider({ tid, children, fallback }: { tid: string; children: ReactNode; fallback: (status: "notFound" | "loading" | "error", message: string) => ReactNode }) {
   const session = useSession();
   const FOLLOW_KEY = followKey(tid);
@@ -220,15 +225,23 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
     };
     const connect = () => {
       const proto = location.protocol === "https:" ? "wss" : "ws";
-      ws = new WebSocket(`${proto}://${location.host}/api/ws?tournament=${encodeURIComponent(tid)}`);
+      // Updates come gzipped where the browser can unpack them (a fraction of the size on a venue's Wi-Fi).
+      const zip = typeof DecompressionStream !== "undefined";
+      ws = new WebSocket(`${proto}://${location.host}/api/ws?tournament=${encodeURIComponent(tid)}${zip ? "&z=1" : ""}`);
+      ws.binaryType = "arraybuffer";
       ws.onopen = () => {
         retry = 0;
         setConnected(true);
         load(); // catch up on anything missed while disconnected
       };
-      ws.onmessage = (e) => {
-        const msg = JSON.parse(e.data) as StateMessage;
-        if (msg.type === "state" && msg.tournamentId === tid) accept(msg.version, msg.state);
+      ws.onmessage = async (e) => {
+        try {
+          const text = typeof e.data === "string" ? e.data : await gunzip(e.data as ArrayBuffer);
+          const msg = JSON.parse(text) as StateMessage;
+          if (msg.type === "state" && msg.tournamentId === tid) accept(msg.version, msg.state);
+        } catch {
+          load(); // couldn't read it: fetch the state instead
+        }
       };
       ws.onclose = () => {
         setConnected(false);

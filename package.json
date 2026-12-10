@@ -10,7 +10,8 @@
     "build": "tsc -p . && vite build",
     "start": "NODE_ENV=production tsx server/index.ts",
     "test": "vitest run",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "loadtest": "tsx scripts/loadtest.ts"
   },
   "dependencies": {
     "express": "^5.3.0",

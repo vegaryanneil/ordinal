@@ -3,10 +3,10 @@ import { bracketKind } from "../src/shared/achievements";
 import type { ClubBrand, ClubCard, DiscoverDivision, DiscoverEvent } from "../src/shared/api";
 import { timingOf, todayIso } from "../src/shared/dates";
 import type { Eligibility } from "../src/shared/eligibility";
-import type { DB } from "./db";
+import { stmt, type DB } from "./db";
 import { emails, sendQuietly, type Mailer } from "./mail";
 import { getSettings } from "./registration";
-import { HttpError, listTournaments, loadTournament } from "./tournaments";
+import { HttpError, listTournaments, listTournamentVersions, loadTournament, tournamentCore } from "./tournaments";
 
 // Player discovery: the public event finder, and following clubs so players hear
 // when a club opens registration for a new tournament.
@@ -27,13 +27,15 @@ interface DivisionRow {
 
 /** Every tournament with what a player needs to choose one: dates, place, divisions, skill and age limits, price, spots. */
 export function discoverEvents(db: DB): DiscoverEvent[] {
-  const held = db.prepare("SELECT COUNT(*) AS n FROM entries WHERE division_id = ? AND (state = 'active' OR (state = 'waitlisted' AND offer_expires_at IS NOT NULL))");
+  const held = stmt(db, "SELECT COUNT(*) AS n FROM entries WHERE division_id = ? AND (state = 'active' OR (state = 'waitlisted' AND offer_expires_at IS NOT NULL))");
+  const versions = new Map(listTournamentVersions(db).map((r) => [r.id, r]));
   return listTournaments(db, undefined).map((t) => {
-    const state = loadTournament(db, t.id)?.state;
+    const v = versions.get(t.id)!;
+    const core = tournamentCore(db, t.id, v.version, v.createdAt);
     const settings = getSettings(db, t.id);
-    const rows = db
-      .prepare("SELECT id, name, team_size, fee_cents, max_teams, status, event_id, eligibility_json FROM divisions WHERE tournament_id = ? ORDER BY created_at")
-      .all(t.id) as unknown as DivisionRow[];
+    const rows = stmt(db, "SELECT id, name, team_size, fee_cents, max_teams, status, event_id, eligibility_json FROM divisions WHERE tournament_id = ? ORDER BY created_at").all(
+      t.id,
+    ) as unknown as DivisionRow[];
     const divisions: DiscoverDivision[] = rows.map((d) => {
       const rules = d.eligibility_json ? (JSON.parse(d.eligibility_json) as Eligibility) : null;
       return {
@@ -50,17 +52,16 @@ export function discoverEvents(db: DB): DiscoverEvent[] {
     });
     // Brackets made by hand (not from a registration division) still tell players what's played.
     const fromDivisions = new Set(rows.map((d) => d.event_id).filter(Boolean));
-    for (const ev of state?.events ?? []) {
+    for (const ev of core?.events ?? []) {
       if (fromDivisions.has(ev.id)) continue;
-      const size = Math.max(1, ...Object.values(state!.teams).filter((x) => x.eventId === ev.id).map((x) => x.playerIds.length));
-      divisions.push({ name: ev.name, kind: bracketKind(size, ev.name), feeCents: 0, spotsLeft: null, status: "drawn", minRating: null, maxRating: null, minAge: null, maxAge: null });
+      divisions.push({ name: ev.name, kind: bracketKind(ev.teamSize, ev.name), feeCents: 0, spotsLeft: null, status: "drawn", minRating: null, maxRating: null, minAge: null, maxAge: null });
     }
     return {
       id: t.id,
       name: t.name,
       venue: t.venue,
       address: t.address,
-      flyer: state?.flyer ?? null,
+      flyer: t.flyer,
       dates: t.dates,
       startDate: t.startDate,
       endDate: t.endDate,

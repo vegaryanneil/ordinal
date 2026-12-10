@@ -36,7 +36,7 @@ const SIGNUP_STATUS = { drawn: null, open: "Registering", closed: "Registration 
 /** One bracket: its count (teams for doubles, players for singles), expanding to the names. */
 function BracketSignupRow({ b }: { b: BracketSignup }) {
   const doubles = b.teamSize > 1;
-  const teams = b.teams ?? [];
+  const teams = b.teams;
   const status = SIGNUP_STATUS[b.status];
   return (
     <li>
@@ -46,9 +46,11 @@ function BracketSignupRow({ b }: { b: BracketSignup }) {
             {b.name}
             {status && <span className="muted small"> · {status}</span>}
           </span>
-          <strong>{doubles ? plural(teams.length, "team") : plural(b.players, "player")}</strong>
+          <strong>{doubles ? plural(b.teamCount, "team") : plural(b.players, "player")}</strong>
         </summary>
-        {teams.length === 0 ? (
+        {!teams ? (
+          <Loading inline label="Getting names…" />
+        ) : teams.length === 0 ? (
           <p className="muted small">Nobody has signed up yet.</p>
         ) : (
           <ol className="bracket-names">
@@ -94,8 +96,26 @@ function CardCover({ t }: { t: TournamentSummary }) {
   );
 }
 
+/** The names behind a card's bracket counts, fetched the first time the list is opened. */
+function useSignups(tid: string, counts: BracketSignup[]) {
+  const [named, setNamed] = useState<BracketSignup[] | null>(null);
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    if (!asked) return;
+    let live = true;
+    api<{ brackets: BracketSignup[] }>("GET", `/api/tournaments/${encodeURIComponent(tid)}/signups`).then(
+      ({ status, data }) => live && status === 200 && setNamed(data.brackets),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [asked, tid]);
+  return { brackets: named ?? counts, load: () => setAsked(true) };
+}
+
 function TournamentCard({ t, timing }: { t: TournamentSummary; timing: TournamentTiming }) {
-  const brackets = t.bracketSignups ?? [];
+  const { brackets, load } = useSignups(t.id, t.bracketSignups ?? []);
   const tag = TIMING[timing];
   const path = `/t/${encodeURIComponent(t.id)}`;
   const registering = t.registrationOpen && timing !== "completed";
@@ -126,7 +146,7 @@ function TournamentCard({ t, timing }: { t: TournamentSummary; timing: Tournamen
           <strong>{plural(t.players, "player")}</strong> {timing === "completed" ? "played" : "signed up"} · {plural(t.brackets, "bracket")} · {plural(t.courts, "court")}
         </p>
         {brackets.length > 0 && (
-          <details className="bracket-signups">
+          <details className="bracket-signups" onToggle={(e) => e.currentTarget.open && load()}>
             <summary>Players by bracket ({brackets.length})</summary>
             <ul>
               {brackets.map((b) => (

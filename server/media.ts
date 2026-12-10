@@ -200,7 +200,7 @@ export function mountMedia(app: Express, db: DB, hub: Hub, opts: { uploadsPerUse
         res.status(e instanceof HttpError ? e.status : 500).json({ ok: false, error: e instanceof HttpError ? e.message : "Something went wrong." });
       }
     };
-  const publish = (tid: string, out: Applied) => hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state });
+  const publish = (tid: string, out: Applied) => hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state }, out.before);
 
   app.put(
     `${T}/flyer`,

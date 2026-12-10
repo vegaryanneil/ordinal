@@ -1,3 +1,5 @@
+import { TERMS_VERSION } from "../src/shared/legal";
+import { gzipSync } from "node:zlib";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { IncomingMessage, Server } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
@@ -77,6 +79,9 @@ import {
   listDirectors,
   listTournamentIds,
   listTournaments,
+  loadJson,
+  tournamentIsDone,
+  tournamentSignups,
   loadTournament,
   removeDirector,
   roster,
@@ -88,18 +93,22 @@ import {
 // the whole thing keeps clients simple and always consistent.
 export class Hub {
   private subs = new Map<string, Set<WebSocket>>();
-  /** Last state sent per tournament, so each change can be compared with the one before (for push alerts). */
-  private last = new Map<string, TournamentState>();
+  /** Tournaments that exist (sockets for anything else are refused). */
+  private known = new Set<string>();
   /** Called after each change with the previous and new state. */
   onChange?: (tournamentId: string, before: TournamentState, after: TournamentState) => void;
-  prime(tournamentId: string, state: TournamentState) {
-    this.last.set(tournamentId, state);
+  prime(tournamentId: string) {
+    this.known.add(tournamentId);
   }
   forget(tournamentId: string) {
-    this.last.delete(tournamentId);
+    this.known.delete(tournamentId);
     for (const ws of this.subs.get(tournamentId) ?? []) ws.close();
     this.subs.delete(tournamentId);
   }
+  /** Sockets that asked for compressed updates (?z=1). */
+  private zipped = new WeakSet<WebSocket>();
+  /** Messages sent and bytes on the wire, for monitoring. */
+  stats = { messages: 0, bytes: 0 };
   /** Behind a proxy, read the client's address from X-Forwarded-For (the hop the proxy added). */
   trustProxy = false;
   /** Open sockets allowed per address. A venue's Wi-Fi can put hundreds of phones behind one. */
@@ -118,13 +127,14 @@ export class Hub {
       const url = new URL(req.url ?? "", "http://x");
       const tid = url.searchParams.get("tournament") ?? "";
       // Only real tournaments (every one is primed), and only so many sockets per address.
-      if (!this.last.has(tid)) return ws.close(1008, "Unknown tournament");
+      if (!this.known.has(tid)) return ws.close(1008, "Unknown tournament");
       const ip = this.clientIp(req);
       const open = this.perIp.get(ip) ?? 0;
       if (open >= this.socketsPerIp) return ws.close(1013, "Too many connections");
       this.perIp.set(ip, open + 1);
       if (!this.subs.has(tid)) this.subs.set(tid, new Set());
       this.subs.get(tid)!.add(ws);
+      if (url.searchParams.get("z") === "1") this.zipped.add(ws);
       ws.on("close", () => {
         const set = this.subs.get(tid);
         set?.delete(ws);
@@ -139,13 +149,33 @@ export class Hub {
     });
     return wss;
   }
-  broadcast(msg: StateMessage) {
-    const before = this.last.get(msg.tournamentId);
-    this.last.set(msg.tournamentId, msg.state);
+  /**
+   * Sends the new state to everyone watching. It's serialized and gzipped
+   * once per change, not once per watcher: a busy tournament can have
+   * hundreds of phones on it, and the full state is tens of KB.
+   */
+  broadcast(msg: StateMessage, before?: TournamentState) {
     if (before && before !== msg.state) this.onChange?.(msg.tournamentId, before, msg.state);
-    const data = JSON.stringify(msg);
-    for (const ws of this.subs.get(msg.tournamentId) ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(data);
+    const subs = this.subs.get(msg.tournamentId);
+    if (!subs?.size) return;
+    const text = JSON.stringify(msg);
+    let zip: Buffer | null = null;
+    for (const ws of subs) {
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      // A phone that can't keep up (bad signal) gets skipped rather than queued: it catches up on the next change, or reloads when it reconnects.
+      if (ws.bufferedAmount > 1_000_000) continue;
+      if (this.zipped.has(ws)) {
+        zip ??= gzipSync(text, { level: 6 });
+        ws.send(zip, { binary: true });
+        this.stats.bytes += zip.length;
+      } else {
+        ws.send(text);
+        this.stats.bytes += text.length;
+      }
+      this.stats.messages++;
+    }
   }
+
 }
 
 /**
@@ -247,10 +277,8 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   const sms = opts.sms ?? null;
   const matchNotifier = new MatchNotifier(db, mail, sms, opts.publicUrl);
   const baseUrl = (req: Request) => opts.publicUrl ?? `${req.protocol}://${req.headers.host}`;
-  for (const tid of listTournamentIds(db)) {
-    const t = loadTournament(db, tid);
-    if (t) hub.prime(tid, t.state);
-  }
+  for (const tid of listTournamentIds(db)) hub.prime(tid);
+  listTournaments(db, undefined); // reads every tournament once now, so the first visitor doesn't wait
   const ratings = new RatingService(db, opts.ratingDelayMs ?? 2000);
   ratings.now();
   hub.onChange = (tid, before, after) => {
@@ -341,8 +369,9 @@ export function createApp(db: DB, opts: AppOptions = {}) {
 
   // ---- Auth ----
   app.post("/api/auth/signup", async (req: Req, res) => {
-    const { email = "", name = "", password = "", claimCode, tournamentId } = req.body ?? {};
+    const { email = "", name = "", password = "", claimCode, tournamentId, acceptTerms } = req.body ?? {};
     if (![email, name, password].every((v) => typeof v === "string")) return res.status(400).json({ ok: false, error: "Invalid request." });
+    if (acceptTerms !== true) return res.status(400).json({ ok: false, error: "Tick the box to agree to the Terms of Service and Privacy Policy." });
     if (!signupLimiter.allow(req.ip ?? "")) return res.status(429).json({ ok: false, error: "Too many new accounts from this network. Try again in an hour." });
     const err = validateSignup(email, name, password);
     if (err) return res.status(400).json({ ok: false, error: err });
@@ -350,6 +379,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     if (/@courtside\.test$/i.test(email.trim())) return res.status(400).json({ ok: false, error: "That email domain is reserved for the demo. Use your own email." });
     if (findUserByEmail(db, email)) return res.status(409).json({ ok: false, error: "An account with that email already exists. Sign in instead." });
     const user = await createUser(db, email, name, password);
+    db.prepare("UPDATE users SET terms_version = ?, terms_accepted_at = ? WHERE id = ?").run(TERMS_VERSION, Date.now(), user.id);
     if (ownerEmails.length) applyOwnerEmails(db, ownerEmails);
     let claimError: string | null = null;
     if (typeof claimCode === "string" && claimCode.trim() && typeof tournamentId === "string") {
@@ -473,11 +503,11 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     res.json({ ok: true, ...ratingsForUser(db, req.user.id) });
   });
 
-  app.put("/api/ratings/me/dupr", (req: Req, res) => {
+  app.put("/api/ratings/me/dupr", async (req: Req, res) => {
     if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
     try {
       setDupr(db, req.user.id, req.body);
-      ratings.now(); // a new starting point changes every rating after it
+      await ratings.refresh(); // a new starting point changes every rating after it
       res.json({ ok: true, ...ratingsForUser(db, req.user.id) });
     } catch (e) {
       fail(res, e);
@@ -566,8 +596,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
       const t = createNewTournament(db, req.user, req.body, Date.now(), () => createLimiter.allow(req.user!.id));
       // Every new tournament starts with the standard brackets; directors remove what they don't run.
       if (req.body?.standardBrackets !== false) addStandardDivisions(db, t.id);
-      const loaded = loadTournament(db, t.id)!;
-      hub.prime(t.id, loaded.state);
+      hub.prime(t.id);
       audit(db, t.id, req.user.id, { type: "createTournament", input: req.body }, null);
       res.json({ ok: true, tournament: t });
     } catch (e) {
@@ -618,9 +647,17 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   });
 
   app.get("/api/tournaments/:tid", (req, res) => {
-    const t = loadTournament(db, tidOf(req));
+    const t = loadJson(db, tidOf(req));
     if (!t) return res.status(404).json({ ok: false, error: "Tournament not found." });
-    res.json({ version: t.version, state: t.state });
+    // The stored JSON is the state as-is, so it's sent without serializing it again.
+    res.type("json").send(`{"version":${t.version},"state":${t.json}}`);
+  });
+  app.get("/api/tournaments/:tid/signups", (req, res) => {
+    try {
+      res.json({ ok: true, brackets: tournamentSignups(db, tidOf(req)) });
+    } catch (e) {
+      fail(res, e);
+    }
   });
 
   app.post("/api/tournaments/:tid/actions", (req: Req, res) => {
@@ -628,7 +665,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     try {
       const out = applyAction(db, tid, req.user ?? null, req.body);
       audit(db, tid, req.user?.id ?? null, req.body, null);
-      hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state });
+      hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state }, out.before);
       res.json({ ok: true, version: out.version, state: out.state, message: out.message });
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500;
@@ -852,10 +889,13 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   /** Auto-confirm, court dispatch and registration holds for every tournament; broadcasts changes. */
   const runTick = async (now = Date.now()) => {
     const signupsBefore = push ? signupSnapshot(db) : null;
+    let n = 0;
     for (const tid of listTournamentIds(db)) {
+      // Let waiting requests in between tournaments: this loop covers every tournament on the server.
+      if (++n % 20 === 0) await new Promise((r) => setImmediate(r));
       const out = tick(db, tid, now);
-      if (out) hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state });
-      await nudgeNoShows(tid, now);
+      if (out) hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state }, out.before);
+      if (!tournamentIsDone(db, tid)) await nudgeNoShows(tid, now);
       try {
         await expireHolds(db, tid, payments, now);
       } catch (e) {

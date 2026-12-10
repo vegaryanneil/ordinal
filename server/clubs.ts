@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ClubBrand, ClubDetail, ClubInviteInfo, ClubMember, ClubRole, MyClub, PendingClubInvite } from "../src/shared/api";
 import { CLUB_ROLES } from "../src/shared/clubs";
 import type { StaffRole } from "../src/shared/permissions";
-import { tx, type DB } from "./db";
+import { stmt, tx, type DB } from "./db";
 import { HttpError, listTournaments } from "./tournaments";
 
 // Clubs (organizations). Anyone signed in can start a club and becomes its
@@ -79,10 +79,25 @@ export function clubRoleOf(db: DB, clubId: string, userId: string | undefined): 
 /** The staff role a user gets in a tournament through the club that hosts it. */
 export function clubStaffRoleIn(db: DB, tournamentId: string, userId: string | undefined): StaffRole | null {
   if (!userId) return null;
-  const r = db
-    .prepare("SELECT m.role FROM tournaments t JOIN club_members m ON m.club_id = t.club_id WHERE t.id = ? AND m.user_id = ?")
-    .get(tournamentId, userId) as { role: string } | undefined;
+  const r = stmt(db, "SELECT m.role FROM tournaments t INDEXED BY tournaments_meta JOIN club_members m ON m.club_id = t.club_id WHERE t.id = ? AND m.user_id = ?").get(tournamentId, userId) as
+    | { role: string }
+    | undefined;
   return r && isClubRole(r.role) ? clubStaffRole(r.role) : null;
+}
+
+/** The hosting club of every club tournament, by tournament id (one query, for listing them all). */
+export function clubsByTournament(db: DB): Map<string, { clubId: string; brand: ClubBrand }> {
+  const rows = stmt(
+    db,
+    "SELECT t.id AS tid, c.id, c.slug, c.name, c.color, c.tagline FROM tournaments t INDEXED BY tournaments_meta JOIN clubs c ON c.id = t.club_id",
+  ).all() as (ClubRow & { tid: string })[];
+  return new Map(rows.map((r) => [r.tid, { clubId: r.id, brand: brand(r) }]));
+}
+
+/** A user's staff role in each club they belong to, by club id. */
+export function clubStaffRolesOf(db: DB, userId: string): Map<string, StaffRole> {
+  const rows = stmt(db, "SELECT club_id, role FROM club_members WHERE user_id = ?").all(userId) as { club_id: string; role: string }[];
+  return new Map(rows.filter((r) => isClubRole(r.role)).map((r) => [r.club_id, clubStaffRole(r.role as ClubRole)]));
 }
 
 /** Club staff for a tournament, for its staff list. */
@@ -97,9 +112,9 @@ export function clubStaffFor(db: DB, tournamentId: string): { userId: string; na
 }
 
 export function clubForTournament(db: DB, tournamentId: string): ClubBrand | null {
-  const r = db
-    .prepare("SELECT c.id, c.slug, c.name, c.color, c.tagline FROM tournaments t JOIN clubs c ON c.id = t.club_id WHERE t.id = ?")
-    .get(tournamentId) as ClubRow | undefined;
+  const r = stmt(db, "SELECT c.id, c.slug, c.name, c.color, c.tagline FROM tournaments t INDEXED BY tournaments_meta JOIN clubs c ON c.id = t.club_id WHERE t.id = ?").get(tournamentId) as
+    | ClubRow
+    | undefined;
   return r ? brand(r) : null;
 }
 

@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from "../nav";
 import { api, useSession } from "../session";
 import { ROLE_LABELS } from "../shared/permissions";
 import { useStore } from "../store";
+import { LEGAL, LEGAL_PATHS } from "../shared/legal";
 
 /** Where to go after signing in: back to the page that sent you here. */
 function useReturnTo() {
@@ -81,6 +82,9 @@ export function LoginPage() {
           Continue as a guest
         </button>
         <p className="muted small">Browse tournaments, brackets and live scores. You&apos;ll need an account to register, follow players or run a tournament.</p>
+        <p className="muted small">
+          By continuing, you agree to the <Link to={LEGAL_PATHS.terms}>Terms of Service</Link> and <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>.
+        </p>
       </div>
     </section>
   );
@@ -93,6 +97,7 @@ export function SignupPage() {
   // Came from a tournament page? Then a claim code can link this account to a player there.
   const tournamentId = /^\/t\/([^/?#]+)/.exec(returnTo)?.[1];
   const [form, setForm] = useState({ name: "", email: "", password: "", claimCode: "" });
+  const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -105,7 +110,8 @@ export function SignupPage() {
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
-          const res = await signup(tournamentId ? { ...form, tournamentId: decodeURIComponent(tournamentId) } : { ...form, claimCode: "" });
+          const input = { ...form, acceptTerms: agreed };
+          const res = await signup(tournamentId ? { ...input, tournamentId: decodeURIComponent(tournamentId) } : { ...input, claimCode: "" });
           setBusy(false);
           if (!res.ok) return setError(res.error);
           // Account was created even if the claim code didn't work
@@ -132,8 +138,22 @@ export function SignupPage() {
           <input value={form.claimCode} onChange={set("claimCode")} placeholder="e.g. K7QM-3XPD" autoCapitalize="characters" />
           <span className="muted small">Playing in this tournament? The director can give you a code that links this account to your player profile.</span>
         </label>}
+        <label className="toggle terms-agree small">
+          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
+          <span>
+            I agree to the{" "}
+            <Link to={LEGAL_PATHS.terms} target="_blank">
+              Terms of Service
+            </Link>{" "}
+            and have read the{" "}
+            <Link to={LEGAL_PATHS.privacy} target="_blank">
+              Privacy Policy
+            </Link>
+            . I&apos;m at least {LEGAL.minAge}, and if I&apos;m under 18, a parent or guardian has agreed too.
+          </span>
+        </label>
         {error && <p className="note error" role="alert">{error}</p>}
-        <button type="submit" className="btn primary" disabled={busy}>
+        <button type="submit" className="btn primary" disabled={busy || !agreed}>
           {busy ? "Creating…" : "Create account"}
         </button>
         <p className="muted small">

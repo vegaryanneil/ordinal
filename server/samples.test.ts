@@ -4,7 +4,7 @@ import { todayIso } from "../src/shared/dates";
 import { findUserByEmail } from "./auth";
 import { openDb } from "./db";
 import { seedDemo, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
-import { listTournaments, loadTournament } from "./tournaments";
+import { listTournaments, loadTournament, tournamentSignups } from "./tournaments";
 
 // The sample tournaments must cover every section of the tournament list.
 
@@ -57,7 +57,7 @@ describe("sample tournaments", () => {
     // Harbor City has sign-ups, with Isaac & Omar as one team
     const harbor = listTournaments(db, undefined).find((t) => t.id === "harbor-city-championships")!;
     expect(harbor.registrationOpen).toBe(true);
-    const names = harbor.bracketSignups.flatMap((b) => b.teams.map((t) => t.names.join(" & ")));
+    const names = tournamentSignups(db, harbor.id).flatMap((b) => (b.teams ?? []).map((t) => t.names.join(" & ")));
     expect(names).toContain("Isaac Ito & Omar Okafor");
   });
 });

@@ -5,7 +5,7 @@ import type { RatingsMe } from "../src/shared/api";
 import { createApp } from "./app";
 import { findUserByEmail } from "./auth";
 import { openDb, type DB } from "./db";
-import { recomputeRatings } from "./ratings";
+import { recomputeRatings, RatingService, setDupr } from "./ratings";
 import { DEMO_ACCOUNTS, seedDemo, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
 import { linkPlayer } from "./tournaments";
 
@@ -108,5 +108,21 @@ describe("ratings next to names", () => {
     expect(tags.player("t1", "p1", "singles")).toBeNull();
     expect(tags.user("nobody", "doubles")).toBeNull();
     expect(tags.user(null, "doubles")).toBeNull();
+  });
+
+  it("after a change, writes only what changed and ends up the same as a full rebuild", async () => {
+    recomputeRatings(db);
+    const dump = () => ({
+      ratings: db.prepare("SELECT * FROM ors_ratings ORDER BY player_key, kind").all(),
+      history: db.prepare("SELECT * FROM ors_history ORDER BY player_key, kind, tournament_id, match_id").all(),
+    });
+    // Isaac's new DUPR is a new starting point: every one of his matches (and his opponents') moves.
+    const before = dump();
+    setDupr(db, findUserByEmail(db, isaac.email)!.id, { doubles: 4.6 });
+    await new RatingService(db, 0).refresh();
+    const after = dump();
+    expect(after).not.toEqual(before);
+    recomputeRatings(db);
+    expect(dump()).toEqual(after);
   });
 });

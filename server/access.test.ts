@@ -63,7 +63,7 @@ beforeAll(async () => {
   createTournament(db, t);
   await createUser(db, "ann@example.test", "Ann", PW);
   const { app, hub } = createApp(db);
-  hub.prime(TID, t);
+  hub.prime(TID);
   server = createServer(app);
   hub.attach(server);
   await new Promise<void>((r) => server.listen(0, r));

@@ -4365,3 +4365,82 @@ h3.reg-group-title {
     stroke-dasharray: none;
   }
 }
+
+/* ---- Legal pages and footer links ---- */
+.site-footer {
+  max-width: 1200px;
+  margin: -48px auto 0;
+  padding: 16px 20px 32px;
+  border-top: 1px solid var(--border);
+}
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  font-size: 0.875rem;
+}
+.legal-links a {
+  color: var(--muted);
+  padding: 8px 0;
+}
+.lp-footer .lp-legal {
+  flex-basis: 100%;
+  font-size: 0.875rem;
+}
+.legal {
+  max-width: 720px;
+  margin: 0 auto;
+  line-height: 1.6;
+}
+.legal h1 {
+  margin: 8px 0 4px;
+}
+.legal h2 {
+  font-size: 1.15rem;
+  margin: 0 0 8px;
+}
+.legal h3 {
+  font-size: 1rem;
+  margin: 16px 0 4px;
+}
+.legal-draft {
+  margin: 12px 0;
+}
+.legal-intro {
+  margin: 12px 0 16px;
+}
+.legal-toc {
+  padding: 14px 18px;
+  margin-bottom: 24px;
+}
+.legal-toc ol {
+  margin: 6px 0 0;
+  padding-left: 22px;
+  columns: 2 220px;
+}
+.legal-toc li {
+  padding: 2px 0;
+}
+.legal-section {
+  margin: 0 0 24px;
+  scroll-margin-top: 80px;
+}
+.legal-section ul {
+  padding-left: 22px;
+}
+.legal-section li {
+  margin: 4px 0;
+}
+.legal > .legal-links {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.form label.terms-agree {
+  align-items: flex-start;
+  gap: 10px;
+}
+.form label.terms-agree input {
+  margin-top: 3px;
+  flex-shrink: 0;
+}

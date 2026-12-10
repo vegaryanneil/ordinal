@@ -1,5 +1,6 @@
 import { Loading } from "../ui/Loading";
 import { PrizeLine } from "../ui/Prize";
+import { LEGAL_PATHS } from "../shared/legal";
 import { FlyerCard, SponsorsSection } from "../ui/promo";
 import { eventGroupOf, STANDARD_EVENTS } from "../shared/standardBrackets";
 import { NameList } from "../ui/Ratings";
@@ -132,7 +133,8 @@ export function RegisterPage() {
         {settings.entryFeeCents > 0 && <>Tournament entry {formatMoney(settings.entryFeeCents, settings.currency)} per player, plus each division's fee. </>}
         Each player pays their own share. Your spot is held for {settings.holdHours} hours until your team is complete and paid.{" "}
         {settings.offerHours > 0 && <>If a division is full, join the waitlist: when a spot opens, the next team gets {settings.offerHours} hours to claim it. </>}
-        {settings.refundUntil ? <>Full refunds if you withdraw by {deadline(settings.refundUntil)}.</> : <>Full refunds if you withdraw before brackets are drawn.</>}
+        {settings.refundUntil ? <>Full refunds if you withdraw by {deadline(settings.refundUntil)}.</> : <>Full refunds if you withdraw before brackets are drawn.</>}{" "}
+        Registering means you agree to the director&apos;s event rules and our <Link to={LEGAL_PATHS.terms}>Terms of Service</Link>.
       </p>
 
       {state.flyer && <FlyerCard flyer={state.flyer} tournament={state.name} compact />}

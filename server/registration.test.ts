@@ -443,12 +443,19 @@ describe("tournament list signup counts", () => {
 
     const list = (await new Client().req("GET", "/api/tournaments")).json as { id: string; players: number; bracketSignups: BracketSignup[] }[];
     const t = list.find((x) => x.id === TID)!;
+    // The list has counts only; the names come from the tournament's sign-ups
+    expect(t.bracketSignups.map((b) => [b.name, b.status, b.players, b.teamCount, b.teams])).toEqual([
+      [expect.any(String), "drawn", 4, 2, undefined],
+      ["Mixed 3.5", "open", 3, 2, undefined],
+      ["Singles", "open", 1, 1, undefined],
+    ]);
+    const signups = (await new Client().req("GET", `/api/tournaments/${TID}/signups`)).json.brackets as BracketSignup[];
     // An earlier test drew a bracket from Ann, Ben, Cat and Dan; it's listed first
-    const drawn = t.bracketSignups.filter((b) => b.status === "drawn");
+    const drawn = signups.filter((b) => b.status === "drawn");
     expect(drawn.map((b) => b.players)).toEqual([4]);
     expect(drawn[0].teamSize).toBe(2);
-    expect(drawn[0].teams.map((x) => x.names.length)).toEqual([2, 2]);
-    expect(t.bracketSignups.filter((b) => b.status !== "drawn")).toEqual([
+    expect(drawn[0].teams!.map((x) => x.names.length)).toEqual([2, 2]);
+    expect(signups.filter((b) => b.status !== "drawn")).toEqual([
       // Ann, Ben, Cat (Dan hasn't accepted, so Cat's team still needs a partner)
       {
         id: divId,
@@ -456,12 +463,13 @@ describe("tournament list signup counts", () => {
         status: "open",
         teamSize: 2,
         players: 3,
+        teamCount: 2,
         teams: [
           { names: ["Ann", "Ben"], ratings: [null, null], needsPartner: false },
           { names: ["Cat"], ratings: [null], needsPartner: true },
         ],
       },
-      { id: singles.json.id, name: "Singles", status: "open", teamSize: 1, players: 1, teams: [{ names: ["Ann"], ratings: [null], needsPartner: false }] },
+      { id: singles.json.id, name: "Singles", status: "open", teamSize: 1, players: 1, teamCount: 1, teams: [{ names: ["Ann"], ratings: [null], needsPartner: false }] },
     ]);
     // Everyone here is already in the drawn bracket, so nobody is counted twice
     expect(t.players).toBe(4);

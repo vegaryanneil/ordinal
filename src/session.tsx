@@ -31,6 +31,8 @@ export interface SignupInput {
   password: string;
   claimCode?: string;
   tournamentId?: string;
+  /** Ticked "I agree to the Terms and Privacy Policy". */
+  acceptTerms?: boolean;
 }
 
 interface Session {
