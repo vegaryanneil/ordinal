@@ -627,3 +627,95 @@ describe("standard brackets", () => {
     expect(left).toEqual(["Mixed 3.5"]);
   });
 });
+
+describe("auto-seeding", () => {
+  afterAll(() => db.exec("UPDATE users SET dupr_singles = NULL, dupr_doubles = NULL"));
+  const dupr = (email: string, singles: number | null, doubles: number | null = null) =>
+    db.prepare("UPDATE users SET dupr_singles = ?, dupr_doubles = ? WHERE email = ?").run(singles, doubles, email);
+  const seedNames = async (id: string) => {
+    const admin: RegistrationAdmin = (await td.req("GET", td.R("/admin"))).json;
+    const d = admin.divisions.find((x) => x.id === id)!;
+    return d.entries.filter((e) => e.state === "active").map((e) => e.members.map((m) => m.name).join("/"));
+  };
+
+  it("seeds singles by DUPR, highest first, with unrated players last", async () => {
+    const s = await td.req("POST", td.R("/divisions"), { name: "Singles", teamSize: 1, feeCents: 0, maxTeams: 8, startsAt: "", format: fmt });
+    for (const c of [ann, ben, cat, dan]) expect((await c.req("POST", c.R("/register"), { divisionId: s.json.id })).json.ok).toBe(true);
+    dupr("ann@example.test", 3.2);
+    dupr("ben@example.test", 4.1);
+    dupr("cat@example.test", 3.75);
+    dupr("dan@example.test", null);
+
+    const out = await td.req("POST", td.R(`/divisions/${s.json.id}/seeds/auto`), { source: "dupr" });
+    expect(out.json).toMatchObject({ ok: true, seeded: 4, unrated: 1 });
+    expect(await seedNames(s.json.id)).toEqual(["Ben", "Cat", "Ann", "Dan"]);
+    // The director view carries DUPR so the page can show team totals
+    const admin: RegistrationAdmin = (await td.req("GET", td.R("/admin"))).json;
+    expect(admin.divisions.find((x) => x.id === s.json.id)!.entries[0].members[0].dupr).toBe(4.1);
+  });
+
+  it("totals both partners in doubles and puts teams still missing a partner last", async () => {
+    await td.req("PATCH", td.R(`/divisions/${divId}`), { maxTeams: 8 });
+    const ab = await ann.req("POST", ann.R("/register"), { divisionId: divId, partnerEmail: "ben@example.test" });
+    await ben.req("POST", `/api/invites/${(ab.json.inviteUrl as string).split("/").pop()}`, {});
+    const cd = await cat.req("POST", cat.R("/register"), { divisionId: divId, partnerEmail: "dan@example.test" });
+    await dan.req("POST", `/api/invites/${(cd.json.inviteUrl as string).split("/").pop()}`, {});
+    expect((await td.req("POST", td.R("/register"), { divisionId: divId })).json.ok).toBe(true); // no partner yet
+    dupr("ann@example.test", null, 3.0);
+    dupr("ben@example.test", null, 3.4); // 6.4
+    dupr("cat@example.test", null, 3.5);
+    dupr("dan@example.test", null, 3.25); // 6.75
+    dupr("td@example.test", null, 5.0);
+
+    const out = await td.req("POST", td.R(`/divisions/${divId}/seeds/auto`), { source: "either" });
+    expect(out.json).toMatchObject({ ok: true, seeded: 3, unrated: 1 });
+    const order = await seedNames(divId);
+    expect(order.slice(0, 2)).toEqual(["Cat/Dan", "Ann/Ben"]);
+    expect(order[2]).toMatch(/^td/i);
+  });
+
+  it("needs a known rating source and staff access", async () => {
+    expect((await td.req("POST", td.R(`/divisions/${divId}/seeds/auto`), { source: "utr" })).json.error).toBe("Choose ORS, DUPR or either.");
+    expect((await ann.req("POST", ann.R(`/divisions/${divId}/seeds/auto`), { source: "dupr" })).status).toBe(403);
+  });
+});
+
+describe("moneyball divisions", () => {
+  const prizeOf = async () => ((await ann.req("GET", ann.R())).json as RegistrationOverview).divisions.find((d) => d.id === divId)!.prize;
+
+  it("builds a prize pool from division fees paid and locks it on the bracket", async () => {
+    // Bad settings are refused; good ones stick
+    expect((await td.req("PATCH", td.R(`/divisions/${divId}`), { prize: { poolPercent: 80, splits: [50, 30] } })).json.error).toMatch(/add up to 100/);
+    expect((await ann.req("PATCH", ann.R(`/divisions/${divId}`), { prize: { poolPercent: 80, splits: [60, 40] } })).status).toBe(403);
+    expect((await td.req("PATCH", td.R(`/divisions/${divId}`), { prize: { poolPercent: 80, splits: [60, 40] } })).json.ok).toBe(true);
+    // $35/player × 2 players × 2 teams × 80%
+    expect(await prizeOf()).toEqual({ poolPercent: 80, splits: [60, 40], poolCents: 0, fullPoolCents: 11_200, payouts: [0, 0] });
+
+    // The pool grows with division fees paid (the $10 entry fee isn't part of it)
+    const t1 = await ann.req("POST", ann.R("/register"), { divisionId: divId, partnerEmail: "ben@example.test" });
+    await ben.req("POST", `/api/invites/${t1.json.inviteUrl.split("/").pop()}`, {});
+    await ann.pay();
+    await ben.pay();
+    expect(await prizeOf()).toMatchObject({ poolCents: 5_600, payouts: [3_360, 2_240] });
+    const t2 = await cat.req("POST", cat.R("/register"), { divisionId: divId, partnerEmail: "dan@example.test" });
+    await dan.req("POST", `/api/invites/${t2.json.inviteUrl.split("/").pop()}`, {});
+    await cat.pay();
+    await dan.pay();
+    expect(await prizeOf()).toMatchObject({ poolCents: 11_200, payouts: [6_720, 4_480] });
+
+    // Drawing locks the pool onto the bracket
+    const draw = await td.req("POST", td.R(`/divisions/${divId}/draw`), {});
+    expect(draw.json.ok, draw.json.error).toBe(true);
+    const ev = loadTournament(db, TID)!.state.events.find((e) => e.id === draw.json.eventId)!;
+    expect(ev.prize).toEqual({ currency: "usd", poolCents: 11_200, payouts: [6_720, 4_480] });
+    expect((await td.req("PATCH", td.R(`/divisions/${divId}`), { prize: null })).status).toBe(400);
+  });
+
+  it("can be turned off, and divisions without it have no prize", async () => {
+    expect(await prizeOf()).toBeNull();
+    await td.req("PATCH", td.R(`/divisions/${divId}`), { prize: { poolPercent: 100, splits: [100] } });
+    expect(await prizeOf()).toMatchObject({ splits: [100] });
+    await td.req("PATCH", td.R(`/divisions/${divId}`), { prize: null });
+    expect(await prizeOf()).toBeNull();
+  });
+});

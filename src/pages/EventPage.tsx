@@ -1,3 +1,6 @@
+import { EventPrizeLine } from "../ui/Prize";
+import { winnings as prizeWinnings } from "../shared/prize";
+import { formatMoney } from "../shared/api";
 import { Fragment, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
 import type { Resolver } from "../engine/resolve";
@@ -32,6 +35,7 @@ export function EventPage() {
   const tab = params.get("tab") ?? defaultTab(stages, resolver);
   const matches = resolver.eventMatches(event.id);
   const placements = resolver.placements(event.id);
+  const winnings = event.prize ? prizeWinnings(placements, event.prize.payouts) : new Map<string, number>();
   const prog = eventProgress(resolver, event.id);
   const prev = state.events[idx - 1];
   const next = state.events[idx + 1];
@@ -82,12 +86,15 @@ export function EventPage() {
 
       {prog.status !== "done" && <EventScheduleBar eventId={event.id} />}
 
+      <EventPrizeLine prize={event.prize} />
+
       {placements.length > 0 && (
         <div className="medals">
           {placements.map((p) => (
             <div key={`${p.place}-${p.teamId}`} className={`medal medal-${p.place}`}>
               <span className="medal-label">{MEDAL[p.place]}</span>
               <TeamName teamId={p.teamId} />
+              {winnings.has(p.teamId) && <span className="medal-prize small">{formatMoney(winnings.get(p.teamId)!, event.prize!.currency)}</span>}
             </div>
           ))}
         </div>

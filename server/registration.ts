@@ -25,6 +25,8 @@ import type { PaymentProvider } from "./payments";
 import { feeForOrder, feesKept, payoutTarget } from "./payouts";
 import { checkCallFrom, HttpError, linkedPlayerId, linkPlayer, mutateTournament, type Applied } from "./tournaments";
 import { STANDARD_BRACKETS } from "../src/shared/standardBrackets";
+import { rankTeams, type SeedTeam } from "../src/shared/seeding";
+import { cleanPrize, payoutsFor, poolFrom, type PrizeConfig } from "../src/shared/prize";
 import { ageOn, checkEligibility, hasRules, playerProblem, teamProblem, todayIso, type Eligibility, type PlayerFacts } from "../src/shared/eligibility";
 
 // Registration rules
@@ -67,6 +69,7 @@ interface DivisionRow {
   event_id: string | null;
   created_at: number;
   eligibility_json: string | null;
+  prize_json: string | null;
 }
 interface EntryRow {
   id: string;
@@ -327,7 +330,7 @@ export function updateDivision(
   db: DB,
   tid: string,
   id: string,
-  input: { status?: DivisionStatus; maxTeams?: number; feeCents?: number; callFrom?: number | null; startsAt?: string; eligibility?: unknown },
+  input: { status?: DivisionStatus; maxTeams?: number; feeCents?: number; callFrom?: number | null; startsAt?: string; eligibility?: unknown; prize?: unknown },
   now = Date.now(),
 ) {
   const d = division(db, tid, id);
@@ -336,6 +339,15 @@ export function updateDivision(
   if (input.eligibility !== undefined) {
     const rules = cleanEligibility(input.eligibility, d.team_size);
     db.prepare("UPDATE divisions SET eligibility_json = ? WHERE id = ?").run(rules ? JSON.stringify(rules) : null, id);
+  }
+  if (input.prize !== undefined) {
+    let prize: PrizeConfig | null;
+    try {
+      prize = cleanPrize(input.prize);
+    } catch (e) {
+      throw new HttpError(400, e instanceof Error ? e.message : "Invalid prize settings.");
+    }
+    db.prepare("UPDATE divisions SET prize_json = ? WHERE id = ?").run(prize ? JSON.stringify(prize) : null, id);
   }
   if (input.status !== undefined) {
     if (input.status !== "open" && input.status !== "closed") throw new HttpError(400, "Status must be open or closed.");
@@ -596,12 +608,39 @@ export function overview(db: DB, tid: string, provider: PaymentProvider | null):
       if (needsPartner && e.looking_for_partner) needPartners.push({ divisionId: d.id, division: d.name, name: names[0] ?? "Player" });
       return { names, ratings, confirmed: isConfirmed(db, tid, d, e), needsPartner };
     });
-    return publicDivision(d, teams, es.filter((e) => e.state === "waitlisted").length, es.filter((e) => e.state === "waitlisted" && e.offer_expires_at !== null).length);
+    return publicDivision(
+      d,
+      teams,
+      es.filter((e) => e.state === "waitlisted").length,
+      es.filter((e) => e.state === "waitlisted" && e.offer_expires_at !== null).length,
+      divisionCollected(db, d.id),
+    );
   });
   return { settings: getSettings(db, tid), divisions, needPartners, payments: provider?.name ?? "off" };
 }
 
-function publicDivision(d: DivisionRow, teams: PublicDivision["teams"], waitlist: number, offered: number): PublicDivision {
+const prizeOf = (d: DivisionRow): PrizeConfig | null => (d.prize_json ? (JSON.parse(d.prize_json) as PrizeConfig) : null);
+
+/** Division fees paid and not refunded. */
+function divisionCollected(db: DB, divisionId: string): number {
+  return (
+    db
+      .prepare(
+        `SELECT COALESCE(SUM(oi.amount_cents), 0) AS c FROM order_items oi JOIN entry_members m ON m.id = oi.member_id JOIN entries e ON e.id = m.entry_id
+         WHERE e.division_id = ? AND oi.kind = 'division_fee' AND oi.status = 'paid'`,
+      )
+      .get(divisionId) as { c: number }
+  ).c;
+}
+
+function divisionPrize(d: DivisionRow, collectedCents: number): PublicDivision["prize"] {
+  const cfg = prizeOf(d);
+  if (!cfg) return null;
+  const poolCents = poolFrom(collectedCents, cfg);
+  return { ...cfg, poolCents, fullPoolCents: poolFrom(d.fee_cents * d.team_size * d.max_teams, cfg), payouts: payoutsFor(poolCents, cfg.splits) };
+}
+
+function publicDivision(d: DivisionRow, teams: PublicDivision["teams"], waitlist: number, offered: number, collectedCents: number): PublicDivision {
   const format = JSON.parse(d.format_json) as DivisionFormat;
   return {
     id: d.id,
@@ -620,6 +659,7 @@ function publicDivision(d: DivisionRow, teams: PublicDivision["teams"], waitlist
     waitlist,
     offered,
     eligibility: rulesOf(d),
+    prize: divisionPrize(d, collectedCents),
   };
 }
 
@@ -1148,6 +1188,7 @@ export function adminView(db: DB, tid: string, provider: PaymentProvider | null)
           userId: m.user_id,
           name: u?.name ?? null,
           ors: tags.user(m.user_id, kind),
+          dupr: m.user_id ? factsFor(db, m.user_id, d.team_size, tags).dupr : null,
           email: u?.email ?? m.invite_email,
           ineligible: e.state === "withdrawn" ? null : problemFor(m.user_id),
           status: m.status,
@@ -1164,7 +1205,7 @@ export function adminView(db: DB, tid: string, provider: PaymentProvider | null)
       needsPartner: d.team_size === 2 && e.members.some((m) => m.status !== "accepted"),
     }));
     return {
-      ...publicDivision(d, teams, entries.filter((e) => e.state === "waitlisted").length, entries.filter((e) => e.offerExpiresAt !== null).length),
+      ...publicDivision(d, teams, entries.filter((e) => e.state === "waitlisted").length, entries.filter((e) => e.offerExpiresAt !== null).length, divisionCollected(db, d.id)),
       format: JSON.parse(d.format_json),
       entries,
       collectedCents: collected,
@@ -1202,6 +1243,31 @@ export function setSeeds(db: DB, tid: string, divisionId: string, entryIds: unkn
 }
 
 /**
+ * Seeds a division's active teams by combined rating (best first). Teams with
+ * an unrated player or an open spot go last, in their current order.
+ */
+export function autoSeed(db: DB, tid: string, divisionId: string, source: unknown): { seeded: number; unrated: number } {
+  const d = division(db, tid, divisionId);
+  if (d.status === "drawn") throw new HttpError(400, "This division is already drawn.");
+  if (source !== "ors" && source !== "dupr" && source !== "either") throw new HttpError(400, "Choose ORS, DUPR or either.");
+  const es = db.prepare("SELECT * FROM entries WHERE division_id = ? AND state = 'active' ORDER BY COALESCE(seed, 9999), created_at, rowid").all(d.id) as unknown as EntryRow[];
+  const tags = ratingTags(db);
+  const teams: SeedTeam[] = es.map((e) => {
+    const ms = members(db, e.id);
+    const players = Array.from({ length: d.team_size }, (_, i) => {
+      const m = ms[i];
+      if (!m || m.status !== "accepted" || !m.user_id) return null;
+      const f = factsFor(db, m.user_id, d.team_size, tags);
+      return { ors: f.ors, dupr: f.dupr };
+    });
+    return { id: e.id, players };
+  });
+  const { order, unrated } = rankTeams(teams, source);
+  setSeeds(db, tid, divisionId, order);
+  return { seeded: order.length, unrated };
+}
+
+/**
  * Turns a division's confirmed teams into a bracket. Players get profiles in
  * the tournament linked to their accounts, so they can score immediately.
  */
@@ -1234,11 +1300,16 @@ export function drawDivision(db: DB, tid: string, divisionId: string, now = Date
     tid,
     (s) => {
       if (s.events.some((e) => e.id === eventId)) throw new HttpError(409, "That bracket already exists.");
-      return addEvent(
+      const next = addEvent(
         addPlayers(s, newPlayers.filter((p) => !s.players[p.id])),
         { id: eventId, name: d.name, startsAt: d.starts_at, ...fmt, callFrom: d.call_from },
         teamUsers.map((us) => us.map((u) => playerFor.get(u)!)),
       );
+      // Moneyball: freeze the pool on the bracket as it stands now.
+      const prize = divisionPrize(d, divisionCollected(db, d.id));
+      if (!prize) return next;
+      const frozen = { currency: getSettings(db, tid).currency, poolCents: prize.poolCents, payouts: prize.payouts };
+      return { ...next, events: next.events.map((ev) => (ev.id === eventId ? { ...ev, prize: frozen } : ev)) };
     },
     now,
   );

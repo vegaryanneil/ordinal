@@ -4,6 +4,7 @@ import type { TournamentFlyer } from "./media";
 import type { Eligibility } from "./eligibility";
 import type { FormatKind } from "../engine/formats";
 import type { MatchExplanation } from "./ors";
+import type { PrizeConfig } from "./prize";
 import type { GameScore, Id, ScoringRules, Settings, TournamentState } from "../engine/types";
 import type { SiteRole, StaffRole, TournamentRole } from "./permissions";
 import type { ClubRole } from "./clubs";
@@ -300,6 +301,17 @@ export interface PublicDivision {
   offered: number;
   /** Skill / age limits; null = anyone may register. */
   eligibility: Eligibility | null;
+  /** Moneyball: prize money from the division fees; null = none. */
+  prize: DivisionPrize | null;
+}
+
+export interface DivisionPrize extends PrizeConfig {
+  /** Pool from the fees paid so far (frozen once drawn). */
+  poolCents: number;
+  /** The pool if every spot fills and pays. */
+  fullPoolCents: number;
+  /** poolCents split by place: 1st, 2nd, 3rd. */
+  payouts: number[];
 }
 
 export interface RegistrationOverview {
@@ -353,6 +365,8 @@ export interface MyRegistration {
 export interface AdminMember {
   /** ORS for the division's kind; null = not rated yet. */
   ors?: OrsTag;
+  /** Self-reported DUPR for the division's kind; null = none. */
+  dupr?: number | null;
   /** Doesn't meet the division's rules as they stand now (ratings move; rules can change). */
   ineligible?: string | null;
   memberId: Id;

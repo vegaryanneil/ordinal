@@ -1,3 +1,4 @@
+import { PrizeEditor, PrizeLine } from "../ui/Prize";
 import { RatingTag } from "../ui/Ratings";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "../nav";
@@ -8,7 +9,8 @@ import { api, useStore } from "../store";
 import { EmptyState } from "../ui/components";
 import { BracketGrid } from "../ui/BracketGrid";
 import { EligibilityEditor, EligibilityFields, EligibilityLine } from "../ui/Eligibility";
-import type { Eligibility } from "../shared/eligibility";
+import type { Eligibility, RatingSource } from "../shared/eligibility";
+import { teamTotal, type SeedTeam } from "../shared/seeding";
 
 /** Registration API for the tournament on screen. */
 const useRegPath = () => `/api/tournaments/${encodeURIComponent(useStore().tid)}/registration`;
@@ -314,6 +316,8 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
   const { notify } = useStore();
   const navigate = useNavigate();
   const [showWithdrawn, setShowWithdrawn] = useState(false);
+  const [seedBy, setSeedBy] = useState<RatingSource>(readSeedBy);
+  const [seeding, setSeeding] = useState(false);
   const active = d.entries.filter((e) => e.state === "active");
   const waitlist = d.entries.filter((e) => e.state === "waitlisted");
   const withdrawn = d.entries.filter((e) => e.state === "withdrawn");
@@ -329,6 +333,18 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
     if (j < 0 || j >= order.length) return;
     [order[i], order[j]] = [order[j], order[i]];
     call("PUT", `${R}/divisions/${d.id}/seeds`, { entryIds: order });
+  };
+
+  const autoSeed = async () => {
+    if (active.length > 2 && !confirm(`Re-seed ${d.name} by ${SEED_PHRASE[seedBy]}? This replaces the current seed order.`)) return;
+    setSeeding(true);
+    const out = await call<{ seeded: number; unrated: number }>("POST", `${R}/divisions/${d.id}/seeds/auto`, { source: seedBy });
+    setSeeding(false);
+    if (out.ok)
+      notify(
+        `Seeded ${out.seeded} team${out.seeded === 1 ? "" : "s"} by ${SEED_PHRASE[seedBy]}` +
+          (out.unrated ? `. ${out.unrated} without a full rating went to the bottom.` : "."),
+      );
   };
 
   const draw = async () => {
@@ -424,6 +440,21 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
         </div>
       )}
       {drawn ? (
+        <PrizeLine prize={d.prize} currency={currency} drawn />
+      ) : (
+        <PrizeEditor
+          value={d.prize}
+          currency={currency}
+          feeCents={d.feeCents}
+          disabled={!canSetup}
+          save={async (prize) => {
+            const out = await call("PATCH", `${R}/divisions/${d.id}`, { prize });
+            if (out.ok) notify(prize ? `${d.name} is now a moneyball division` : `Prize money turned off for ${d.name}`);
+            return out.ok;
+          }}
+        />
+      )}
+      {drawn ? (
         <EligibilityLine rules={d.eligibility} />
       ) : (
         <EligibilityEditor
@@ -434,19 +465,56 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
         />
       )}
 
+      {active.length > 1 && !drawn && (
+        <div className="row wrap small auto-seed">
+          <label className="inline">
+            Seed by{" "}
+            <select
+              value={seedBy}
+              onChange={(e) => {
+                const v = e.target.value as RatingSource;
+                setSeedBy(v);
+                saveSeedBy(v);
+              }}
+            >
+              {(Object.keys(SEED_LABELS) as RatingSource[]).map((k) => (
+                <option key={k} value={k}>
+                  {SEED_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="btn small" disabled={seeding} onClick={autoSeed}>
+            {seeding ? "Seeding…" : "Auto-seed"}
+          </button>
+          <span className="muted">Highest combined rating gets seed 1. Use ▲▼ to adjust after.</span>
+        </div>
+      )}
       {active.length > 0 && (
         <table className="reg-table">
           <thead>
             <tr>
               <th>Seed</th>
               <th>Team</th>
+              <th title={`Combined ${SEED_LABELS[seedBy]}`}>{d.teamSize === 2 ? "Total" : "Rating"}</th>
               <th>Status</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {active.map((e, i) => (
-              <EntryRow key={e.id} e={e} seed={i + 1} now={now} drawn={drawn} call={call} move={(dir) => move(e.id, dir)} first={i === 0} last={i === active.length - 1} />
+              <EntryRow
+                key={e.id}
+                e={e}
+                seed={i + 1}
+                now={now}
+                drawn={drawn}
+                call={call}
+                move={(dir) => move(e.id, dir)}
+                first={i === 0}
+                last={i === active.length - 1}
+                total={teamTotal(seedTeam(e, d.teamSize), seedBy)}
+              />
             ))}
           </tbody>
         </table>
@@ -482,6 +550,32 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
 }
 
 /** "23h", "45m" */
+const SEED_LABELS: Record<RatingSource, string> = { dupr: "Team DUPR", ors: "Team ORS", either: "Higher of DUPR or ORS" };
+const SEED_PHRASE: Record<RatingSource, string> = { dupr: "team DUPR", ors: "team ORS", either: "the higher of each player's DUPR or ORS" };
+const SEED_KEY = "ordinal.seedBy";
+const readSeedBy = (): RatingSource => {
+  const v = typeof localStorage === "undefined" ? null : localStorage.getItem(SEED_KEY);
+  return v === "ors" || v === "either" ? v : "dupr";
+};
+const saveSeedBy = (v: RatingSource) => {
+  try {
+    localStorage.setItem(SEED_KEY, v);
+  } catch {
+    /* private mode */
+  }
+};
+
+/** An entry as the seeding helper sees it: one slot per spot, null = not filled. */
+function seedTeam(e: AdminEntry, teamSize: number): SeedTeam {
+  return {
+    id: e.id,
+    players: Array.from({ length: teamSize }, (_, i) => {
+      const m = e.members[i];
+      return m && m.status === "accepted" ? { ors: m.ors?.rating ?? null, dupr: m.dupr ?? null } : null;
+    }),
+  };
+}
+
 function timeLeftShort(at: number, now: number) {
   const ms = Math.max(0, at - now);
   return ms >= 3_600_000 ? `${Math.round(ms / 3_600_000)}h` : `${Math.max(1, Math.round(ms / 60_000))}m`;
@@ -496,8 +590,11 @@ function EntryRow({
   move,
   first,
   last,
+  total,
 }: {
   e: AdminEntry;
+  /** Combined rating shown in the seed table; undefined = no column (waitlist). */
+  total?: number | null;
   seed: number;
   now: number;
   drawn: boolean;
@@ -553,6 +650,7 @@ function EntryRow({
           </div>
         ))}
       </td>
+      {total !== undefined && <td className="team-total">{total === null ? <span className="muted" title="A player has no rating, or the team needs a partner">—</span> : total.toFixed(2)}</td>}
       <td>
         {e.state === "waitlisted" && e.offerExpiresAt ? (
           <span className="pill pill-called" title="Offered the open spot; it goes to the next team if they don't claim it">

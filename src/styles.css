@@ -1364,6 +1364,14 @@ form .note {
 .reg-table td.actions .btn + .btn {
   margin-left: 4px;
 }
+.auto-seed {
+  margin: 8px 0;
+  align-items: center;
+}
+.team-total {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .seed-move {
   display: inline-flex;
   flex-direction: column;
@@ -2585,6 +2593,24 @@ details.tournament-section[open] > summary .section-title::before {
   color: var(--info);
   background: var(--info-soft);
   margin-right: 4px;
+}
+.prize-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--live);
+  background: var(--live-soft);
+  margin-right: 4px;
+}
+.prize-line {
+  margin: 4px 0;
+}
+.medal-prize {
+  font-weight: 600;
+  color: var(--live);
+  font-variant-numeric: tabular-nums;
 }
 .elig-summary {
   align-items: center;

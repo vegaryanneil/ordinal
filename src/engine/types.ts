@@ -1,3 +1,4 @@
+import type { EventPrize } from "../shared/prize";
 import type { Address } from "../shared/address";
 import type { Sponsor, TournamentFlyer } from "../shared/media";
 // Core data model. Every format (round robin, single elim, double elim, and
@@ -99,6 +100,8 @@ export interface TournamentEvent {
    * this gates where.
    */
   courtIds?: Id[];
+  /** Moneyball: prize pool frozen when the division was drawn. Unset = no prize money. */
+  prize?: EventPrize;
 }
 
 export type GameScore = [number, number];

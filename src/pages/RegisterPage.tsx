@@ -1,3 +1,4 @@
+import { PrizeLine } from "../ui/Prize";
 import { FlyerCard, SponsorsSection } from "../ui/promo";
 import { eventGroupOf, STANDARD_EVENTS } from "../shared/standardBrackets";
 import { NameList } from "../ui/Ratings";
@@ -482,6 +483,7 @@ function DivisionCard({
         </div>
       </div>
       <EligibilityLine rules={d.eligibility} />
+      <PrizeLine prize={d.prize} currency={currency} drawn={d.status === "drawn"} />
       <div className="reg-capacity" aria-label={`${d.teams.length} of ${d.maxTeams} spots taken`}>
         <div style={{ width: `${Math.min(100, (d.teams.length / d.maxTeams) * 100)}%` }} />
       </div>

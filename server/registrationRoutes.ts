@@ -254,6 +254,7 @@ export function mountRegistration(
   app.delete(`${R}/divisions/:id`, handle((req) => (needPerm(db, req, "registration.setup"), reg.deleteDivision(db, tidOf(req), idOf(req)))));
 
   app.put(`${R}/divisions/:id/seeds`, handle((req) => (needPerm(db, req, "registration.desk"), reg.setSeeds(db, tidOf(req), idOf(req), req.body?.entryIds))));
+  app.post(`${R}/divisions/:id/seeds/auto`, handle((req) => (needPerm(db, req, "registration.desk"), reg.autoSeed(db, tidOf(req), idOf(req), req.body?.source))));
 
   app.post(
     `${R}/divisions/:id/draw`,
