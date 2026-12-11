@@ -21,6 +21,24 @@ export interface Section {
  * you're registered for next month is upcoming until its first day.
  * Lists of what's on now or next run soonest first; finished ones, most recent first.
  */
+/**
+ * My tournaments: only ones you're in (registered, linked as a player, on staff) or
+ * follow on this device, split into Happening now, Coming up and Past.
+ */
+export function myTournamentSections(list: TournamentSummary[], followed: ReadonlySet<string>, today = todayIso()): Section[] {
+  type Row = { t: TournamentSummary; timing: TournamentTiming };
+  const rows: Row[] = list
+    .filter((t) => t.entered || !!t.role || followed.has(t.id))
+    .map((t) => ({ t, timing: timingOf(t.startDate, t.endDate, today) }));
+  const soonest = (a: Row, b: Row) => (a.t.startDate ?? "9999").localeCompare(b.t.startDate ?? "9999") || a.t.name.localeCompare(b.t.name);
+  const latest = (a: Row, b: Row) => (b.t.endDate ?? "").localeCompare(a.t.endDate ?? "") || a.t.name.localeCompare(b.t.name);
+  return [
+    { key: "now", title: "Happening now", items: rows.filter((r) => r.timing === "in_progress").sort(soonest) },
+    { key: "upcoming", title: "Coming up", items: rows.filter((r) => r.timing === "upcoming" || r.timing === "unscheduled").sort(soonest) },
+    { key: "past", title: "Past", items: rows.filter((r) => r.timing === "completed").sort(latest), collapsed: true },
+  ].filter((s) => s.items.length > 0);
+}
+
 export function sectionTournaments(list: TournamentSummary[], today = todayIso()): Section[] {
   type Row = { t: TournamentSummary; timing: TournamentTiming };
   const rows: Row[] = list.map((t) => ({ t, timing: timingOf(t.startDate, t.endDate, today) }));

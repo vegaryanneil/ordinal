@@ -4548,3 +4548,12 @@ h3.reg-group-title {
 .guide-answer ul {
   padding-left: 22px;
 }
+.find-card-divs {
+  margin: 4px 0 8px;
+}
+.find-card-divs .find-divs {
+  margin: 0 0 4px;
+}
+.find-card-divs p {
+  margin: 0;
+}

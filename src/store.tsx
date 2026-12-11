@@ -54,6 +54,21 @@ function loadList(key: string): Id[] {
   }
 }
 
+/** Tournaments this device follows a player or bracket in (follows live in this browser, per tournament). */
+export function followedTournamentIds(): Set<Id> {
+  migrateOldFollows();
+  const out = new Set<Id>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const m = /^courtside:following(?:-events)?:(.+)$/.exec(localStorage.key(i) ?? "");
+      if (m && loadList(localStorage.key(i)!).length > 0) out.add(m[1]);
+    }
+  } catch {
+    /* storage unavailable */
+  }
+  return out;
+}
+
 function saveList(key: string, ids: Id[]) {
   try {
     localStorage.setItem(key, JSON.stringify(ids));

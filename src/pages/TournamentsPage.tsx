@@ -1,6 +1,6 @@
 import { Loading } from "../ui/Loading";
 import { US_STATES, cityState, emptyAddress, type Address } from "../shared/address";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { STANDARD_BRACKETS } from "../shared/standardBrackets";
 import { fileUrl, isImage } from "../shared/media";
 import { Link, useLocation, useNavigate, useSearchParams } from "../nav";
@@ -9,14 +9,15 @@ import type { BracketSignup, TournamentInput, TournamentSummary } from "../share
 import { canCreateTournaments, SITE_ROLE_LABELS } from "../shared/permissions";
 import { ClubChip, MyClubsCard } from "./ClubPages";
 import type { TournamentTiming } from "../shared/dates";
-import { sectionTournaments } from "../shared/sections";
+import { myTournamentSections, sectionTournaments, type Section } from "../shared/sections";
+import { followedTournamentIds } from "../store";
 import { MatchNotificationsCard } from "../ui/Notifications";
 import { DeleteAccountCard } from "../ui/DeleteAccount";
 import { MyRatingsCard, NameList } from "../ui/Ratings";
 
-// Site-wide pages: every tournament on this server, and creating a new one.
+// Site-wide pages: My tournaments, the tournament card (also used by Find events and club pages), and creating a new one.
 
-function useTournaments() {
+export function useTournaments() {
   const { user } = useSession();
   const [list, setList] = useState<TournamentSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +116,8 @@ function useSignups(tid: string, counts: BracketSignup[]) {
   return { brackets: named ?? counts, load: () => setAsked(true) };
 }
 
-function TournamentCard({ t, timing }: { t: TournamentSummary; timing: TournamentTiming }) {
+/** One tournament's card. `extra` adds a block under the counts (Find events puts the divisions and fees there). */
+export function TournamentCard({ t, timing, following, extra }: { t: TournamentSummary; timing: TournamentTiming; following?: boolean; extra?: ReactNode }) {
   const { brackets, load } = useSignups(t.id, t.bracketSignups ?? []);
   const tag = TIMING[timing];
   const path = `/t/${encodeURIComponent(t.id)}`;
@@ -140,12 +142,14 @@ function TournamentCard({ t, timing }: { t: TournamentSummary; timing: Tournamen
           ) : (
             t.entered && <span className="pill">{timing === "completed" ? "Played" : "Registered"}</span>
           )}
+          {following && !t.role && !t.entered && <span className="pill">Following</span>}
           {t.isDemo && <span className="pill">Demo</span>}
           {registering && <span className="pill pill-reg-open">Registration open</span>}
         </span>
         <p className="muted small t-card-counts">
           <strong>{plural(t.players, "player")}</strong> {timing === "completed" ? "played" : "signed up"} · {plural(t.brackets, "bracket")} · {plural(t.courts, "court")}
         </p>
+        {extra}
         {brackets.length > 0 && (
           <details className="bracket-signups" onToggle={(e) => e.currentTarget.open && load()}>
             <summary>Players by bracket ({brackets.length})</summary>
@@ -177,16 +181,19 @@ function TournamentCard({ t, timing }: { t: TournamentSummary; timing: Tournamen
   );
 }
 
-/** Tournaments grouped into Active, Playing, Completed, Upcoming and Past. */
-export function TournamentSections({ list }: { list: TournamentSummary[] }) {
-  const sections = sectionTournaments(list);
+/**
+ * Tournaments in titled groups: by default Active, Playing, Completed, Upcoming and
+ * Past (a club's page); My tournaments passes its own.
+ */
+export function TournamentSections({ list, sections: given, followed }: { list?: TournamentSummary[]; sections?: Section[]; followed?: ReadonlySet<string> }) {
+  const sections = given ?? sectionTournaments(list ?? []);
   return (
     <>
       {sections.map((s) => {
         const items = (
           <ul className="t-card-grid">
             {s.items.map(({ t, timing }) => (
-              <TournamentCard key={t.id} t={t} timing={timing} />
+              <TournamentCard key={t.id} t={t} timing={timing} following={followed?.has(t.id)} />
             ))}
           </ul>
         );
@@ -212,37 +219,61 @@ export function TournamentSections({ list }: { list: TournamentSummary[] }) {
   );
 }
 
+/** /tournaments: only tournaments you're registered for, play in, run, or follow on this device. Everything else is on Find events. */
 export function TournamentsPage() {
   const { user, canCreate } = useSession();
   const { list, error } = useTournaments();
   const location = useLocation();
+  const [followed] = useState(followedTournamentIds);
+  const sections = list ? myTournamentSections(list, followed) : [];
 
   return (
     <section>
       <div className="page-head">
-        <h1>Tournaments</h1>
-        {user ? (
-          <Link to={canCreate ? "/new" : "/clubs/new"} className="btn primary small">
-            {canCreate ? "New tournament" : "Start a club"}
+        <h1>My tournaments</h1>
+        <span className="row">
+          <Link to="/find" className="btn small">
+            Find events
           </Link>
-        ) : (
-          <Link to="/login" state={{ from: "/clubs/new" }} className="btn small">
-            Sign in to run a tournament
-          </Link>
-        )}
+          {user ? (
+            <Link to={canCreate ? "/new" : "/clubs/new"} className="btn primary small">
+              {canCreate ? "New tournament" : "Start a club"}
+            </Link>
+          ) : (
+            <Link to="/login" state={{ from: "/clubs/new" }} className="btn small">
+              Sign in to run a tournament
+            </Link>
+          )}
+        </span>
       </div>
       {error && <p className="note error" role="alert">{error}</p>}
-      {!list && !error && <Loading label="Finding tournaments…" />}
-      {list && list.length === 0 && <p className="empty">No tournaments yet. {canCreate ? <Link to="/new">Create the first one</Link> : null}</p>}
+      {!list && !error && <Loading label="Finding your tournaments…" />}
+      {list && sections.length === 0 && (
+        <div className="empty">
+          <p>
+            Tournaments you register for, play in{canCreate ? ", run" : ""} or follow show up here.
+            {!user && " Sign in to see the ones you're registered for."}
+          </p>
+          <p>
+            <Link to="/find" className="btn primary">
+              Find a tournament
+            </Link>
+          </p>
+        </div>
+      )}
+      {list && <TournamentSections sections={sections} followed={followed} />}
+      {list && sections.length > 0 && (
+        <p className="muted small">
+          Following a player or bracket adds its tournament here on this device. <Link to="/find">Find more tournaments ›</Link>
+        </p>
+      )}
       {user && !canCreate && (
         <p className="muted small">
           Want to run a tournament? <Link to="/clubs/new">Start a club</Link>; it takes a minute, and you can invite your directors and staff.
         </p>
       )}
-      {list && <TournamentSections list={list} />}
-      {!user && list && list.length > 0 && (
+      {!user && list && (
         <p className="muted small">
-          You can follow players and brackets in any tournament without an account.{" "}
           <Link to="/login" state={{ from: location.pathname }}>
             Sign in
           </Link>{" "}

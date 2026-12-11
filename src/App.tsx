@@ -202,7 +202,7 @@ function TournamentLayout() {
       <header className={`topbar ${club ? "club-branded" : ""}`} style={club ? ({ "--club-color": club.color } as React.CSSProperties) : undefined}>
         <span className="row gap topbar-links">
           <SiteLink to="/tournaments" className="all-tournaments small">
-            ‹ All tournaments
+            ‹ My tournaments
           </SiteLink>
           {club && (
             <SiteLink to={`/clubs/${club.slug}`} className="club-host small">
@@ -288,7 +288,7 @@ function SiteMenu({ owner, guide }: { owner: boolean; guide: boolean }) {
       {open && (
         <div ref={panel} id="site-menu" className="site-menu-panel">
           <SiteLink to="/tournaments" aria-current={current("/tournaments")}>
-            Tournaments
+            My tournaments
           </SiteLink>
           <SiteLink to="/find" aria-current={current("/find")}>
             Find events
@@ -326,7 +326,7 @@ function SiteLayout() {
           <div className="account site-account">
             <nav className="site-links" aria-label="Site">
               <SiteLink to="/tournaments" className="btn small ghost" aria-current={location.pathname === "/tournaments" ? "page" : undefined}>
-                Tournaments
+                My tournaments
               </SiteLink>
               <SiteLink to="/find" className="btn small ghost" aria-current={location.pathname === "/find" ? "page" : undefined}>
                 Find events
@@ -409,7 +409,7 @@ function TournamentRoot() {
                 )}
                 {status !== "loading" && (
                   <p>
-                    <SiteLink to="/tournaments">See all tournaments</SiteLink>
+                    <SiteLink to="/find">Find a tournament</SiteLink>
                   </p>
                 )}
               </div>

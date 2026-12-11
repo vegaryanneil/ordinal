@@ -279,7 +279,7 @@ export function LandingPage() {
           <Wordmark />
           <nav aria-label="Footer">
             <SiteLink to={FIND}>Find events</SiteLink>
-            <SiteLink to={APP}>Tournaments</SiteLink>
+            <SiteLink to={APP}>My tournaments</SiteLink>
             <SiteLink to={HOST}>Host a tournament</SiteLink>
             <SiteLink to={DEMO}>Demo</SiteLink>
             <SiteLink to={signedIn ? "/account" : "/login"}>{signedIn ? "Account" : "Sign in"}</SiteLink>

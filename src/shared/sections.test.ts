@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TournamentSummary } from "./api";
 import { formatDateRange, parseDateText, timingOf } from "./dates";
-import { sectionTournaments } from "./sections";
+import { myTournamentSections, sectionTournaments } from "./sections";
 
 const T = (id: string, startDate: string | null, endDate: string | null, mine: Partial<TournamentSummary> = {}): TournamentSummary => ({
   id,
@@ -114,5 +114,26 @@ describe("tournament list sections", () => {
   it("drops empty sections (signed out: nothing is yours)", () => {
     const s = sectionTournaments([T("a", "2026-12-20", "2026-12-20")], today);
     expect(s.map((x) => x.key)).toEqual(["upcoming"]);
+  });
+});
+
+describe("My tournaments", () => {
+  it("keeps only tournaments you're in, run or follow, grouped by when", () => {
+    const today = "2026-12-07";
+    const list = [
+      T("registered-later", "2027-01-10", "2027-01-11", { entered: true }),
+      T("followed-now", "2026-12-06", "2026-12-08"),
+      T("ran-it", "2026-11-20", "2026-11-21", { role: "director" }),
+      T("played-older", "2026-03-01", "2026-03-02", { role: "player" }),
+      T("strangers-now", "2026-12-07", "2026-12-07"),
+      T("strangers-later", "2027-02-01", "2027-02-01"),
+    ];
+    const s = myTournamentSections(list, new Set(["followed-now"]), today);
+    expect(s.map((x) => [x.key, x.items.map((i) => i.t.id)])).toEqual([
+      ["now", ["followed-now"]],
+      ["upcoming", ["registered-later"]],
+      ["past", ["ran-it", "played-older"]],
+    ]);
+    expect(myTournamentSections(list, new Set(), today).flatMap((x) => x.items.map((i) => i.t.id))).not.toContain("strangers-now");
   });
 });

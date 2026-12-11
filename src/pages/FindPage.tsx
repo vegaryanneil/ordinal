@@ -3,9 +3,11 @@ import { Link, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
 import { formatMoney, type ClubCard, type DiscoverDivision, type DiscoverEvent } from "../shared/api";
 import { cityState, formatAddress, stateName } from "../shared/address";
-import { fileUrl } from "../shared/media";
 import { timingOf, todayIso } from "../shared/dates";
 import { ClubBadge } from "./ClubPages";
+import { TournamentCard, useTournaments } from "./TournamentsPage";
+import { followedTournamentIds } from "../store";
+import { Loading } from "../ui/Loading";
 
 // /find — the public event finder: search every tournament by name, venue,
 // address or club, filter by state, city and dates; and follow clubs to hear when
@@ -53,77 +55,26 @@ function DivisionChip({ d, currency }: { d: DiscoverDivision; currency: string }
   );
 }
 
-function EventCard({ e, today }: { e: DiscoverEvent; today: string }) {
-  const timing = timingOf(e.startDate, e.endDate, today);
+/** Under a card's counts: the first divisions with their fees, and the entry fee. */
+function CardDivisions({ e }: { e: DiscoverEvent }) {
   const path = `/t/${encodeURIComponent(e.id)}`;
-  const shown = e.divisions;
+  if (!e.divisions.length && !e.entryFeeCents) return null;
   return (
-    <li className="card find-card">
-      <div className="find-card-head">
-        <div>
-          <h3>
-            <Link to={path}>{e.name}</Link>
-          </h3>
-          <p className="muted small">{e.dates || "Dates to be announced"}</p>
-          <p className="muted small find-where">
-            {e.address ? (
-              <>
-                {e.venue && <strong>{e.venue} · </strong>}
-                <span>{formatAddress(e.address)}</span>
-              </>
-            ) : (
-              [e.venue, "Address not added yet"].filter(Boolean).join(" · ")
-            )}
-          </p>
-        </div>
-        <div className="find-card-tags">
-          {timing === "in_progress" && <span className="pill pill-ev-live">In progress</span>}
-          {e.registrationOpen && timing !== "completed" && <span className="pill pill-reg-open">Registration open</span>}
-          {e.isDemo && <span className="pill">Demo</span>}
-        </div>
-      </div>
-      {e.club && (
-        <p className="find-club small">
-          Hosted by <Link to={`/clubs/${encodeURIComponent(e.club.slug)}`}>{e.club.name}</Link>
-        </p>
-      )}
-      {shown.length > 0 ? (
+    <div className="find-card-divs">
+      {e.divisions.length > 0 && (
         <ul className="find-divs" aria-label="Divisions">
-          {shown.slice(0, 5).map((d) => (
+          {e.divisions.slice(0, 4).map((d) => (
             <DivisionChip key={d.name} d={d} currency={e.currency} />
           ))}
-          {shown.length > 5 && (
+          {e.divisions.length > 4 && (
             <li className="find-more muted">
-              <Link to={path}>+{shown.length - 5} more divisions</Link>
+              <Link to={path}>+{e.divisions.length - 4} more</Link>
             </li>
           )}
         </ul>
-      ) : (
-        <p className="muted small">Divisions to be announced.</p>
       )}
-      <div className="find-card-foot">
-        <span className="muted small">
-          {e.players} signed up{e.entryFeeCents > 0 ? ` · Entry ${formatMoney(e.entryFeeCents, e.currency)}` : ""}
-          {e.flyer && (
-            <>
-              {" · "}
-              <a href={fileUrl(e.flyer.id)} target="_blank" rel="noopener">
-                Flyer<span className="visually-hidden"> for {e.name} (opens in a new tab)</span>
-              </a>
-            </>
-          )}
-        </span>
-        {e.registrationOpen && timing !== "completed" ? (
-          <Link to={`${path}/register`} className="btn primary small">
-            Register
-          </Link>
-        ) : (
-          <Link to={path} className="btn small">
-            {timing === "completed" ? "See results" : "View"}
-          </Link>
-        )}
-      </div>
-    </li>
+      {e.entryFeeCents > 0 && <p className="muted small">Entry fee {formatMoney(e.entryFeeCents, e.currency)} per player</p>}
+    </div>
   );
 }
 
@@ -158,6 +109,10 @@ export function FindPage() {
   const { user, notify } = useSession();
   const [params, setParams] = useSearchParams();
   const [events, setEvents] = useState<DiscoverEvent[] | null>(null);
+  // The same cards as My tournaments (cover, your role, players by bracket), joined by id.
+  const { list: summaries } = useTournaments();
+  const cards = useMemo(() => new Map((summaries ?? []).map((t) => [t.id, t])), [summaries]);
+  const [followed] = useState(followedTournamentIds);
   const [clubs, setClubs] = useState<ClubCard[]>([]);
   const [error, setError] = useState<string | null>(null);
   const today = todayIso();
@@ -322,20 +277,25 @@ export function FindPage() {
       )}
 
       <div className="find-results-head">
-        <h2 aria-live="polite">{events ? `${results.length} ${results.length === 1 ? "tournament" : "tournaments"}` : "Finding tournaments…"}</h2>
+        <h2 aria-live="polite">{events && summaries ? `${results.length} ${results.length === 1 ? "tournament" : "tournaments"}` : "Finding tournaments…"}</h2>
         {filtersOn && (
           <button type="button" className="btn small ghost" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
             Clear filters
           </button>
         )}
       </div>
-      {events && !results.length ? (
+      {!events || !summaries ? (
+        !error && <Loading label="Finding tournaments…" />
+      ) : !results.length ? (
         <p className="empty">No tournaments match. Try a wider date range or another place.</p>
       ) : (
-        <ul className="find-list">
-          {results.map(({ e }) => (
-            <EventCard key={e.id} e={e} today={today} />
-          ))}
+        <ul className="t-card-grid find-grid">
+          {results.map(({ e }) => {
+            const t = cards.get(e.id);
+            return t ? (
+              <TournamentCard key={e.id} t={t} timing={timingOf(e.startDate, e.endDate, today)} following={followed.has(e.id)} extra={<CardDivisions e={e} />} />
+            ) : null;
+          })}
         </ul>
       )}
 
