@@ -63,7 +63,7 @@ ${SITE_NAME} (${origin}) is a web app for running pickleball tournaments. It wor
 
 ## Who it's for
 
-- **Players** find tournaments, register and pay online, invite a partner, and get a text or push alert when their match is called to a court. It's free for players.
+- **Players** find tournaments, register and pay online, invite a partner, and get a text or push alert when their match is called to a court.
 - **Tournament directors and clubs** set up divisions, take registrations and card payments, draw brackets, and let the courts call matches on their own on tournament day. Starting a club is free.
 
 ## For players
@@ -113,7 +113,6 @@ function structuredData(origin: string): string {
       applicationCategory: "SportsApplication",
       operatingSystem: "Any (web browser)",
       browserRequirements: "Requires JavaScript",
-      offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free for players and to start a club" },
       featureList: [...PLAYER_FEATURES, ...DIRECTOR_FEATURES].map((f) => f.title),
     },
   ];
@@ -131,7 +130,7 @@ function crawlerBody(path: string, origin: string): string {
     return wrap(
       `<h1>${esc(SITE_NAME)}: ${esc(TAGLINE.toLowerCase())}</h1>` +
         `<p><strong>Less waiting around. More pickleball.</strong> ${esc(SITE_DESCRIPTION)}</p>` +
-        `<p><a href="/find">Find a tournament</a> · <a href="/clubs/new">Host a tournament</a> · <a href="/signup">Create a free account</a></p>` +
+        `<p><a href="/find">Find a tournament</a> · <a href="/clubs/new">Host a tournament</a> · <a href="/signup">Create an account</a></p>` +
         `<h2>For players</h2>${items(PLAYER_FEATURES)}` +
         `<h2>For organizers and clubs</h2>${items(DIRECTOR_FEATURES)}` +
         `<h2>How to host a tournament</h2><ol>${HOST_STEPS.map((s) => `<li><strong>${esc(s.title)}.</strong> ${esc(s.body)}</li>`).join("")}</ol>` +

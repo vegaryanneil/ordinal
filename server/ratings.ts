@@ -1,7 +1,8 @@
 import { formatPhone } from "./sms";
+import { leagueGamesForRatings } from "./leagues";
 import { Resolver } from "../src/engine/resolve";
 import type { TournamentState } from "../src/engine/types";
-import type { OrsSummary, OrsTag, PlayerRatings, RatingKind, RatingsMe } from "../src/shared/api";
+import type { OrsHistoryEntry, OrsHistoryPage, OrsSummary, OrsTag, PlayerRatings, RatingKind, RatingsMe } from "../src/shared/api";
 import { closePeriod, current, newRating, rateMatch, reliability, RELIABLE_AT, type MatchExplanation, type RatingState } from "../src/shared/ors";
 import { stmt, tx, type DB } from "./db";
 import { HttpError, listTournamentVersions, loadTournament } from "./tournaments";
@@ -56,7 +57,8 @@ function tournamentMatches(db: DB, tid: string, version: number): RatedMatch[] {
       return k;
     };
     const r = new Resolver(s);
-    for (const v of r.allMatches()) {
+    // The director turned ratings off for this tournament: none of its matches count.
+    for (const v of s.settings.countsForOrs === false ? [] : r.allMatches()) {
       if (v.status !== "final" || !v.result || !v.teamA || !v.teamB || v.teamA === "BYE" || v.teamB === "BYE") continue;
       const ta = s.teams[v.teamA];
       const tb = s.teams[v.teamB];
@@ -92,6 +94,27 @@ function* collectMatches(db: DB): Generator<void, RatedMatch[]> {
   }
   const cache = matchCaches.get(db);
   for (const tid of cache?.keys() ?? []) if (!live.has(tid)) cache!.delete(tid); // deleted tournaments
+  // League games, from leagues whose organizers turned ORS on.
+  const names = new Map<string, string>();
+  const nameOf = (uid: string) => {
+    let n = names.get(uid);
+    if (n === undefined) names.set(uid, (n = (stmt(db, "SELECT name FROM users WHERE id = ?").get(uid) as { name: string } | undefined)?.name ?? "Player"));
+    return n;
+  };
+  for (const g of leagueGamesForRatings(db))
+    out.push({
+      tid: `league:${g.leagueId}`,
+      tournament: g.league,
+      event: `Week ${g.week}, round ${g.round}`,
+      matchId: `w${g.week}-r${g.round}-g${g.game}`,
+      number: g.round * 100 + g.game,
+      kind: g.a.length === 2 ? "doubles" : "singles",
+      at: g.at,
+      sides: [g.a.map(userKey), g.b.map(userKey)],
+      names: [g.a.map(nameOf), g.b.map(nameOf)],
+      games: [g.score],
+    });
+  yield;
   return out.sort((a, b) => a.at - b.at || a.tid.localeCompare(b.tid) || a.number - b.number);
 }
 
@@ -378,6 +401,28 @@ export function ratingsForUser(db: DB, userId: string, now = Date.now()): Rating
       won: !!h.won,
       why: detail ? (JSON.parse(detail) as MatchExplanation) : null,
     })),
+  };
+}
+
+/**
+ * Every rated match of one kind for the ORS page, oldest first (for the graph).
+ * Only the player's own rows: other players' histories stay private.
+ */
+export function ratingHistoryForUser(db: DB, userId: string, kind: RatingKind, now = Date.now()): OrsHistoryPage {
+  const u = db.prepare("SELECT dupr_doubles, dupr_singles FROM users WHERE id = ?").get(userId) as { dupr_doubles: number | null; dupr_singles: number | null } | undefined;
+  const row = db.prepare("SELECT * FROM ors_ratings WHERE player_key = ? AND kind = ?").get(userKey(userId), kind) as unknown as RatingRow | undefined;
+  const rows = db
+    .prepare(
+      `SELECT kind, tournament_id AS tournamentId, match_id AS matchId, at, before, after, change, counted, reason, partner, opponents, score, won, tournament, event,
+              my_side AS mySide, their_side AS theirSide, expected
+       FROM ors_history WHERE player_key = ? AND kind = ? ORDER BY at ASC, rowid ASC LIMIT 5000`,
+    )
+    .all(userKey(userId), kind) as unknown as (Omit<OrsHistoryEntry, "why" | "counted" | "won"> & { counted: number; won: number })[];
+  return {
+    kind,
+    current: summary(row, now),
+    startingDupr: (kind === "doubles" ? u?.dupr_doubles : u?.dupr_singles) ?? null,
+    matches: rows.map((h) => ({ ...h, counted: !!h.counted, won: !!h.won, why: null })),
   };
 }
 

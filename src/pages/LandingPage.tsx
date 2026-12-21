@@ -5,6 +5,7 @@ import { api, useSession } from "../session";
 import { DEMO_TOURNAMENT_ID, type LandingTournament } from "../shared/api";
 import { DIRECTOR_FEATURES, HOST_STEPS, PLAYER_FEATURES } from "../shared/seo";
 import { DisplayMenu } from "../ui/display";
+import { InstallButton } from "../ui/InstallButton";
 import { Wordmark } from "../ui/Logo";
 import { jumpTo, onJumpClick } from "../ui/jump";
 
@@ -15,6 +16,103 @@ const APP = "/tournaments";
 const FIND = "/find";
 const HOST = "/clubs/new";
 const DEMO = `/t/${DEMO_TOURNAMENT_ID}`;
+
+/** Line icons for the organizer features: 24px, drawn in the current text color. */
+function FeatureIcon({ name }: { name: string }) {
+  const paths: Record<string, React.ReactNode> = {
+    courts: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="M12 5v14M3 12h18" />
+        <path d="M16.5 8.5l2 2-2 2" />
+      </>
+    ),
+    bracket: <path d="M4 5h5v5H4M4 14h5v5H4M9 7.5h3v9H9M12 12h4M16 9h4v6h-4z" />,
+    card: (
+      <>
+        <rect x="3" y="6" width="18" height="12" rx="2" />
+        <path d="M3 10h18M7 15h4" />
+      </>
+    ),
+    clock: (
+      <>
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 8v4l3 2" />
+      </>
+    ),
+    check: (
+      <>
+        <circle cx="12" cy="12" r="8" />
+        <path d="M8.5 12.5l2.5 2.5 4.5-5" />
+      </>
+    ),
+    chart: <path d="M4 20h16M7 16v-5M12 16V7M17 16v-8" />,
+    bell: <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" />,
+    live: (
+      <>
+        <circle cx="12" cy="12" r="2" />
+        <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8" />
+      </>
+    ),
+    partners: (
+      <>
+        <circle cx="9" cy="8" r="3" />
+        <circle cx="17" cy="9.5" r="2.5" />
+        <path d="M3.5 19a5.5 5.5 0 0 1 11 0M14.5 15.2A4.5 4.5 0 0 1 21 19" />
+      </>
+    ),
+    medal: (
+      <>
+        <circle cx="12" cy="15" r="5" />
+        <path d="M8.5 11.5L6 3h4l2 5 2-5h4l-2.5 8.5M12 13v4" />
+      </>
+    ),
+    text: <path d="M4 18L8.5 6 13 18M5.6 14h5.8M15 18l3-7.5 3 7.5M15.8 16h4.4" />,
+    sun: (
+      <>
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+      </>
+    ),
+    phone: (
+      <>
+        <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+        <path d="M11 18.5h2" />
+      </>
+    ),
+  };
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {paths[name]}
+    </svg>
+  );
+}
+
+/** A small picture of courts calling matches on their own, for the featured organizer card. */
+function CourtBoardPreview() {
+  const rows = [
+    { court: "Court 1", match: "Ito / Tran vs Fischer / Silva", state: "Playing", cls: "live" },
+    { court: "Court 2", match: "Okafor / Lee vs Diaz / Park", state: "Called", cls: "called" },
+    { court: "Court 3", match: "Kim / Shah vs Ruiz / Cole", state: "Playing", cls: "live" },
+    { court: "Court 4", match: "Free: calling the next match", state: "Calling", cls: "called" },
+    { court: "Court 5", match: "Nguyen / Ali vs Brooks / Hale", state: "Up next", cls: "next" },
+  ];
+  return (
+    <div className="lp-org-board" aria-hidden="true">
+      <div className="lp-org-board-head">
+        <span>Court board</span>
+        <span className="lp-org-board-dot">Live</span>
+      </div>
+      {rows.map((r) => (
+        <div key={r.court} className="lp-org-board-row">
+          <strong>{r.court}</strong>
+          <span className="lp-org-board-match">{r.match}</span>
+          <span className={`lp-org-board-state ${r.cls}`}>{r.state}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** Up to three tournaments people can sign up for right now. Hidden if there are none. */
 function OpenTournaments({ onLoaded }: { onLoaded: () => void }) {
@@ -162,12 +260,12 @@ export function LandingPage() {
                   Host a tournament
                 </SiteLink>
               </div>
-              <p className="lp-fine">
-                Free for players, no sign-up needed.{" "}
+              <div className="lp-fine">
                 <SiteLink className="btn small ghost" to={DEMO}>
                   Look around a live demo tournament
                 </SiteLink>
-              </p>
+                <InstallButton className="btn small ghost" />
+              </div>
             </div>
             <CourtCallPreview />
           </div>
@@ -179,14 +277,19 @@ export function LandingPage() {
           <section className="lp-section" id="players" aria-labelledby="lp-players">
             <p className="lp-eyebrow">For players</p>
             <h2 id="lp-players">Spend the day playing, not checking the board.</h2>
-            <ul className="lp-features lp-features-4">
+            <ul className="lp-org-features lp-org-features-4">
               {PLAYER_FEATURES.map((f) => (
-                <li key={f.title} className="lp-feature">
-                  <span className="lp-feature-icon" aria-hidden="true">
-                    {f.icon}
+                <li key={f.title} className="lp-org-feature">
+                  <span className="lp-org-icon" aria-hidden="true">
+                    <FeatureIcon name={f.icon} />
                   </span>
                   <h3>{f.title}</h3>
                   <p>{f.body}</p>
+                  <ul className="lp-org-tags" aria-label={`${f.title} highlights`}>
+                    {f.tags.map((t) => (
+                      <li key={t}>{t}</li>
+                    ))}
+                  </ul>
                 </li>
               ))}
             </ul>
@@ -198,11 +301,20 @@ export function LandingPage() {
           <section className="lp-section" id="organizers" aria-labelledby="lp-organizers">
             <p className="lp-eyebrow">For organizers and clubs</p>
             <h2 id="lp-organizers">Everything the desk does, minus the clipboard.</h2>
-            <ul className="lp-features lp-features-3">
-              {DIRECTOR_FEATURES.map((f) => (
-                <li key={f.title} className="lp-feature">
+            <ul className="lp-org-features">
+              {DIRECTOR_FEATURES.map((f, i) => (
+                <li key={f.title} className={`lp-org-feature${i === 0 ? " featured" : ""}`}>
+                  <span className="lp-org-icon" aria-hidden="true">
+                    <FeatureIcon name={f.icon} />
+                  </span>
                   <h3>{f.title}</h3>
                   <p>{f.body}</p>
+                  {i === 0 && <CourtBoardPreview />}
+                  <ul className="lp-org-tags" aria-label={`${f.title} highlights`}>
+                    {f.tags.map((t) => (
+                      <li key={t}>{t}</li>
+                    ))}
+                  </ul>
                 </li>
               ))}
             </ul>
@@ -231,16 +343,20 @@ export function LandingPage() {
 
           <section className="lp-section lp-easy" aria-labelledby="lp-easy">
             <h2 id="lp-easy">Easy to read courtside</h2>
-            <ul className="lp-easy-list">
-              <li>
-                <strong>Big text, one tap away.</strong> The Aa button makes everything larger.
-              </li>
-              <li>
-                <strong>High contrast for bright sun.</strong> Readable on an outdoor court at noon.
-              </li>
-              <li>
-                <strong>Works on any phone.</strong> Nothing to download; add it to your home screen if you like.
-              </li>
+            <ul className="lp-org-features lp-easy-list">
+              {[
+                { icon: "text", title: "Big text, one tap away.", body: "The Aa button makes everything larger." },
+                { icon: "sun", title: "High contrast for bright sun.", body: "Readable on an outdoor court at noon." },
+                { icon: "phone", title: "Works on any phone.", body: "Nothing to download; add it to your home screen if you like." },
+              ].map((f) => (
+                <li key={f.title} className="lp-org-feature">
+                  <span className="lp-org-icon" aria-hidden="true">
+                    <FeatureIcon name={f.icon} />
+                  </span>
+                  <h3>{f.title}</h3>
+                  <p>{f.body}</p>
+                </li>
+              ))}
             </ul>
           </section>
         </div>
@@ -253,7 +369,7 @@ export function LandingPage() {
                 Open Ordinal
               </SiteLink>
               <SiteLink to={signedIn ? HOST : "/signup"} className="btn lp-cta">
-                {signedIn ? "Start a club" : "Create a free account"}
+                {signedIn ? "Start a club" : "Create an account"}
               </SiteLink>
             </div>
           </div>

@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { Link } from "../nav";
 import { api } from "../session";
+import { OrsTimingHelp } from "./OrsTimingHelp";
 import type { OrsHistoryEntry, OrsSummary, PlayerRatings, RatingKind, RatingsMe } from "../shared/api";
 import { FULL_WEIGHT_POINTS, HALF_WEIGHT_GAP, OUTCOME_POINTS, reliability, RELIABLE_AT, type MatchExplanation } from "../shared/ors";
 
@@ -307,6 +309,7 @@ export function MyRatingsCard() {
   }, []);
   if (!me) return null;
 
+
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -323,12 +326,15 @@ export function MyRatingsCard() {
     <div className="card form ors-card">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h2>Ordinal Rating (ORS)</h2>
-        <OrsExplainer />
+        <Link to="/ratings" className="btn small">
+          Stats and graph
+        </Link>
       </div>
       <div className="ors-tiles">
         <RatingTile kind="doubles" r={me.doubles} dupr={me.dupr.doubles} />
         <RatingTile kind="singles" r={me.singles} dupr={me.dupr.singles} />
       </div>
+      <OrsExplainer />
 
       {editing ? (
         <form onSubmit={save} className="ors-dupr-form">
@@ -425,6 +431,10 @@ export function OrsExplainer() {
           <li>
             <strong>Doubles teams.</strong> A team is its partners&apos; average. The team&apos;s change is shared by certainty: if we know less about one partner, they take
             more of the change. Doubles and singles are rated separately.
+          </li>
+          <li>
+            <strong>When it changes.</strong>
+            <OrsTimingHelp />
           </li>
           <li>
             <strong>Always explained.</strong> Every rated match on your Account page has a &quot;Why?&quot; breakdown. Corrected scores are re-rated automatically.

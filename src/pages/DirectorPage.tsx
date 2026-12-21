@@ -1,4 +1,5 @@
 import { Loading } from "../ui/Loading";
+import { HelpTip } from "../ui/HelpTip";
 import { PlayerRatingTag } from "../ui/Ratings";
 import { useEffect, useState } from "react";
 import { Link } from "../nav";
@@ -162,6 +163,29 @@ export function DirectorPage() {
             onBlur={(e) => setSetting("autoConfirmMinutes", Math.max(1, Number(e.target.value)))}
           />
         </label>
+        <div className="row wrap ors-setting">
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={state.settings.countsForOrs !== false}
+              disabled={!can("tournament.edit")}
+              onChange={(e) => {
+                const on = e.target.checked;
+                if (!on && !confirm("Turn off ORS for this tournament? Its matches will stop changing players' ratings, including matches already played.")) return;
+                setSetting("countsForOrs", on);
+              }}
+            />
+            Matches count toward players&apos; ORS
+          </label>
+          <HelpTip label="About counting matches toward ORS" title="Counting toward ORS">
+            <ul>
+              <li>On (the default): every final match in this tournament changes the players&apos; ORS.</li>
+              <li>Off: no match here changes anyone&apos;s rating. Use it for fun events, practice, or mixed-up formats.</li>
+              <li>Changing it re-rates everyone within a few seconds, including matches already played.</li>
+              <li>Only the Tournament Director can change this.</li>
+            </ul>
+          </HelpTip>
+        </div>
       </div>
 
       <div className="page-head">

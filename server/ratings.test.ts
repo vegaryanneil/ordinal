@@ -1,12 +1,12 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { RatingsMe } from "../src/shared/api";
+import type { OrsHistoryPage, RatingsMe } from "../src/shared/api";
 import { createApp } from "./app";
 import { findUserByEmail } from "./auth";
 import { openDb, type DB } from "./db";
 import { recomputeRatings, RatingService, setDupr } from "./ratings";
-import { DEMO_ACCOUNTS, seedDemo, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
+import { DEMO_ACCOUNTS, DEMO_STAFF, seedDemo, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
 import { linkPlayer } from "./tournaments";
 
 // ORS end to end: ratings rebuilt from the demo and sample tournaments.
@@ -80,6 +80,47 @@ describe("Ordinal Rating System", () => {
     expect(players.m1).toMatchObject({ linked: false });
     expect(Object.keys(players).length).toBeGreaterThan(10);
     expect((await req("GET", "/api/tournaments/nope/ratings")).status).toBe(404);
+  });
+
+  it("gives the ORS page your full history of one kind, oldest first", async () => {
+    expect((await req("GET", "/api/ratings/me/history?kind=doubles")).status).toBe(401);
+    const login = await req("POST", "/api/auth/login", { email: isaac.email, password: isaac.password });
+    const page = (await req("GET", "/api/ratings/me/history?kind=doubles", undefined, login.cookie)).json as OrsHistoryPage & { ok: boolean };
+    expect(page.ok).toBe(true);
+    expect(page.kind).toBe("doubles");
+    expect(page.matches.length).toBe(page.current?.matches);
+    expect(page.matches.every((m) => m.kind === "doubles")).toBe(true);
+    for (let i = 1; i < page.matches.length; i++) {
+      expect(page.matches[i].at).toBeGreaterThanOrEqual(page.matches[i - 1].at);
+      expect(page.matches[i].before).toBeCloseTo(page.matches[i - 1].after, 3);
+    }
+    expect(page.matches.at(-1)!.after).toBeCloseTo(page.current!.rating, 3);
+    // Anything but "singles" means doubles; singles has nothing yet for Isaac
+    const singles = (await req("GET", "/api/ratings/me/history?kind=singles", undefined, login.cookie)).json as OrsHistoryPage;
+    expect(singles.matches.every((m) => m.kind === "singles")).toBe(true);
+  });
+
+  it("lets the Tournament Director turn ORS off for a tournament, and back on", async () => {
+    const count = () => (db.prepare("SELECT COUNT(*) AS n FROM ors_history WHERE tournament_id = 'winter-smash'").get() as { n: number }).n;
+    recomputeRatings(db);
+    const before = count();
+    expect(before).toBeGreaterThan(0);
+    const director = await req("POST", "/api/auth/login", { email: "director@courtside.test", password: DEMO_ACCOUNTS.find((a) => a.email.startsWith("director"))!.password });
+    const off = await req("POST", "/api/tournaments/winter-smash/actions", { type: "updateSettings", settings: { countsForOrs: false } }, director.cookie);
+    expect(off.json.ok, off.json.error).toBe(true);
+    recomputeRatings(db);
+    expect(count()).toBe(0);
+    // Co-directors run the day but can't change it; neither can players
+    const cohost = DEMO_STAFF.find((a) => a.email.startsWith("cohost"))!;
+    const co = await req("POST", "/api/auth/login", { email: cohost.email, password: cohost.password });
+    const coTry = await req("POST", "/api/tournaments/winter-smash/actions", { type: "updateSettings", settings: { countsForOrs: true } }, co.cookie);
+    expect(coTry.status).toBe(403);
+    expect(coTry.json.error).toMatch(/Only the Tournament Director/);
+    const player = await req("POST", "/api/auth/login", { email: isaac.email, password: isaac.password });
+    expect((await req("POST", "/api/tournaments/winter-smash/actions", { type: "updateSettings", settings: { countsForOrs: true } }, player.cookie)).status).toBe(403);
+    expect((await req("POST", "/api/tournaments/winter-smash/actions", { type: "updateSettings", settings: { countsForOrs: true } }, director.cookie)).json.ok).toBe(true);
+    recomputeRatings(db);
+    expect(count()).toBe(before);
   });
 
   it("needs sign-in for your own rating", async () => {

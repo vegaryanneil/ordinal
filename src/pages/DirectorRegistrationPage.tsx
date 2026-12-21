@@ -12,6 +12,8 @@ import { BracketGrid } from "../ui/BracketGrid";
 import { EligibilityEditor, EligibilityFields, EligibilityLine } from "../ui/Eligibility";
 import type { Eligibility, RatingSource } from "../shared/eligibility";
 import { teamTotal, type SeedTeam } from "../shared/seeding";
+import { HelpTip } from "../ui/HelpTip";
+import { SeedingHelp } from "../ui/SeedingHelp";
 
 /** Registration API for the tournament on screen. */
 const useRegPath = () => `/api/tournaments/${encodeURIComponent(useStore().tid)}/registration`;
@@ -498,6 +500,9 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
             {seeding ? "Seeding…" : "Auto-seed"}
           </button>
           <span className="muted">Highest combined rating gets seed 1. Use ▲▼ to adjust after.</span>
+          <HelpTip label="How Auto-seed works, including unrated players" title="How Auto-seed works">
+            <SeedingHelp />
+          </HelpTip>
         </div>
       )}
       {active.length > 0 && (

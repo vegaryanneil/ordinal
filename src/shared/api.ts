@@ -213,6 +213,15 @@ export interface NotifySettings {
   sms: { available: boolean; on: boolean; phone: string | null; phoneConfirmed: boolean; wantsTexts: boolean; pendingPhone: string | null };
 }
 
+/** The ORS page: one kind's full history, oldest first. */
+export interface OrsHistoryPage {
+  kind: RatingKind;
+  current: OrsSummary | null;
+  /** Self-reported DUPR this rating started from, if any. */
+  startingDupr: number | null;
+  matches: OrsHistoryEntry[];
+}
+
 export interface RatingsMe {
   /** Self-reported DUPR, used as the ORS starting point. */
   dupr: { id: string | null; doubles: number | null; singles: number | null };

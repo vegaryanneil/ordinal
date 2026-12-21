@@ -54,7 +54,7 @@ import { clubPayouts, dashboardLink, finishTestOnboarding, startOnboarding } fro
 import { emails, OutboxMailer, sendQuietly, type Mailer } from "./mail";
 import { confirmPhone, MatchNotifier, notifySettings, removePhone, saveSignupPhone, signupPhoneProblem, startPhoneVerification, updateNotifySettings } from "./matchNotify";
 import { OutboxSms, type SmsSender } from "./sms";
-import { ratingsForTournament, ratingsForUser, RatingService, setDupr } from "./ratings";
+import { ratingHistoryForUser, ratingsForTournament, ratingsForUser, RatingService, setDupr } from "./ratings";
 import type { PaymentProvider } from "./payments";
 import type { PushService } from "./push";
 import { addStandardDivisions, expireHolds, setBirthDate, setGender, signupAlerts, signupSnapshot } from "./registration";
@@ -604,6 +604,12 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     res.json({ ok: true, ...ratingsForUser(db, req.user.id) });
   });
 
+  app.get("/api/ratings/me/history", (req: Req, res) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in to see your rating." });
+    const kind = req.query.kind === "singles" ? "singles" : "doubles";
+    res.json({ ok: true, ...ratingHistoryForUser(db, req.user.id, kind) });
+  });
+
   app.put("/api/ratings/me/dupr", async (req: Req, res) => {
     if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
     try {
@@ -981,7 +987,8 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   );
 
   mountMedia(app, db, hub, { uploadsPerUser: opts.limits?.uploadsPerUser });
-  mountLeagues(app, db, { fail, mail, publicUrl: opts.publicUrl });
+  mountLeagues(app, db, { fail, mail, publicUrl: opts.publicUrl, onChange: () => ratings.schedule() });
+  ratings.schedule(); // league games, now that their tables are ready
   mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail, sms, platformFeeCents: feeCents, partnerEmailsPerUser: opts.limits?.partnerEmailsPerUser });
 
   // ---- Push notifications (no account needed) ----

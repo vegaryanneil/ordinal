@@ -77,6 +77,8 @@ export interface LeagueSummary {
   /** Next night still to play, or null when the season is over. */
   nextNight: string | null;
   joined: boolean;
+  /** League games change players' ORS. On unless an organizer turns it off. */
+  countsForOrs: boolean;
 }
 
 /**
@@ -157,6 +159,8 @@ export interface NewLeagueInput {
   gamesTo: number;
   maxPlayers: number;
   club?: string;
+  /** On when left out. */
+  countsForOrs?: boolean;
 }
 
 export const LEAGUE_LIMITS = { weeks: [1, 26], courts: [1, 40], roundsPerNight: [1, 15], gamesTo: [5, 21], maxPlayers: [4, 200] } as const;

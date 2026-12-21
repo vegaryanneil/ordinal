@@ -300,6 +300,9 @@ export function ProfilePage() {
             <Link to="/find" className="btn primary small">
               Find a tournament
             </Link>
+            <Link to="/ratings" className="btn small">
+              Your ORS
+            </Link>
             <Link to={accountPath} className="btn small">
               Account settings
             </Link>

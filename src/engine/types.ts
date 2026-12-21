@@ -143,6 +143,8 @@ export interface Settings {
   requireCheckIn?: boolean;
   /** Minutes a ready match waits on someone's check-in before they're flagged as a no-show. Absent = 10. */
   noShowMinutes?: number;
+  /** False = this tournament's matches don't change anyone's ORS. Absent = they do. */
+  countsForOrs?: boolean;
 }
 
 export interface TournamentState {

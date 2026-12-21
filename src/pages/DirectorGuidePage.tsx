@@ -1,4 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { OrsTimingHelp } from "../ui/OrsTimingHelp";
+import { SeedingHelp } from "../ui/SeedingHelp";
 import { Link as SiteLink } from "react-router-dom";
 import { useSession } from "../session";
 import { Loading } from "../ui/Loading";
@@ -199,6 +201,11 @@ const FAQS: Faq[] = [
   },
   {
     topic: "Brackets and seeding",
+    q: "How does Auto-seed handle unrated players?",
+    a: SeedingHelp(), // called directly (it has no hooks) so the FAQ search can read its words
+  },
+  {
+    topic: "Brackets and seeding",
     q: "What does “Draw bracket” do?",
     a: (
       <p>
@@ -330,6 +337,33 @@ const FAQS: Faq[] = [
       <p>
         ORS is Ordinal&apos;s own rating, worked out from every match played on Ordinal. DUPR is a separate rating players can link to their account. Ordinal
         isn&apos;t affiliated with DUPR. You can seed by either, or the higher of the two.
+      </p>
+    ),
+  },
+  {
+    topic: "Players and alerts",
+    q: "Is ORS worked out right away? Does it move after each match?",
+    a: OrsTimingHelp(), // called directly (it has no hooks) so the FAQ search can read its words
+  },
+  {
+    topic: "Players and alerts",
+    q: "Can I stop a tournament or league from changing players' ORS?",
+    a: (
+      <ul>
+        <li>Yes. Matches count toward ORS by default. To turn it off for a tournament, uncheck &ldquo;Matches count toward players&apos; ORS&rdquo; in Director › Settings.</li>
+        <li>For a league, uncheck &ldquo;Games count toward players&apos; ORS&rdquo; when you create or edit it.</li>
+        <li>Turning it off or on re-rates everyone within a few seconds, including matches already played.</li>
+        <li>For a tournament, only the Tournament Director can change it, not desk staff.</li>
+      </ul>
+    ),
+  },
+  {
+    topic: "Players and alerts",
+    q: "Where can players see their ORS history?",
+    a: (
+      <p>
+        On their own ORS page (Your ORS on their profile, or Stats and graph on their Account page). It shows their current rating, this year&apos;s change,
+        high, record and points won, a graph of how their rating moved through the year, and the full match list. Only the player can see it.
       </p>
     ),
   },

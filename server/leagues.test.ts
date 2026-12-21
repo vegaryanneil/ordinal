@@ -6,6 +6,7 @@ import { createApp } from "./app";
 import { createUser } from "./auth";
 import { openDb, type DB } from "./db";
 import { OutboxMailer } from "./mail";
+import { recomputeRatings } from "./ratings";
 
 // Weekly league nights over HTTP: an organizer creates a season, players join,
 // the organizer checks people in, and players enter their own scores.
@@ -261,6 +262,27 @@ describe("league formats", () => {
       expect(r.json.ok, r.json.error).toBe(true);
     }
   };
+
+  it("counts league games toward ORS unless the organizer turns it off", async () => {
+    const id = await make({ kind: "rotating", scoring: "sideout", winBy: 2, rankBy: "wins" });
+    expect((await load(id)).countsForOrs).toBe(true); // on by default
+    await c.org.req("POST", `/api/leagues/${id}/nights/1/start`, { present: eight().map((n) => ids[n]) });
+    await winAll(id, 1, 0);
+    const rows = () => (db.prepare("SELECT COUNT(*) AS n FROM ors_history WHERE tournament_id = ?").get(`league:${id}`) as { n: number }).n;
+    recomputeRatings(db);
+    expect(rows()).toBe(8); // two doubles games, four players each
+    const me = (await c.ann.req("GET", "/api/ratings/me/history?kind=doubles")).json;
+    expect(me.matches.some((m: { tournament: string }) => m.tournament.startsWith("Fmt rotating"))).toBe(true);
+    // Players can't change it; the organizer can, and the games drop out
+    expect((await c.ann.req("PATCH", `/api/leagues/${id}`, { countsForOrs: false })).status).toBe(403);
+    expect((await c.org.req("PATCH", `/api/leagues/${id}`, { countsForOrs: false })).json.ok).toBe(true);
+    expect((await load(id)).countsForOrs).toBe(false);
+    recomputeRatings(db);
+    expect(rows()).toBe(0);
+    // A league made with it off starts off
+    const off = await c.org.req("POST", "/api/leagues", { ...input, name: "Social night", countsForOrs: false });
+    expect((await load(off.json.id)).countsForOrs).toBe(false);
+  });
 
   it("rejects an unknown format and keeps scoring rules per league", async () => {
     expect((await c.org.req("POST", "/api/leagues", { ...input, format: { kind: "bracket", scoring: "rally", winBy: 2 } })).json.error).toMatch(/format/);

@@ -9,19 +9,70 @@ export const SITE_DESCRIPTION =
 
 // The landing page's feature lists. LandingPage renders these; the server repeats them as plain text for crawlers.
 export const PLAYER_FEATURES = [
-  { icon: "📣", title: "Know when you're up", body: "Get a push alert or text the moment your match is called, with the court number. No more hovering by the desk." },
-  { icon: "📊", title: "Live brackets and scores", body: "Follow every bracket, court and score as it happens. Star your friends to see where they're playing next." },
-  { icon: "🤝", title: "Sign up with your partner", body: "Register and pay online, then invite your partner by email. If a division is full, join the waitlist and we'll offer you the next spot." },
-  { icon: "🏅", title: "A profile that travels with you", body: "See your ratings, wins and medals from every event in one place. Unlock awards as you play, all the way to the Triple Crown." },
+  {
+    icon: "bell",
+    title: "Know when you're up",
+    body: "Get a push alert or text the moment your match is called, with the court number. No more hovering by the desk.",
+    tags: ["Push alerts", "Texts"],
+  },
+  {
+    icon: "live",
+    title: "Live brackets and scores",
+    body: "Follow every bracket, court and score as it happens. Star your friends to see where they're playing next.",
+    tags: ["Live scores", "Follow friends"],
+  },
+  {
+    icon: "partners",
+    title: "Sign up with your partner",
+    body: "Register and pay online, then invite your partner by email. If a division is full, join the waitlist and we'll offer you the next spot.",
+    tags: ["Partner invites", "Waitlists"],
+  },
+  {
+    icon: "medal",
+    title: "A profile that travels with you",
+    body: "See your ratings, wins and medals from every event in one place. Unlock awards as you play, all the way to the Triple Crown.",
+    tags: ["Ratings", "Medals"],
+  },
 ];
 
+/** For organizers. The first is the landing page's featured card; tags are its highlights. */
 export const DIRECTOR_FEATURES = [
-  { title: "Any format", body: "Pools into playoffs, single or double elimination, round robin. Seed by rating, then drag to adjust." },
-  { title: "Courts that run themselves", body: "Matches go to the next open court on their own, and players get called. You can keep each bracket on the courts you pick." },
-  { title: "Registration and payments", body: "Set team limits and skill and age rules for each division. Players invite partners and join waitlists. Card payments go to your club." },
-  { title: "See the day before it starts", body: "The schedule simulator shows when each bracket should finish. Add a court or move a start time before anyone shows up." },
-  { title: "Check-in and the desk", body: "One-tap check-in, scores confirmed by both teams, and a live court board for the big screen." },
-  { title: "Numbers you can hand off", body: "See money, sign-ups and payouts on one dashboard. Download spreadsheets for your treasurer." },
+  {
+    icon: "courts",
+    title: "Courts that run themselves",
+    body: "Matches go to the next open court on their own, and players get called. You can keep each bracket on the courts you pick.",
+    tags: ["Automatic court calls", "Text and push alerts", "Courts per bracket"],
+  },
+  {
+    icon: "bracket",
+    title: "Any format",
+    body: "Pools into playoffs, single or double elimination, round robin. Seed by rating, then drag to adjust.",
+    tags: ["Pools to playoffs", "Double elimination", "Round robin"],
+  },
+  {
+    icon: "card",
+    title: "Registration and payments",
+    body: "Set team limits and skill and age rules for each division. Players invite partners and join waitlists. Card payments go to your club.",
+    tags: ["Skill and age rules", "Waitlists", "Card payments"],
+  },
+  {
+    icon: "clock",
+    title: "See the day before it starts",
+    body: "The schedule simulator shows when each bracket should finish. Add a court or move a start time before anyone shows up.",
+    tags: ["Finish-time forecast", "Try more courts"],
+  },
+  {
+    icon: "check",
+    title: "Check-in and the desk",
+    body: "One-tap check-in, scores confirmed by both teams, and a live court board for the big screen.",
+    tags: ["One-tap check-in", "Score confirmation", "Court board"],
+  },
+  {
+    icon: "chart",
+    title: "Numbers you can hand off",
+    body: "See money, sign-ups and payouts on one dashboard. Download spreadsheets for your treasurer.",
+    tags: ["Live dashboard", "Spreadsheet export"],
+  },
 ];
 
 export const HOST_STEPS = [
@@ -80,6 +131,7 @@ const PRIVATE_TITLES: [RegExp, string][] = [
   [/^\/leagues\/join\//, "Join a league"],
   [/^\/leagues(\/.*)?$/, "Leagues"],
   [/^\/u\//, "Player profile"],
+  [/^\/ratings$/, "Your ORS"],
   [/^\/new$/, "New tournament"],
   [/^\/account$/, "Account"],
   [/^\/guide$/, "Director guide"],
@@ -91,7 +143,7 @@ const PRIVATE_TITLES: [RegExp, string][] = [
 /** Every address the web app answers; anything else is a real 404. */
 const KNOWN_PATHS: RegExp[] = [
   /^\/$/,
-  /^\/(login|signup|forgot|terms|privacy|text-terms|prize-rules|tournaments|find|leagues|new|account|guide|admin|following|courts|register)$/,
+  /^\/(login|signup|forgot|terms|privacy|text-terms|prize-rules|tournaments|find|leagues|new|account|guide|admin|following|courts|register|ratings)$/,
   /^\/(reset|verify|invite|u)\/[^/]+$/,
   /^\/clubs\/(new|join\/[^/]+|[^/]+)$/,
   /^\/leagues\/(new|join\/[^/]+|[^/]+)$/,

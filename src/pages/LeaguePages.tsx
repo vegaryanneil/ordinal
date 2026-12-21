@@ -1,4 +1,5 @@
 import { Loading } from "../ui/Loading";
+import { HelpTip } from "../ui/HelpTip";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "../nav";
 import { api, useSession } from "../session";
@@ -398,6 +399,20 @@ function LeagueForm({
           </div>
         )}
       </fieldset>
+      <div className="row wrap ors-setting">
+        <label className="toggle">
+          <input type="checkbox" checked={form.countsForOrs !== false} onChange={(e) => set("countsForOrs", e.target.checked)} />
+          Games count toward players&apos; ORS
+        </label>
+        <HelpTip label="About counting league games toward ORS" title="Counting toward ORS">
+          <ul>
+            <li>On (the default): every scored singles or doubles game changes the players&apos; ORS within a few seconds.</li>
+            <li>Off: league games don&apos;t change anyone&apos;s rating. Use it for casual or social leagues.</li>
+            <li>Changing it re-rates everyone, including games already played.</li>
+            <li>Dreambreakers (4 players a side) never count.</li>
+          </ul>
+        </HelpTip>
+      </div>
       {after}
       {error && (
         <p className="note error" role="alert">
@@ -558,7 +573,7 @@ export function NewLeaguePage() {
     <section className="auth">
       <h1>New league</h1>
       <LeagueForm
-        initial={{ name: "", venue: "", city: "", state: "", days: [2], time: "", period: "", format: DEFAULT_FORMAT, startsOn: nextTuesday(), weeks: 8, courts: 4, roundsPerNight: 6, gamesTo: 11, maxPlayers: 24 }}
+        initial={{ name: "", venue: "", city: "", state: "", days: [2], time: "", period: "", format: DEFAULT_FORMAT, startsOn: nextTuesday(), weeks: 8, courts: 4, roundsPerNight: 6, gamesTo: 11, maxPlayers: 24, countsForOrs: true }}
         submitLabel="Create league"
         busyLabel="Creating…"
         onSubmit={async (form) => {
@@ -667,10 +682,10 @@ export function LeagueJoinPage() {
           </>
         ) : !user ? (
           <>
-            <p className="muted">Sign in or create a free account to join. You'll come right back here.</p>
+            <p className="muted">Sign in or create an account to join. You'll come right back here.</p>
             <div className="row wrap">
               <Link className="btn primary" to="/signup" state={{ from: location.pathname }}>
-                Create a free account
+                Create an account
               </Link>
               <Link className="btn" to="/login" state={{ from: location.pathname }}>
                 Sign in
@@ -948,6 +963,7 @@ function EditLeague({ l, base, onCancel, onSaved, onDelete }: { l: LeagueDetail;
           roundsPerNight: l.roundsPerNight,
           gamesTo: l.gamesTo,
           maxPlayers: l.maxPlayers,
+          countsForOrs: l.countsForOrs,
         }}
         formatLocked={played}
         scoringLocked={l.nights.some((n) => n.rounds.some((r) => r.games.some((g) => g.score)))}

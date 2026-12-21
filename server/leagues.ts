@@ -90,6 +90,7 @@ interface LeagueRow {
   format_json: string;
   teams_json: string;
   squads_json: string;
+  counts_for_ors: number;
 }
 
 interface NightRow {
@@ -149,6 +150,8 @@ export function migrateLeagues(db: DB) {
     db.exec("ALTER TABLE leagues ADD COLUMN teams_json TEXT NOT NULL DEFAULT '[]'");
   }
   if (!cols.includes("squads_json")) db.exec("ALTER TABLE leagues ADD COLUMN squads_json TEXT NOT NULL DEFAULT '[]'");
+  // League games count toward ORS unless an organizer turns it off.
+  if (!cols.includes("counts_for_ors")) db.exec("ALTER TABLE leagues ADD COLUMN counts_for_ors INTEGER NOT NULL DEFAULT 1");
   // Day and time used to be one free-text box. Leagues from then play on the weekday
   // of their first night, at the time written in the box if there was one.
   if (!cols.includes("days")) {
@@ -243,6 +246,7 @@ function summary(db: DB, l: LeagueRow, userId: string | undefined, today: string
     status: l.status,
     nextNight: next?.date ?? null,
     joined: isMember(db, l.id, userId),
+    countsForOrs: !!l.counts_for_ors,
   };
 }
 
@@ -426,6 +430,7 @@ function checkLeagueInput(raw: unknown): NewLeagueInput {
     roundsPerNight: int(r.roundsPerNight, "Rounds per night", LEAGUE_LIMITS.roundsPerNight),
     gamesTo: int(r.gamesTo, "Games to", LEAGUE_LIMITS.gamesTo),
     maxPlayers: int(r.maxPlayers, "Player limit", LEAGUE_LIMITS.maxPlayers),
+    countsForOrs: r.countsForOrs !== false,
   };
 }
 
@@ -446,8 +451,8 @@ export function createLeague(db: DB, user: PublicUser, raw: unknown, now = Date.
   const id = `${slug || "league"}-${randomBytes(3).toString("hex")}`;
   tx(db, () => {
     db.prepare(
-      `INSERT INTO leagues (id, name, venue, city, state, schedule, days, time, period, starts_on, weeks, courts, rounds_per_night, games_to, max_players, status, club_id, created_by, created_at, invite_code, format_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`,
+      `INSERT INTO leagues (id, name, venue, city, state, schedule, days, time, period, starts_on, weeks, courts, rounds_per_night, games_to, max_players, status, club_id, created_by, created_at, invite_code, format_json, counts_for_ors)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.name,
@@ -469,6 +474,7 @@ export function createLeague(db: DB, user: PublicUser, raw: unknown, now = Date.
       now,
       newCode(),
       JSON.stringify(input.format),
+      input.countsForOrs ? 1 : 0,
     );
     nightDates(input.startsOn, input.weeks, input.days).forEach((date, i) => db.prepare("INSERT INTO league_nights (league_id, week, date) VALUES (?, ?, ?)").run(id, i + 1, date));
   });
@@ -493,6 +499,7 @@ export function updateLeague(db: DB, id: string, user: PublicUser, raw: unknown)
   if (has("state")) next.state = text(r.state, "State", 30);
   if (has("days")) next.days = checkDays(r.days).join(",");
   if (has("time") || has("period")) Object.assign(next, checkTime(r.time ?? l.time, r.period ?? l.period));
+  if (has("countsForOrs")) next.counts_for_ors = r.countsForOrs === false ? 0 : 1;
   if (has("status")) {
     if (r.status !== "open" && r.status !== "closed") throw new HttpError(400, "Status must be open or closed.");
     next.status = r.status;
@@ -533,8 +540,8 @@ export function updateLeague(db: DB, id: string, user: PublicUser, raw: unknown)
     throw new HttpError(400, `${lastStarted} nights have already been played, so the new schedule needs at least ${lastStarted} nights (it has ${dates.length}).`);
   tx(db, () => {
     db.prepare(
-      "UPDATE leagues SET name = ?, venue = ?, city = ?, state = ?, schedule = ?, days = ?, time = ?, period = ?, status = ?, starts_on = ?, weeks = ?, courts = ?, rounds_per_night = ?, games_to = ?, max_players = ?, format_json = ? WHERE id = ?",
-    ).run(next.name, next.venue, next.city, next.state, next.schedule, next.days, next.time, next.period, next.status, next.starts_on, next.weeks, next.courts, next.rounds_per_night, next.games_to, next.max_players, next.format_json, id);
+      "UPDATE leagues SET name = ?, venue = ?, city = ?, state = ?, schedule = ?, days = ?, time = ?, period = ?, status = ?, starts_on = ?, weeks = ?, courts = ?, rounds_per_night = ?, games_to = ?, max_players = ?, format_json = ?, counts_for_ors = ? WHERE id = ?",
+    ).run(next.name, next.venue, next.city, next.state, next.schedule, next.days, next.time, next.period, next.status, next.starts_on, next.weeks, next.courts, next.rounds_per_night, next.games_to, next.max_players, next.format_json, next.counts_for_ors, id);
     if (!reschedule) return;
     const byWeek = new Map(nights.map((n) => [n.week, n]));
     dates.forEach((date, i) => {
@@ -817,7 +824,48 @@ export function setNightStatus(db: DB, id: string, week: number, user: PublicUse
 
 type Req = Request & { user?: PublicUser | null };
 
-export function mountLeagues(app: Express, db: DB, opts: { fail: (res: Response, e: unknown) => void; mail?: Mailer | null; publicUrl?: string }) {
+/** One scored league game for ORS: from a league that counts toward ORS, one or two players a side. */
+export interface LeagueRatedGame {
+  leagueId: string;
+  league: string;
+  week: number;
+  round: number;
+  game: number;
+  /** Noon UTC on the night, plus a little per round and game so they replay in the order played. */
+  at: number;
+  a: string[];
+  b: string[];
+  score: [number, number];
+}
+
+/** Every game that should count toward ORS, from leagues that haven't turned it off. */
+export function leagueGamesForRatings(db: DB): LeagueRatedGame[] {
+  const out: LeagueRatedGame[] = [];
+  // Ratings are first worked out at start-up, before the league tables may exist.
+  const cols = (db.prepare("PRAGMA table_info(leagues)").all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes("counts_for_ors")) return out;
+  const leagues = db.prepare("SELECT id, name FROM leagues WHERE counts_for_ors = 1").all() as { id: string; name: string }[];
+  for (const l of leagues) {
+    for (const n of nightsOf(db, l.id)) {
+      const day = Date.parse(`${n.date}T12:00:00Z`);
+      if (Number.isNaN(day)) continue;
+      n.rounds.forEach((r, ri) =>
+        r.games.forEach((g, gi) => {
+          if (!g.score || g.score[0] + g.score[1] === 0) return;
+          if (g.a.length !== g.b.length || g.a.length < 1 || g.a.length > 2) return; // 4-a-side dreambreakers aren't rated
+          out.push({ leagueId: l.id, league: l.name, week: n.week, round: ri + 1, game: gi + 1, at: day + ri * 60_000 + gi * 1000, a: g.a, b: g.b, score: g.score });
+        }),
+      );
+    }
+  }
+  return out;
+}
+
+export function mountLeagues(
+  app: Express,
+  db: DB,
+  opts: { fail: (res: Response, e: unknown) => void; mail?: Mailer | null; publicUrl?: string; onChange?: () => void },
+) {
   const site = (req: Req) => opts.publicUrl ?? `${req.protocol}://${req.headers.host}`;
   const leagueUrl = (req: Req, l: LeagueRow) => `${site(req)}/leagues/${encodeURIComponent(l.id)}`;
   migrateLeagues(db);
@@ -825,6 +873,7 @@ export function mountLeagues(app: Express, db: DB, opts: { fail: (res: Response,
     if (needUser && !req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
     try {
       res.json({ ok: true, ...((fn(req) as object) ?? {}) });
+      if (req.method !== "GET") opts.onChange?.(); // scores or the ORS setting may have changed
     } catch (e) {
       opts.fail(res, e);
     }

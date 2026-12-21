@@ -832,6 +832,7 @@ function checkSettings(v: unknown, current: Settings): Settings {
     next.autoConfirmMinutes = s.autoConfirmMinutes;
   }
   if (s.requireCheckIn !== undefined) next.requireCheckIn = !!s.requireCheckIn;
+  if (s.countsForOrs !== undefined) next.countsForOrs = !!s.countsForOrs;
   if (s.noShowMinutes !== undefined) {
     if (!isInt(s.noShowMinutes, 1, 120)) throw new HttpError(400, "No-show time must be 1–120 minutes.");
     next.noShowMinutes = s.noShowMinutes;
@@ -902,6 +903,9 @@ export function applyAction(db: DB, tournamentId: string, user: PublicUser | nul
     if (!role) throw new HttpError(403, "Link your account to your player profile first (use the claim code from the director).");
     throw new HttpError(403, role === "player" ? "Only tournament directors can do that." : "Your role in this tournament can't do that. Ask the Tournament Director.");
   }
+  // Whether results change players' ratings is the Tournament Director's call, not desk staff's.
+  if (action.type === "updateSettings" && (action.settings as Partial<Settings> | undefined)?.countsForOrs !== undefined && !can(role, "tournament.edit"))
+    throw new HttpError(403, "Only the Tournament Director can change whether matches count toward ORS.");
 
   const actor: Actor | null = director
     ? { role: "director", name: user.name }
