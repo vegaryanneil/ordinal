@@ -1,6 +1,6 @@
 import { Loading } from "./ui/Loading";
 import { PromoPage } from "./pages/PromoPage";
-import { LeaguePage, LeaguesPage, NewLeaguePage } from "./pages/LeaguePages";
+import { LeagueJoinPage, LeaguePage, LeaguesPage, NewLeaguePage } from "./pages/LeaguePages";
 import { LegalLinks, PrivacyPage, PrizeRulesPage, TermsPage, TextTermsPage } from "./pages/LegalPages";
 import { cityState } from "./shared/address";
 import { pickRating } from "./ui/Ratings";
@@ -490,6 +490,7 @@ const router = createBrowserRouter([
               { path: "/find", element: <FindPage /> },
               { path: "/leagues", element: <LeaguesPage /> },
               { path: "/leagues/new", element: <NewLeaguePage /> },
+              { path: "/leagues/join/:code", element: <LeagueJoinPage /> },
               { path: "/leagues/:id", element: <LeaguePage /> },
               { path: "/u/:id", element: <ProfilePage /> },
               { path: "/new", element: <NewTournamentPage /> },

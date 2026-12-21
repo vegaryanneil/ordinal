@@ -4735,3 +4735,116 @@ td code {
     position: static;
   }
 }
+
+/* Leagues: private, joined by invite link. */
+.note.success {
+  background: var(--live-soft);
+  color: var(--live);
+  border-color: color-mix(in srgb, var(--live) 35%, transparent);
+}
+.league-welcome {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+  background: var(--live-soft);
+  border-color: color-mix(in srgb, var(--live) 40%, transparent);
+  animation: league-pop 0.35s ease-out;
+}
+.league-welcome p {
+  margin: 0;
+}
+.league-welcome-title {
+  font-weight: 700;
+  font-size: 1.1rem;
+  margin-bottom: 4px !important;
+  color: var(--live);
+}
+@keyframes league-pop {
+  from {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .league-welcome {
+    animation: none;
+  }
+}
+.league-invite-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.league-invite-card p {
+  margin: 4px 0 0;
+}
+.league-invite-card.highlight {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.league-invite-link {
+  display: flex;
+  gap: 8px;
+}
+.league-invite-link input {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+}
+.league-invite h1 {
+  margin: 4px 0 12px;
+}
+.league-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 18px;
+}
+.league-facts div {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 10px;
+}
+.league-facts dt {
+  color: var(--muted);
+}
+.league-facts dd {
+  margin: 0;
+}
+.league-invite .btn + .btn {
+  margin-left: 0;
+}
+.league-empty {
+  margin-bottom: 24px;
+}
+.league-empty p {
+  margin: 6px 0 0;
+}
+.league-card.static:hover {
+  border-color: var(--border);
+}
+.league-card-title {
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.league-private {
+  margin-top: 2px;
+}
+.league-edit {
+  margin-bottom: 20px;
+}
+.league-edit h2 {
+  margin-top: 0;
+}
+.league-move label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.league-move {
+  align-items: flex-end;
+  margin-bottom: 12px;
+}

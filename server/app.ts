@@ -899,7 +899,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   );
 
   mountMedia(app, db, hub, { uploadsPerUser: opts.limits?.uploadsPerUser });
-  mountLeagues(app, db, { fail });
+  mountLeagues(app, db, { fail, mail, publicUrl: opts.publicUrl });
   mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail, sms, platformFeeCents: feeCents, partnerEmailsPerUser: opts.limits?.partnerEmailsPerUser });
 
   // ---- Push notifications (no account needed) ----

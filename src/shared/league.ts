@@ -59,7 +59,46 @@ export interface LeagueSummary {
   joined: boolean;
 }
 
+/**
+ * A league in season, for the public "happening now" list: enough to show
+ * there's activity, never who's playing. id only when the viewer can open it.
+ */
+export interface ActiveLeague {
+  id: string | null;
+  name: string;
+  city: string;
+  state: string;
+  schedule: string;
+  /** Week of the season it's on (the next night still to play, or the one on now). */
+  week: number;
+  weeks: number;
+  players: number;
+  /** A night is being played right now. */
+  live: boolean;
+}
+
+/** What an invite link shows before you join: no roster. */
+export interface LeagueInvite {
+  id: string;
+  name: string;
+  venue: string;
+  city: string;
+  state: string;
+  schedule: string;
+  startsOn: string;
+  weeks: number;
+  players: number;
+  maxPlayers: number;
+  status: LeagueStatus;
+  nextNight: string | null;
+  joined: boolean;
+  /** Runs the league: no need to join, just open it. */
+  canManage: boolean;
+}
+
 export interface LeagueDetail extends LeagueSummary {
+  /** The join code for the share link (/leagues/join/<code>); organizers only. */
+  inviteCode: string | null;
   courts: number;
   roundsPerNight: number;
   gamesTo: number;

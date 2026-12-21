@@ -132,6 +132,28 @@ ${l.lines.map(p).join("\n")}${rows}${button}
 }
 
 export const emails = {
+  leagueJoined: (
+    to: string,
+    j: { name: string; league: string; addedBy: string | null; when: string; where: string; firstNight: string | null; weeks: number; url: string },
+  ) =>
+    layout({
+      to,
+      subject: `You're in: ${j.league}`,
+      heading: `You're in ${j.league}`,
+      lines: [
+        `Hi ${j.name}, ${j.addedBy ? `${j.addedBy} added you to ${j.league}` : `you joined ${j.league}`}. See you on the courts!`,
+        "Each night the organizer checks in who's there, and you'll get new partners every round. Every game you win counts toward the season standings.",
+      ],
+      rows: [
+        ...(j.firstNight ? [["Next night", j.firstNight] as [string, string]] : []),
+        ...(j.when ? [["When", j.when] as [string, string]] : []),
+        ...(j.where ? [["Where", j.where] as [string, string]] : []),
+        ["Season", `${j.weeks} week${j.weeks === 1 ? "" : "s"}`],
+      ],
+      button: { label: "Open the league", url: j.url },
+      footer: "Can't make it after all? Open the league and choose Leave league.",
+    }),
+
   match: (to: string, name: string, m: { tournament: string; text: string; details: string[]; url: string | null }) =>
     layout({
       to,

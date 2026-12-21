@@ -28,7 +28,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 /** AI crawlers named outright, so it's clear they're welcome on the public pages. */
 const AI_CRAWLERS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Perplexity-User", "Google-Extended", "Applebot-Extended", "CCBot"];
 /** Never useful in search: the API, the test inbox, and links that carry a private token. */
-const DISALLOW = ["/api/", "/dev/", "/reset/", "/verify/", "/invite/", "/clubs/join/", "/pay/"];
+const DISALLOW = ["/api/", "/dev/", "/reset/", "/verify/", "/invite/", "/clubs/join/", "/leagues/join/", "/pay/"];
 
 export function robotsTxt(origin: string): string {
   const rules = DISALLOW.map((p) => `Disallow: ${p}`).join("\n");

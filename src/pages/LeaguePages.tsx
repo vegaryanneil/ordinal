@@ -1,9 +1,19 @@
 import { Loading } from "../ui/Loading";
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "../nav";
+import { Link, useLocation, useNavigate, useParams } from "../nav";
 import { api, useSession } from "../session";
 import { canCreateTournaments } from "../shared/permissions";
-import { LEAGUE_LIMITS, nightLabel, type LeagueDetail, type LeagueGame, type LeagueNight, type LeagueSummary, type NewLeagueInput } from "../shared/league";
+import {
+  LEAGUE_LIMITS,
+  nightLabel,
+  type ActiveLeague,
+  type LeagueDetail,
+  type LeagueGame,
+  type LeagueInvite,
+  type LeagueNight,
+  type LeagueSummary,
+  type NewLeagueInput,
+} from "../shared/league";
 import { US_STATES } from "../shared/address";
 
 // Weekly league nights: a season of nights where players rotate partners.
@@ -24,7 +34,7 @@ function LeagueCard({ l }: { l: LeagueSummary }) {
           {l.nextNight ? ` · next night ${nightLabel(l.nextNight)}` : " · season over"}
         </span>
         <span className="row gap small">
-          {l.joined && <span className="pill pill-ready">You're in</span>}
+          {l.joined && <span className="pill pill-ready">✓ You're in</span>}
           {l.status === "closed" && <span className="pill">Not taking players</span>}
         </span>
       </Link>
@@ -32,11 +42,35 @@ function LeagueCard({ l }: { l: LeagueSummary }) {
   );
 }
 
+/** A league in season, for everyone: shows activity, never who's playing. */
+function ActiveCard({ a }: { a: ActiveLeague }) {
+  const body = (
+    <>
+      <span className="row gap league-card-title">
+        <strong>{a.name}</strong>
+        {a.live ? <span className="pill pill-called">On now</span> : <span className="pill">In season</span>}
+      </span>
+      <span className="muted small">{[a.schedule, [a.city, a.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</span>
+      <span className="small">
+        Week {a.week} of {a.weeks} · {a.players} player{a.players === 1 ? "" : "s"}
+      </span>
+      {!a.id && (
+        <span className="muted small league-private">
+          <span aria-hidden>🔒</span> Invite only
+        </span>
+      )}
+    </>
+  );
+  return <li>{a.id ? <Link to={`/leagues/${encodeURIComponent(a.id)}`} className="card league-card">{body}</Link> : <div className="card league-card static">{body}</div>}</li>;
+}
+
+type ListRes = { mine: LeagueSummary[]; active: ActiveLeague[]; canCreate: boolean };
+
 export function LeaguesPage() {
   const { user } = useSession();
-  const [data, setData] = useState<{ mine: LeagueSummary[]; open: LeagueSummary[]; canCreate: boolean } | null>(null);
+  const [data, setData] = useState<ListRes | null>(null);
   useEffect(() => {
-    api<Res<{ mine: LeagueSummary[]; open: LeagueSummary[]; canCreate: boolean }>>("GET", "/api/leagues").then(({ data }) => data.ok && setData(data));
+    api<Res<ListRes>>("GET", "/api/leagues").then(({ data }) => data.ok && setData(data));
   }, [user?.id]);
   if (!data) return <Loading label="Finding leagues…" />;
   return (
@@ -49,26 +83,32 @@ export function LeaguesPage() {
           </Link>
         )}
       </div>
-      <p className="muted">Weekly league nights: show up, get new partners every round, and climb the season standings.</p>
-      {data.mine.length > 0 && (
-        <>
-          <h2>Your leagues</h2>
-          <ul className="league-list">
-            {data.mine.map((l) => (
-              <LeagueCard key={l.id} l={l} />
-            ))}
-          </ul>
-        </>
-      )}
-      <h2>Open leagues</h2>
-      {data.open.length ? (
+      <p className="muted">
+        Weekly league nights: show up, get new partners every round, and climb the season standings. Leagues are private: the organizer shares an invite link with
+        their players.
+      </p>
+      <h2>Your leagues</h2>
+      {data.mine.length > 0 ? (
         <ul className="league-list">
-          {data.open.map((l) => (
+          {data.mine.map((l) => (
             <LeagueCard key={l.id} l={l} />
           ))}
         </ul>
       ) : (
-        <p className="muted">No leagues are taking players right now.</p>
+        <div className="card league-empty">
+          <strong>Not in a league yet?</strong>
+          <p className="muted small">Ask your league's organizer for its invite link. Open it and tap Join; the league shows up here.</p>
+        </div>
+      )}
+      <h2>Happening now</h2>
+      {data.active.length ? (
+        <ul className="league-list">
+          {data.active.map((a, i) => (
+            <ActiveCard key={a.id ?? `${a.name}-${i}`} a={a} />
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No leagues are in season right now.</p>
       )}
     </section>
   );
@@ -80,35 +120,30 @@ const nextTuesday = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-export function NewLeaguePage() {
-  const { user, siteRole, clubs } = useSession();
-  const navigate = useNavigate();
-  const hosts = clubs.filter((c) => c.role !== "staff");
-  const siteDirector = canCreateTournaments(siteRole);
-  const [club, setClub] = useState(hosts[0]?.slug ?? "");
-  const [form, setForm] = useState<NewLeagueInput>({
-    name: "",
-    venue: "",
-    city: "",
-    state: "",
-    schedule: "Tuesdays 6:30 PM",
-    startsOn: nextTuesday(),
-    weeks: 8,
-    courts: 4,
-    roundsPerNight: 6,
-    gamesTo: 11,
-    maxPlayers: 24,
-  });
+type FormValues = Omit<NewLeagueInput, "club">;
+
+/** The league's settings: used to create a league and to edit one. */
+function LeagueForm({
+  initial,
+  submitLabel,
+  busyLabel,
+  onSubmit,
+  before,
+  after,
+  onCancel,
+}: {
+  initial: FormValues;
+  submitLabel: string;
+  busyLabel: string;
+  onSubmit: (v: FormValues) => Promise<string | null>;
+  before?: React.ReactNode;
+  after?: React.ReactNode;
+  onCancel?: () => void;
+}) {
+  const [form, setForm] = useState<FormValues>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (user === undefined) return <Loading />;
-  if (!user || (!siteDirector && hosts.length === 0))
-    return (
-      <p className="empty">
-        Leagues are run by clubs. <Link to="/clubs/new">Start a club</Link>, or ask a club admin to make you one of its directors.
-      </p>
-    );
-  const set = <K extends keyof NewLeagueInput>(k: K, v: NewLeagueInput[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const set = <K extends keyof FormValues>(k: K, v: FormValues[K]) => setForm((f) => ({ ...f, [k]: v }));
   const num = (k: "weeks" | "courts" | "roundsPerNight" | "gamesTo" | "maxPlayers", label: string) => (
     <label>
       {label}
@@ -116,87 +151,232 @@ export function NewLeaguePage() {
     </label>
   );
   return (
+    <form
+      className="card form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(await onSubmit(form));
+        setBusy(false);
+      }}
+    >
+      {before}
+      <label>
+        League name
+        <input required maxLength={80} value={form.name} placeholder="Tuesday Night Mixer" onChange={(e) => set("name", e.target.value)} />
+      </label>
+      <label>
+        Venue
+        <input maxLength={80} value={form.venue} placeholder="Lakeside Rec Center" onChange={(e) => set("venue", e.target.value)} />
+      </label>
+      <div className="form-grid">
+        <label>
+          City
+          <input maxLength={60} value={form.city} onChange={(e) => set("city", e.target.value)} />
+        </label>
+        <label>
+          State
+          <select value={form.state} onChange={(e) => set("state", e.target.value)}>
+            <option value="">—</option>
+            {US_STATES.map(([code, name]) => (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="form-grid">
+        <label>
+          Day and time
+          <input maxLength={60} value={form.schedule} placeholder="Tuesdays 6:30 PM" onChange={(e) => set("schedule", e.target.value)} />
+        </label>
+        <label>
+          First night
+          <input type="date" required value={form.startsOn} onChange={(e) => set("startsOn", e.target.value)} />
+        </label>
+        {num("weeks", "Weeks")}
+      </div>
+      <div className="form-grid">
+        {num("courts", "Courts")}
+        {num("roundsPerNight", "Rounds per night")}
+        {num("gamesTo", "Games to")}
+        {num("maxPlayers", "Player limit")}
+      </div>
+      {after}
+      {error && (
+        <p className="note error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="row wrap">
+        <button type="submit" className="btn primary" disabled={busy}>
+          {busy ? busyLabel : submitLabel}
+        </button>
+        {onCancel && (
+          <button type="button" className="btn ghost" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+export function NewLeaguePage() {
+  const { user, siteRole, clubs } = useSession();
+  const navigate = useNavigate();
+  const hosts = clubs.filter((c) => c.role !== "staff");
+  const siteDirector = canCreateTournaments(siteRole);
+  const [club, setClub] = useState(hosts[0]?.slug ?? "");
+  if (user === undefined) return <Loading />;
+  if (!user || (!siteDirector && hosts.length === 0))
+    return (
+      <p className="empty">
+        Leagues are run by clubs. <Link to="/clubs/new">Start a club</Link>, or ask a club admin to make you one of its directors.
+      </p>
+    );
+  return (
     <section className="auth">
       <h1>New league</h1>
-      <form
-        className="card form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
+      <LeagueForm
+        initial={{ name: "", venue: "", city: "", state: "", schedule: "Tuesdays 6:30 PM", startsOn: nextTuesday(), weeks: 8, courts: 4, roundsPerNight: 6, gamesTo: 11, maxPlayers: 24 }}
+        submitLabel="Create league"
+        busyLabel="Creating…"
+        onSubmit={async (form) => {
           const { data } = await api<Res<{ id: string }>>("POST", "/api/leagues", { ...form, club: club || undefined });
-          setBusy(false);
-          if (!data.ok) return setError(data.error);
-          navigate(`/leagues/${encodeURIComponent(data.id)}`, { replace: true });
+          if (!data.ok) return data.error;
+          navigate(`/leagues/${encodeURIComponent(data.id)}`, { replace: true, state: { created: true } });
+          return null;
         }}
-      >
-        {hosts.length > 0 && (
-          <label>
-            Run by
-            <select value={club} onChange={(e) => setClub(e.target.value)}>
-              {hosts.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.name}
-                </option>
-              ))}
-              {siteDirector && <option value="">No club</option>}
-            </select>
-          </label>
-        )}
-        <label>
-          League name
-          <input required maxLength={80} value={form.name} placeholder="Tuesday Night Mixer" onChange={(e) => set("name", e.target.value)} />
-        </label>
-        <label>
-          Venue
-          <input maxLength={80} value={form.venue} onChange={(e) => set("venue", e.target.value)} />
-        </label>
-        <div className="form-grid">
-          <label>
-            City
-            <input maxLength={60} value={form.city} onChange={(e) => set("city", e.target.value)} />
-          </label>
-          <label>
-            State
-            <select value={form.state} onChange={(e) => set("state", e.target.value)}>
-              <option value="">—</option>
-              {US_STATES.map(([code, name]) => (
-                <option key={code} value={code}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="form-grid">
-          <label>
-            Day and time
-            <input maxLength={60} value={form.schedule} onChange={(e) => set("schedule", e.target.value)} />
-          </label>
-          <label>
-            First night
-            <input type="date" required value={form.startsOn} onChange={(e) => set("startsOn", e.target.value)} />
-          </label>
-          {num("weeks", "Weeks")}
-        </div>
-        <div className="form-grid">
-          {num("courts", "Courts")}
-          {num("roundsPerNight", "Rounds per night")}
-          {num("gamesTo", "Games to")}
-          {num("maxPlayers", "Player limit")}
-        </div>
-        <p className="muted small">
-          Each night you check in who's there and Ordinal builds the rounds: doubles with new partners every round, and sit-outs shared fairly when there are more players than
-          court spots. Players enter their own scores; every game won counts toward the season standings.
-        </p>
-        {error && (
-          <p className="note error" role="alert">
-            {error}
+        before={
+          hosts.length > 0 && (
+            <label>
+              Run by
+              <select value={club} onChange={(e) => setClub(e.target.value)}>
+                {hosts.map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {c.name}
+                  </option>
+                ))}
+                {siteDirector && <option value="">No club</option>}
+              </select>
+            </label>
+          )
+        }
+        after={
+          <p className="muted small">
+            Leagues are private. Once it's created, you'll get an invite link to send your players. Each night you check in who's there and Ordinal builds the rounds:
+            doubles with new partners every round, and sit-outs shared fairly. Players enter their own scores; every game won counts toward the season standings.
           </p>
+        }
+      />
+    </section>
+  );
+}
+
+/** Opened from the organizer's share link: see the league, then join it. */
+export function LeagueJoinPage() {
+  const { code = "" } = useParams();
+  const { user } = useSession();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [inv, setInv] = useState<LeagueInvite | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<Res<{ invite: LeagueInvite }>>("GET", `/api/leagues/invite/${encodeURIComponent(code)}`).then(({ data }) => (data.ok ? setInv(data.invite) : setError(data.error)));
+  }, [code, user?.id]);
+  if (error)
+    return (
+      <section className="auth">
+        <div className="card">
+          <h1>Invite link not working</h1>
+          <p className="muted">{error}</p>
+          <Link to="/leagues">See your leagues</Link>
+        </div>
+      </section>
+    );
+  if (!inv) return <Loading label="Opening your invite…" />;
+  const open = `/leagues/${encodeURIComponent(inv.id)}`;
+  const full = inv.players >= inv.maxPlayers;
+  return (
+    <section className="auth">
+      <div className="card league-invite">
+        <p className="lp-eyebrow">League invite</p>
+        <h1>{inv.name}</h1>
+        <dl className="league-facts">
+          {inv.schedule && (
+            <div>
+              <dt>When</dt>
+              <dd>{inv.schedule}</dd>
+            </div>
+          )}
+          {where(inv) && (
+            <div>
+              <dt>Where</dt>
+              <dd>{where(inv)}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Season</dt>
+            <dd>
+              {inv.weeks} week{inv.weeks === 1 ? "" : "s"} from {nightLabel(inv.startsOn)}
+            </dd>
+          </div>
+          <div>
+            <dt>Players</dt>
+            <dd>
+              {inv.players} of {inv.maxPlayers} spots taken
+            </dd>
+          </div>
+        </dl>
+        {inv.joined || inv.canManage ? (
+          <>
+            <p className="note success" role="status">
+              {inv.joined ? "✓ You're already in this league." : "You run this league."}
+            </p>
+            <Link className="btn primary" to={open}>
+              Open the league
+            </Link>
+          </>
+        ) : !user ? (
+          <>
+            <p className="muted">Sign in or create a free account to join. You'll come right back here.</p>
+            <div className="row wrap">
+              <Link className="btn primary" to="/signup" state={{ from: location.pathname }}>
+                Create a free account
+              </Link>
+              <Link className="btn" to="/login" state={{ from: location.pathname }}>
+                Sign in
+              </Link>
+            </div>
+          </>
+        ) : inv.status !== "open" || full || !inv.nextNight ? (
+          <p className="note" role="status">
+            {!inv.nextNight ? "This season is over." : full ? "This league is full." : "This league isn't taking new players right now."} Ask the organizer if you'd like a
+            spot.
+          </p>
+        ) : (
+          <>
+            <p className="muted small">Joining adds you to the roster. The organizer checks in who's there each night, and you'll get new partners every round.</p>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                const { data } = await api<Res<{ id: string }>>("POST", `/api/leagues/invite/${encodeURIComponent(code)}/join`, {});
+                setBusy(false);
+                if (!data.ok) return setError(data.error);
+                navigate(open, { replace: true, state: { justJoined: true } });
+              }}
+            >
+              {busy ? "Joining…" : `Join ${inv.name}`}
+            </button>
+          </>
         )}
-        <button type="submit" className="btn primary" disabled={busy}>
-          {busy ? "Creating…" : "Create league"}
-        </button>
-      </form>
+      </div>
     </section>
   );
 }
@@ -205,9 +385,13 @@ export function LeaguePage() {
   const { id = "" } = useParams();
   const { user, notify } = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
+  const arrived = (location.state ?? {}) as { justJoined?: boolean; created?: boolean };
+  const [welcome, setWelcome] = useState(!!arrived.justJoined);
   const [l, setL] = useState<LeagueDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"nights" | "standings" | "players">("nights");
+  const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState<"nights" | "standings" | "players">(arrived.created ? "players" : "nights");
   const base = `/api/leagues/${encodeURIComponent(id)}`;
   const load = useCallback(
     () =>
@@ -228,15 +412,48 @@ export function LeaguePage() {
     return data;
   };
 
-  if (error) return <p className="empty">{error}</p>;
+  if (error)
+    return (
+      <section className="auth">
+        <div className="card">
+          <h1>Private league</h1>
+          <p className="muted">{error}</p>
+          <Link to="/leagues">‹ Your leagues</Link>
+        </div>
+      </section>
+    );
   if (!l) return <Loading />;
-  const full = l.players >= l.maxPlayers;
+  const next = l.nights.find((n) => n.status === "live") ?? l.nights.find((n) => n.status === "planned");
 
   return (
     <section>
       <p className="small">
         <Link to="/leagues">‹ All leagues</Link>
       </p>
+      {welcome && l.joined && (
+        <div className="card league-welcome" role="status">
+          <div>
+            <p className="league-welcome-title">
+              <span aria-hidden>🎉</span> You're in! Welcome to {l.name}.
+            </p>
+            <p className="small">
+              {next ? (
+                <>
+                  {next.status === "live" ? "A night is on now" : `Your first night is ${nightLabel(next.date)}`}
+                  {l.schedule ? ` · ${l.schedule}` : ""}
+                  {where(l) ? ` · ${where(l)}` : ""}.
+                </>
+              ) : (
+                "The organizer will add nights soon."
+              )}{" "}
+              We emailed you the details.
+            </p>
+          </div>
+          <button type="button" className="btn small ghost" onClick={() => setWelcome(false)}>
+            Got it
+          </button>
+        </div>
+      )}
       <div className="page-head">
         <div>
           <h1>{l.name}</h1>
@@ -245,45 +462,58 @@ export function LeaguePage() {
             <br />
             {l.weeks} weeks from {nightLabel(l.startsOn)} · {l.courts} courts · games to {l.gamesTo} · {l.players}/{l.maxPlayers} players
           </p>
+          <p className="row gap wrap small">
+            {l.joined && <span className="pill pill-ready">✓ You're in this league</span>}
+            {l.canManage && <span className="pill">Organizer</span>}
+            {l.status === "closed" && <span className="pill">Not taking new players</span>}
+            {l.joined && next && next.status === "planned" && <span className="muted">Next night: {nightLabel(next.date)}</span>}
+          </p>
         </div>
         <div className="row wrap">
-          {user && !l.joined && l.status === "open" && (
-            <button type="button" className="btn primary" disabled={full} onClick={async () => (await call("POST", "/join")).ok && notify(`You joined ${l.name}`)}>
-              {full ? "League full" : "Join league"}
+          {l.canManage && !editing && (
+            <button type="button" className="btn" onClick={() => setEditing(true)}>
+              Edit league
             </button>
           )}
           {l.joined && (
             <button
               type="button"
               className="btn ghost"
-              onClick={() => confirm(`Leave ${l.name}? Your past games stay in the standings.`) && call("POST", "/leave")}
+              onClick={async () => {
+                if (!confirm(`Leave ${l.name}? Your past games stay in the standings, but you'll need the invite link to come back.`)) return;
+                const { data } = await api<Res>("POST", `${base}/leave`, {});
+                if (!data.ok) return notify(data.error);
+                notify(`You left ${l.name}`);
+                navigate("/leagues", { replace: true });
+              }}
             >
               Leave league
             </button>
           )}
-          {l.canManage && (
-            <>
-              <button type="button" className="btn ghost" onClick={() => call("PATCH", "", { status: l.status === "open" ? "closed" : "open" })}>
-                {l.status === "open" ? "Stop new sign-ups" : "Reopen sign-ups"}
-              </button>
-              <button
-                type="button"
-                className="btn ghost danger"
-                onClick={async () => {
-                  if (!confirm(`Delete ${l.name} and all its nights and scores? This can't be undone.`)) return;
-                  const { data } = await api<Res>("DELETE", base, {});
-                  if (!data.ok) return notify(data.error);
-                  notify(`Deleted ${l.name}`);
-                  navigate("/leagues", { replace: true });
-                }}
-              >
-                Delete
-              </button>
-            </>
-          )}
         </div>
       </div>
-      {!user && <p className="note">Sign in to join this league.</p>}
+
+      {l.canManage && editing && (
+        <EditLeague
+          l={l}
+          onCancel={() => setEditing(false)}
+          onSaved={async () => {
+            setEditing(false);
+            notify("League updated");
+            await load();
+          }}
+          onDelete={async () => {
+            if (!confirm(`Delete ${l.name} and all its nights and scores? This can't be undone.`)) return;
+            const { data } = await api<Res>("DELETE", base, {});
+            if (!data.ok) return notify(data.error);
+            notify(`Deleted ${l.name}`);
+            navigate("/leagues", { replace: true });
+          }}
+          base={base}
+        />
+      )}
+
+      {l.canManage && !editing && <InviteCard l={l} base={base} onChange={load} highlight={!!arrived.created} />}
 
       <div className="tabs sub" role="tablist">
         {(
@@ -303,6 +533,115 @@ export function LeaguePage() {
       {tab === "standings" && <Standings l={l} me={user?.id} />}
       {tab === "players" && <Players l={l} call={call} />}
     </section>
+  );
+}
+
+/** The organizer's share link: the only way players can join. */
+function InviteCard({ l, base, onChange, highlight }: { l: LeagueDetail; base: string; onChange: () => Promise<unknown>; highlight: boolean }) {
+  const { notify } = useSession();
+  const [copied, setCopied] = useState(false);
+  if (!l.inviteCode) return null;
+  const url = `${window.location.origin}/leagues/join/${l.inviteCode}`;
+  return (
+    <div className={`card league-invite-card ${highlight ? "highlight" : ""}`}>
+      <div>
+        <strong>Invite players</strong>
+        <p className="muted small">
+          This league is private. Send this link to your players; it's the only way to join. {l.status === "closed" ? "Sign-ups are paused, so the link won't let anyone join until you reopen them." : ""}
+        </p>
+      </div>
+      <div className="league-invite-link">
+        <input readOnly value={url} aria-label="Invite link" onFocus={(e) => e.currentTarget.select()} />
+        <button
+          type="button"
+          className="btn primary small"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(url);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            } catch {
+              notify("Couldn't copy. Select the link and copy it yourself.");
+            }
+          }}
+        >
+          {copied ? "Copied ✓" : "Copy link"}
+        </button>
+      </div>
+      <div className="row wrap small">
+        <button
+          type="button"
+          className="link small"
+          onClick={async () => {
+            const { data } = await api<Res>("PATCH", base, { status: l.status === "open" ? "closed" : "open" });
+            if (!data.ok) return notify(data.error);
+            notify(l.status === "open" ? "Sign-ups paused" : "Sign-ups reopened");
+            await onChange();
+          }}
+        >
+          {l.status === "open" ? "Pause sign-ups" : "Reopen sign-ups"}
+        </button>
+        <button
+          type="button"
+          className="link small"
+          onClick={async () => {
+            if (!confirm("Make a new invite link? The current link will stop working. Players already in the league stay in.")) return;
+            const { data } = await api<Res>("POST", `${base}/invite/reset`, {});
+            if (!data.ok) return notify(data.error);
+            notify("New invite link ready. The old one no longer works.");
+            await onChange();
+          }}
+        >
+          Get a new link
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function EditLeague({ l, base, onCancel, onSaved, onDelete }: { l: LeagueDetail; base: string; onCancel: () => void; onSaved: () => Promise<void>; onDelete: () => Promise<void> }) {
+  const played = l.nights.some((n) => n.status !== "planned");
+  return (
+    <div className="league-edit">
+      <h2>Edit league</h2>
+      <LeagueForm
+        initial={{
+          name: l.name,
+          venue: l.venue,
+          city: l.city,
+          state: l.state,
+          schedule: l.schedule,
+          startsOn: l.startsOn,
+          weeks: l.weeks,
+          courts: l.courts,
+          roundsPerNight: l.roundsPerNight,
+          gamesTo: l.gamesTo,
+          maxPlayers: l.maxPlayers,
+        }}
+        submitLabel="Save changes"
+        busyLabel="Saving…"
+        onCancel={onCancel}
+        onSubmit={async (form) => {
+          const { data } = await api<Res>("PATCH", base, form);
+          if (!data.ok) return data.error;
+          await onSaved();
+          return null;
+        }}
+        after={
+          <p className="muted small">
+            {played
+              ? "Nights already played keep their dates; the rest move to match the first night and number of weeks. "
+              : "Night dates follow the first night, one week apart. "}
+            To move a single night (a rainout or holiday), open it on the Nights tab. Players are added and removed on the Players tab.
+          </p>
+        }
+      />
+      <p className="small">
+        <button type="button" className="link small danger" onClick={onDelete}>
+          Delete this league
+        </button>
+      </p>
+    </div>
   );
 }
 
@@ -340,10 +679,15 @@ function NightBody({ l, n, me, call }: { l: LeagueDetail; n: LeagueNight; me?: s
 
   if (n.status === "planned" || checkingIn) {
     if (!l.canManage) return <p className="muted small">The organizer checks players in when the night starts. Rounds show up here.</p>;
-    return <CheckIn l={l} initial={n.present.length ? n.present : l.roster.map((r) => r.userId)} onCancel={checkingIn ? () => setCheckingIn(false) : undefined} start={async (present) => {
+    return (
+      <>
+        {n.status === "planned" && !checkingIn && <MoveNight n={n} save={(date) => call("PUT", `${path}/date`, { date })} />}
+        <CheckIn l={l} initial={n.present.length ? n.present : l.roster.map((r) => r.userId)} onCancel={checkingIn ? () => setCheckingIn(false) : undefined} start={async (present) => {
       const out = await call("POST", `${path}/start`, { present });
       if (out.ok) setCheckingIn(false);
-    }} />;
+    }} />
+      </>
+    );
   }
 
   const name = (id: string) => l.names[id] ?? "Player";
@@ -394,12 +738,46 @@ function NightBody({ l, n, me, call }: { l: LeagueDetail; n: LeagueNight; me?: s
   );
 }
 
+/** Organizers move one night that hasn't started: a rainout, a holiday. */
+function MoveNight({ n, save }: { n: LeagueNight; save: (date: string) => Promise<Res> }) {
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(n.date);
+  if (!open)
+    return (
+      <p className="small">
+        <button type="button" className="link small" onClick={() => setOpen(true)}>
+          Move this night to another date
+        </button>
+      </p>
+    );
+  return (
+    <form
+      className="row wrap league-move"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if ((await save(date)).ok) setOpen(false);
+      }}
+    >
+      <label className="small">
+        New date for week {n.week}
+        <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+      </label>
+      <button type="submit" className="btn small primary">
+        Move night
+      </button>
+      <button type="button" className="btn small ghost" onClick={() => setOpen(false)}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
 function CheckIn({ l, initial, start, onCancel }: { l: LeagueDetail; initial: string[]; start: (present: string[]) => Promise<void>; onCancel?: () => void }) {
   const [here, setHere] = useState<Set<string>>(() => new Set(initial.filter((id) => l.roster.some((r) => r.userId === id))));
   const [busy, setBusy] = useState(false);
   const games = Math.min(l.courts, Math.floor(here.size / 4));
   const sitting = here.size - games * 4;
-  if (!l.roster.length) return <p className="muted small">No one has joined yet. Share this page, or add players on the Players tab.</p>;
+  if (!l.roster.length) return <p className="muted small">No one has joined yet. Send players the invite link above, or add them on the Players tab.</p>;
   return (
     <div className="league-checkin">
       <p className="small">
@@ -579,12 +957,12 @@ function Players({ l, call }: { l: LeagueDetail; call: Call }) {
             e.preventDefault();
             const out = await call<{ name: string }>("POST", "/players", { email });
             if (out.ok) {
-              notify(`Added ${out.name}`);
+              notify(`Added ${out.name}. We emailed them the details.`);
               setEmail("");
             }
           }}
         >
-          <input type="email" required placeholder="Player's account email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input type="email" required placeholder="Player's account email" aria-label="Player's account email" value={email} onChange={(e) => setEmail(e.target.value)} />
           <button type="submit" className="btn small">
             Add player
           </button>

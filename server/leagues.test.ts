@@ -5,6 +5,7 @@ import type { LeagueDetail } from "../src/shared/league";
 import { createApp } from "./app";
 import { createUser } from "./auth";
 import { openDb, type DB } from "./db";
+import { OutboxMailer } from "./mail";
 
 // Weekly league nights over HTTP: an organizer creates a season, players join,
 // the organizer checks people in, and players enter their own scores.
@@ -41,7 +42,7 @@ beforeAll(async () => {
   db = openDb(":memory:");
   for (const n of names) ids[n] = (await createUser(db, `${n}@example.test`, n[0].toUpperCase() + n.slice(1), PW)).id;
   db.prepare("UPDATE users SET site_role = 'director' WHERE email = 'org@example.test'").run();
-  const { app } = createApp(db);
+  const { app } = createApp(db, { mail: new OutboxMailer(db) });
   server = createServer(app);
   await new Promise<void>((r) => server.listen(0, r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
@@ -51,6 +52,7 @@ afterAll(() => server.close());
 
 const input = { name: "Tuesday Night Mixer", venue: "Rec Center", city: "Austin", state: "TX", schedule: "Tuesdays 6:30 PM", startsOn: "2099-01-06", weeks: 4, courts: 2, roundsPerNight: 3, gamesTo: 11, maxPlayers: 8 };
 let LID = "";
+let CODE = "";
 const get = async (who = "org"): Promise<LeagueDetail> => (await c[who].req("GET", `/api/leagues/${LID}`)).json.league;
 
 describe("leagues", () => {
@@ -64,16 +66,38 @@ describe("leagues", () => {
     expect(l.canManage).toBe(true);
     expect(l.nights.map((n) => n.date)).toEqual(["2099-01-06", "2099-01-13", "2099-01-20", "2099-01-27"]);
     expect(l.nextNight).toBe("2099-01-06");
-    expect((await c.ann.req("GET", "/api/leagues")).json.open.map((x: { id: string }) => x.id)).toContain(LID);
+    expect(l.inviteCode).toMatch(/^[\w-]{16}$/);
+    CODE = l.inviteCode!;
+  });
+
+  it("is private: only the invite link lets someone see or join it", async () => {
+    // Not in it: the league can't be opened, and isn't listed for joining.
+    expect((await c.ann.req("GET", `/api/leagues/${LID}`)).status).toBe(404);
+    const list = (await c.ann.req("GET", "/api/leagues")).json;
+    expect(list.open).toBeUndefined();
+    expect(list.mine).toEqual([]);
+    expect((await c.ann.req("POST", `/api/leagues/${LID}/join`)).status).toBe(404);
+    // The invite link shows the basics, never the roster.
+    const inv = (await c.ann.req("GET", `/api/leagues/invite/${CODE}`)).json.invite;
+    expect(inv).toMatchObject({ id: LID, name: "Tuesday Night Mixer", players: 0, joined: false, canManage: false });
+    expect(inv.roster).toBeUndefined();
+    expect((await c.ann.req("GET", "/api/leagues/invite/not-a-real-code")).status).toBe(404);
   });
 
   it("lets players join until it's full, and organizers add people by email", async () => {
-    for (const n of ["ann", "ben", "cat", "dan", "eve", "fay", "gus"]) { const j = await c[n].req("POST", `/api/leagues/${LID}/join`); expect(j.json?.ok, `${j.status} ${JSON.stringify(j.json)}`).toBe(true); }
-    expect((await c.ann.req("POST", `/api/leagues/${LID}/join`)).json.error).toBe("Already in this league.");
+    for (const n of ["ann", "ben", "cat", "dan", "eve", "fay", "gus"]) {
+      const j = await c[n].req("POST", `/api/leagues/invite/${CODE}/join`);
+      expect(j.json?.ok, `${j.status} ${JSON.stringify(j.json)}`).toBe(true);
+      expect(j.json.id).toBe(LID);
+    }
+    expect((await c.ann.req("POST", `/api/leagues/invite/${CODE}/join`)).json.error).toBe("Already in this league.");
+    expect((await c.ann.req("GET", `/api/leagues/invite/${CODE}`)).json.invite.joined).toBe(true);
+    // Members see the league, but not the invite code: that's the organizers' to share.
+    expect((await get("ann")).inviteCode).toBeNull();
     expect((await c.ann.req("POST", `/api/leagues/${LID}/players`, { email: "hal@example.test" })).status).toBe(403);
     expect((await c.org.req("POST", `/api/leagues/${LID}/players`, { email: "nobody@example.test" })).json.error).toMatch(/No Ordinal account/);
     expect((await c.org.req("POST", `/api/leagues/${LID}/players`, { email: "HAL@example.test" })).json).toMatchObject({ ok: true, name: "Hal" });
-    expect((await c.org.req("POST", `/api/leagues/${LID}/join`)).json.error).toMatch(/full \(8 players\)/);
+    expect((await c.org.req("POST", `/api/leagues/invite/${CODE}/join`)).json.error).toMatch(/full \(8 players\)/);
     expect((await get("ann")).joined).toBe(true);
     expect((await c.ann.req("GET", "/api/leagues")).json.mine.map((x: { id: string }) => x.id)).toEqual([LID]);
   });
@@ -120,12 +144,75 @@ describe("leagues", () => {
     expect((await get()).nextNight).toBe("2099-01-13");
   });
 
+  it("lets organizers edit everything, keeping nights already played", async () => {
+    expect((await c.ann.req("PATCH", `/api/leagues/${LID}`, { name: "Hijacked" })).status).toBe(403);
+    // Week 1 was played on Jan 6: moving the start moves only the nights still to come.
+    const r = await c.org.req("PATCH", `/api/leagues/${LID}`, {
+      name: "Tuesday Night Mixer II",
+      venue: "Eastside Courts",
+      city: "Round Rock",
+      state: "TX",
+      schedule: "Tuesdays 7:00 PM",
+      startsOn: "2099-02-03",
+      weeks: 5,
+      courts: 3,
+    });
+    expect(r.json.ok, r.json.error).toBe(true);
+    const l = await get();
+    expect(l).toMatchObject({ name: "Tuesday Night Mixer II", venue: "Eastside Courts", city: "Round Rock", schedule: "Tuesdays 7:00 PM", weeks: 5, courts: 3 });
+    expect(l.nights.map((n) => n.date)).toEqual(["2099-01-06", "2099-02-10", "2099-02-17", "2099-02-24", "2099-03-03"]);
+    // Guard rails: the season can't drop a played week; limits can't go under the roster; game length is fixed once scored.
+    expect((await c.org.req("PATCH", `/api/leagues/${LID}`, { weeks: 0 })).json.error).toBe("Weeks must be 1–26.");
+    expect((await c.org.req("PATCH", `/api/leagues/${LID}`, { maxPlayers: 4 })).json.error).toMatch(/can't be lower than 8/);
+    expect((await c.org.req("PATCH", `/api/leagues/${LID}`, { gamesTo: 15 })).json.error).toMatch(/Scores are already in/);
+    expect((await c.org.req("PATCH", `/api/leagues/${LID}`, { name: "" })).json.error).toBe("League name is required.");
+    // Shorter season drops only the unplayed weeks at the end.
+    expect((await c.org.req("PATCH", `/api/leagues/${LID}`, { weeks: 2 })).json.ok).toBe(true);
+    expect((await get()).nights.map((n) => n.week)).toEqual([1, 2]);
+  });
+
+  it("moves a single night, but not one already played", async () => {
+    expect((await c.org.req("PUT", `/api/leagues/${LID}/nights/2/date`, { date: "2099-02-12" })).json.ok).toBe(true);
+    expect((await get()).nights[1].date).toBe("2099-02-12");
+    expect((await c.org.req("PUT", `/api/leagues/${LID}/nights/1/date`, { date: "2099-01-07" })).json.error).toMatch(/already started/);
+    expect((await c.ann.req("PUT", `/api/leagues/${LID}/nights/2/date`, { date: "2099-02-13" })).status).toBe(403);
+  });
+
+  it("replaces the invite link, and the old one stops working", async () => {
+    const r = await c.org.req("POST", `/api/leagues/${LID}/invite/reset`);
+    expect(r.json.inviteCode).not.toBe(CODE);
+    expect((await c.hal.req("GET", `/api/leagues/invite/${CODE}`)).status).toBe(404);
+    CODE = r.json.inviteCode;
+    expect((await c.hal.req("GET", `/api/leagues/invite/${CODE}`)).json.invite.joined).toBe(true);
+  });
+
+  it("lists leagues in season for everyone, without who's in them", async () => {
+    // A league that started last week, run by org; ann isn't in it.
+    const today = new Date().toISOString().slice(0, 10);
+    const lastWeek = new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10);
+    const r = await c.org.req("POST", "/api/leagues", { ...input, name: "Season Now", startsOn: lastWeek, weeks: 6 });
+    const code = (await c.org.req("GET", `/api/leagues/${r.json.id}`)).json.league.inviteCode;
+    await c.ben.req("POST", `/api/leagues/invite/${code}/join`);
+    const asAnn = (await c.ann.req("GET", "/api/leagues")).json.active as { id: string | null; name: string; week: number; players: number }[];
+    const row = asAnn.find((a) => a.name === "Season Now")!;
+    expect(row).toMatchObject({ id: null, week: 2, players: 1 });
+    expect(JSON.stringify(asAnn)).not.toMatch(/Ben|ben@/);
+    expect(asAnn.some((a) => a.name.startsWith("Tuesday Night Mixer"))).toBe(false); // hasn't started yet (2099)
+    // Its own players get a link to it.
+    expect(((await c.ben.req("GET", "/api/leagues")).json.active as { id: string; name: string }[]).find((a) => a.name === "Season Now")!.id).toBe(r.json.id);
+    expect(today >= lastWeek).toBe(true);
+  });
+
+  it("emails players when they join or are added", async () => {
+    const mail = db.prepare("SELECT to_email AS t, subject FROM email_outbox WHERE subject LIKE 'You''re in:%'").all() as { t: string; subject: string }[];
+    expect(mail.map((m) => m.t)).toEqual(expect.arrayContaining(["ann@example.test", "hal@example.test"]));
+  });
+
   it("is read-only for guests and gone once deleted", async () => {
     const guest = new Client();
     await guest.req("POST", "/api/auth/guest");
-    const view = await guest.req("GET", `/api/leagues/${LID}`);
-    expect(view.json.league.canManage).toBe(false);
-    expect((await guest.req("POST", `/api/leagues/${LID}/join`)).status).toBe(401);
+    expect((await guest.req("GET", `/api/leagues/${LID}`)).status).toBe(404);
+    expect((await guest.req("POST", `/api/leagues/invite/${CODE}/join`)).status).toBe(401);
     expect((await c.ann.req("DELETE", `/api/leagues/${LID}`)).status).toBe(403);
     expect((await c.org.req("DELETE", `/api/leagues/${LID}`)).json.ok).toBe(true);
     expect((await c.org.req("GET", `/api/leagues/${LID}`)).status).toBe(404);
