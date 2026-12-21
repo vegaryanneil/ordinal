@@ -239,6 +239,8 @@ export interface AppOptions {
   payments?: PaymentProvider | null;
   /** Public base URL for payment redirects (defaults to the request's host). */
   publicUrl?: string;
+  /** Other addresses for this site (www., the old fly.dev name): page visits there move to publicUrl (REDIRECT_HOSTS). */
+  redirectHosts?: string[];
   /** Push notifications for followers; null/absent = off. */
   push?: PushService | null;
   /** Behind a reverse proxy (Fly, Render...): read client IP and https from X-Forwarded-* headers. */
@@ -299,6 +301,16 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     for (const [k, v] of Object.entries(securityHeaders(!!opts.secureCookies))) res.setHeader(k, v);
     next();
   });
+  // One address for the site: visits to www. or the old address move to the main one, keeping the path.
+  const redirectHosts = new Set((opts.redirectHosts ?? []).map((h) => h.toLowerCase()));
+  if (opts.publicUrl && redirectHosts.size) {
+    const target = new URL(opts.publicUrl).origin;
+    app.use((req, res, next) => {
+      const host = (req.headers.host ?? "").toLowerCase().replace(/:\d+$/, "");
+      if (!redirectHosts.has(host) || (req.method !== "GET" && req.method !== "HEAD")) return next();
+      res.redirect(301, target + req.originalUrl);
+    });
+  }
   // Signed by Stripe, not a browser: needs the raw body and no cookie/CSRF checks.
   mountStripeWebhook(app, db, payments, { mail, publicUrl: opts.publicUrl });
   app.use(express.json({ limit: "200kb" }));

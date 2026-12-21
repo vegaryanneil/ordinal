@@ -48,6 +48,7 @@ const { app, hub, runTick } = createApp(db, {
   payments,
   platformFeeCents,
   publicUrl: process.env.PUBLIC_URL,
+  redirectHosts: (process.env.REDIRECT_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean),
   push,
   trustProxy: process.env.TRUST_PROXY === "1",
   mail,

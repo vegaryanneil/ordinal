@@ -19,8 +19,10 @@ swap_size_mb = 512
   TRUST_PROXY = "1"
   # Test deployment: fake checkout, no real money. Live Stripe keys stay blocked.
   ALLOW_TEST_PAYMENTS = "1"
-  PUBLIC_URL = "https://courtside-4cc8ed.fly.dev"
-  VAPID_SUBJECT = "https://courtside-4cc8ed.fly.dev"
+  PUBLIC_URL = "https://ordinalpickleball.com"
+  VAPID_SUBJECT = "https://ordinalpickleball.com"
+  # Other addresses that forward page visits to PUBLIC_URL, keeping the path.
+  REDIRECT_HOSTS = "www.ordinalpickleball.com,courtside-4cc8ed.fly.dev"
 
 # SQLite file on a persistent volume. Exactly one machine: the database,
 # live-update hub and background tick all live in a single process.

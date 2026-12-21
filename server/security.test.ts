@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http";
+import { createServer, request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
@@ -162,5 +162,38 @@ describe("demo owner on a public server", () => {
     const fresh = openDb(":memory:");
     await seedDemoStaff(fresh, { NODE_ENV: "production" });
     expect(findUserByEmail(fresh, "owner@courtside.test")).toBeUndefined();
+  });
+});
+
+describe("one address for the site", () => {
+  it("moves page visits from www. and the old address to the main one, keeping the path", async () => {
+    const db2 = openDb(":memory:");
+    const { app: app2 } = createApp(db2, { requireAccount: false, publicUrl: "https://ordinalpickleball.com", redirectHosts: ["www.ordinalpickleball.com", "old.fly.dev"] });
+    const srv = createServer(app2);
+    await new Promise<void>((r) => srv.listen(0, r));
+    const port = (srv.address() as AddressInfo).port;
+    // fetch() won't send a made-up Host header, so use a plain request.
+    const get = (host: string, path: string, method = "GET") =>
+      new Promise<{ status: number; headers: { get: (k: string) => string | null } }>((resolve, reject) => {
+        const r = httpRequest({ port, path, method, headers: { host } }, (res) => {
+          res.resume();
+          resolve({ status: res.statusCode ?? 0, headers: { get: (k) => (res.headers[k] as string | undefined) ?? null } });
+        });
+        r.on("error", reject);
+        r.end();
+      });
+    try {
+      for (const host of ["www.ordinalpickleball.com", "old.fly.dev", "OLD.fly.dev:443"]) {
+        const res = await get(host, "/t/abc/events?x=1");
+        expect(res.status).toBe(301);
+        expect(res.headers.get("location")).toBe("https://ordinalpickleball.com/t/abc/events?x=1");
+      }
+      // The main address, other hosts and form posts are left alone.
+      expect((await get("ordinalpickleball.com", "/api/me")).status).toBe(200);
+      expect((await get("localhost", "/api/me")).status).toBe(200);
+      expect((await get("old.fly.dev", "/api/auth/logout", "POST")).status).not.toBe(301);
+    } finally {
+      srv.close();
+    }
   });
 });
