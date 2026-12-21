@@ -744,7 +744,7 @@ describe("who can sign up", () => {
     expect((await fresh.req("POST", `/api/invites/${token}`, {})).json.ok).toBe(true);
   });
 
-  it("men's and women's divisions follow the gender players chose; mixed and prefer-not-to-say fit anything", async () => {
+  it("gender never blocks a registration, in any division", async () => {
     const add = async (name: string) => (await td.req("POST", td.R("/divisions"), { name, teamSize: 1, feeCents: 0, maxTeams: 8, startsAt: "", format: fmt, eligibility: { gender: name.startsWith("Women") ? "women" : name.startsWith("Men") ? "men" : "mixed" } })).json.id as string;
     const [men, women, mixed] = [await add("Men's Singles"), await add("Women's Singles"), await add("Mixed Singles")];
     expect((await ann.req("PUT", "/api/ratings/me/gender", { gender: "female" })).json.gender).toBe("female");
@@ -753,10 +753,10 @@ describe("who can sign up", () => {
     expect((await dan.req("PUT", "/api/ratings/me/gender", { gender: "other" })).json.error).toMatch(/male, female or prefer not to say/);
 
     const reg = (c: Client, divisionId: string) => c.req("POST", c.R("/register"), { divisionId });
-    expect((await reg(ann, men)).json.error).toMatch(/for men/);
+    expect((await reg(ann, men)).json.ok).toBe(true);
     expect((await reg(ann, women)).json.ok).toBe(true);
     expect((await reg(ann, mixed)).json.ok).toBe(true);
-    expect((await reg(ben, women)).json.error).toMatch(/for women/);
+    expect((await reg(ben, women)).json.ok).toBe(true);
     expect((await reg(ben, men)).json.ok).toBe(true);
     expect((await reg(cat, men)).json.ok).toBe(true);
     expect((await reg(cat, women)).json.ok).toBe(true);

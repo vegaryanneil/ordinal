@@ -72,7 +72,7 @@ export function EligibilityFields({
       <legend>Eligibility (optional)</legend>
       <div className="row wrap">
         <label>
-          Who can enter
+          Who it&apos;s for
           <select
             value={f.gender}
             onChange={(e) => {
@@ -128,9 +128,9 @@ export function EligibilityFields({
         </label>
       </div>
       <p className="muted small">
-        Checked when a player registers or accepts a partner invite. Men&apos;s divisions take players who said they&apos;re male, and women&apos;s take players
-        who said they&apos;re female. Mixed takes both, and players who chose &ldquo;prefer not to say&rdquo; can enter any. DUPR is what players enter on their
-        Account page (not checked with DUPR). Ages are on the tournament&apos;s first day, from the date of birth players give.
+        Rating and age limits are checked when a player registers or accepts a partner invite. &ldquo;Who it&apos;s for&rdquo; never turns anyone away: if a
+        player&apos;s account says a different gender, they see a friendly heads-up and confirm before they register. DUPR is what players enter on their Account
+        page (not checked with DUPR). Ages are on the tournament&apos;s first day, from the date of birth players give.
       </p>
     </fieldset>
   );

@@ -204,7 +204,7 @@ function WhyDetails({ w, change, doubles }: { w: MatchExplanation; change: numbe
   );
 }
 
-/** Gender: only used to check men's and women's divisions. Null = prefer not to say. */
+/** Gender: only used for a heads-up on men's and women's divisions; never blocks. Null = prefer not to say. */
 function GenderRow({ value, onSaved }: { value: RatingsMe["gender"]; onSaved: (data: RatingsMe) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -227,11 +227,7 @@ function GenderRow({ value, onSaved }: { value: RatingsMe["gender"]; onSaved: (d
         </select>
       </label>
       <span className="muted">
-        {value === "male"
-          ? "You can enter men's and mixed divisions."
-          : value === "female"
-            ? "You can enter women's and mixed divisions."
-            : "You can enter any division."}
+        Only used to point you to men&apos;s, women&apos;s and mixed divisions. You can still enter any division.
       </span>
       {error && <p className="note error" role="alert">{error}</p>}
     </div>

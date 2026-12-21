@@ -11,9 +11,10 @@
 // Age: each player's age on the first day of the tournament (or today, if the
 // tournament has no start date) must be within [min, max].
 //
-// Gender: a men's division takes players who said they're male, a women's
-// division players who said they're female; mixed and open divisions take
-// anyone. Players who chose "prefer not to say" (or never chose) can enter any.
+// Gender: never blocks anyone. A men's or women's division is labeled as such,
+// and a player whose account says otherwise sees a friendly heads-up and
+// confirms before registering, so nobody is turned away for who they are.
+// Players who chose "prefer not to say" (or never chose) see no heads-up.
 
 /** What a player said at sign-up or on their Account page. Null = prefer not to say. */
 export type Gender = "male" | "female";
@@ -33,7 +34,7 @@ export function divisionGenderFromName(name: string): DivisionGender | null {
   return null;
 }
 
-/** Can someone who said `g` enter a division for `dg`? */
+/** Does a division for `dg` match what a player who said `g` put on their account? (Only used for a heads-up, never to block.) */
 export const genderFits = (dg: DivisionGender | null | undefined, g: Gender | null | undefined) =>
   !dg || dg === "mixed" || !g || (dg === "men" ? g === "male" : g === "female");
 
@@ -110,12 +111,6 @@ const isAgeSet = (a: AgeRule | null | undefined): a is AgeRule => !!a && (a.min 
 export function playerProblem(rules: Eligibility | null | undefined, p: PlayerFacts, asOf: string, you = false): string | null {
   if (!hasRules(rules)) return null;
   const who = you ? "Your" : `${p.name}'s`;
-  if (!genderFits(rules.gender, p.gender)) {
-    const forWho = rules.gender === "men" ? "men" : "women";
-    return you
-      ? `This division is for ${forWho}. Your account says you're ${p.gender === "male" ? "male" : "female"}, so you can enter ${p.gender === "male" ? "men's" : "women's"} and mixed divisions.`
-      : `This division is for ${forWho}, and ${p.name}'s account says they're ${p.gender === "male" ? "male" : "female"}.`;
-  }
   const skill = rules.skill;
   if (isSkillSet(skill) && (skill.min != null || skill.max != null)) {
     const r = ratingFor(skill, p);
@@ -142,6 +137,16 @@ export function playerProblem(rules: Eligibility | null | undefined, p: PlayerFa
   return null;
 }
 
+/**
+ * A heads-up (not a block) when a player signs up for a men's or women's
+ * division that doesn't match the gender on their account. Null = nothing to say.
+ */
+export function genderNote(dg: DivisionGender | null | undefined, g: Gender | null | undefined): string | null {
+  if (genderFits(dg, g)) return null;
+  const kind = dg === "men" ? "men's" : "women's";
+  return `Heads up: this is a ${kind} division, and your account says ${g === "male" ? "male" : "female"}. Everyone is welcome to register. Just make sure this is the division you meant.`;
+}
+
 /** Team-level problem (combined rating), once every player is known. */
 export function teamProblem(rules: Eligibility | null | undefined, players: PlayerFacts[]): string | null {
   const skill = rules?.skill;
@@ -156,9 +161,9 @@ export function teamProblem(rules: Eligibility | null | undefined, players: Play
 export function describeRules(rules: Eligibility | null | undefined): string[] {
   if (!hasRules(rules)) return [];
   const out: string[] = [];
-  if (rules.gender === "men") out.push("Men only");
-  else if (rules.gender === "women") out.push("Women only");
-  else if (rules.gender === "mixed") out.push("Mixed: men and women");
+  if (rules.gender === "men") out.push("Men's division");
+  else if (rules.gender === "women") out.push("Women's division");
+  else if (rules.gender === "mixed") out.push("Mixed division");
   const s = rules.skill;
   if (isSkillSet(s)) {
     const src = SOURCE_LABELS[s.source];

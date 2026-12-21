@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageOn, checkEligibility, describeRules, divisionGenderFromName, genderFits, playerProblem, ratingFor, teamProblem, type PlayerFacts } from "./eligibility";
+import { ageOn, checkEligibility, describeRules, divisionGenderFromName, genderFits, genderNote, playerProblem, ratingFor, teamProblem, type PlayerFacts } from "./eligibility";
 
 const p = (over: Partial<PlayerFacts> = {}): PlayerFacts => ({ name: "Ann", ors: null, dupr: null, birthDate: null, ...over });
 const ASOF = "2027-03-07";
@@ -46,7 +46,7 @@ describe("eligibility rules", () => {
     expect(describeRules(rules)).toEqual(["Rated 3.0–3.5 (ORS or DUPR)", "Team total up to 7.0", "Unrated players welcome", "Ages 50+"]);
   });
 
-  it("gender: men's and women's divisions match what the player said; mixed and prefer-not-to-say fit anything", () => {
+  it("gender: never blocks; a mismatch only gets a friendly heads-up", () => {
     expect(genderFits("men", "male")).toBe(true);
     expect(genderFits("men", "female")).toBe(false);
     expect(genderFits("women", "male")).toBe(false);
@@ -56,10 +56,14 @@ describe("eligibility rules", () => {
     expect(genderFits("men", null)).toBe(true);
     expect(genderFits("women", null)).toBe(true);
     expect(genderFits(null, "female")).toBe(true);
-    expect(playerProblem({ gender: "women" }, p({ gender: "male" }), ASOF, true)).toMatch(/for women.*men's and mixed/);
-    expect(playerProblem({ gender: "men" }, p({ gender: "female" }), ASOF)).toMatch(/for men, and Ann's account says they're female/);
-    expect(playerProblem({ gender: "mixed" }, p({ gender: "male" }), ASOF)).toBeNull();
-    expect(describeRules({ gender: "women", age: { min: 50 } })).toEqual(["Women only", "Ages 50+"]);
+    expect(playerProblem({ gender: "women" }, p({ gender: "male" }), ASOF, true)).toBeNull();
+    expect(playerProblem({ gender: "men" }, p({ gender: "female" }), ASOF)).toBeNull();
+    expect(genderNote("women", "male")).toMatch(/^Heads up: this is a women's division, and your account says male\. Everyone is welcome/);
+    expect(genderNote("men", "female")).toMatch(/men's division, and your account says female/);
+    expect(genderNote("men", "male")).toBeNull();
+    expect(genderNote("mixed", "female")).toBeNull();
+    expect(genderNote("women", null)).toBeNull();
+    expect(describeRules({ gender: "women", age: { min: 50 } })).toEqual(["Women's division", "Ages 50+"]);
     expect(checkEligibility({ gender: "men" }, 2)).toEqual({ skill: null, age: null, gender: "men" });
     expect(() => checkEligibility({ gender: "boys" }, 2)).toThrow(/men's, women's, mixed or open/);
   });

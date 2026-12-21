@@ -142,8 +142,7 @@ export function SignupPage() {
             <option value="female">Female</option>
           </select>
           <span className="muted small">
-            Used only to show which divisions you can enter: men&apos;s and mixed, or women&apos;s and mixed. Prefer not to say lets you enter any. You can change it
-            later on your Account page.
+            Used only to point you to men&apos;s, women&apos;s and mixed divisions. You can still enter any division. You can change this later on your Account page.
           </span>
         </label>
         {tournamentId && <label>

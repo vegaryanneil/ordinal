@@ -7,7 +7,7 @@ import { NameList } from "../ui/Ratings";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
 import { formatMoney, type MyEntry, type MyRegistration, type PublicDivision, type RatingsMe, type RegistrationOverview } from "../shared/api";
-import { hasRules, playerProblem, todayIso } from "../shared/eligibility";
+import { genderNote, hasRules, playerProblem, todayIso } from "../shared/eligibility";
 import { EligibilityLine } from "../ui/Eligibility";
 import { api, useStore } from "../store";
 import { useSession } from "../session";
@@ -226,7 +226,7 @@ export function RegisterPage() {
       {overview.divisions.length === 0 && <EmptyState>No divisions yet.</EmptyState>}
       {overview.divisions.length > 0 && me.user && (
         <label className="check-row reg-fit-only">
-          <input type="checkbox" checked={fitOnly} onChange={(e) => setFitOnly(e.target.checked)} /> Only divisions I can enter (by my rating, age and gender)
+          <input type="checkbox" checked={fitOnly} onChange={(e) => setFitOnly(e.target.checked)} /> Only divisions I can enter (by my rating and age)
         </label>
       )}
       {groups.map((g) => {
@@ -240,6 +240,7 @@ export function RegisterPage() {
                 canRegister={settings.open && !!me.user && !needsConfirm && !mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
                 registered={!!mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
                 problem={problemFor(d)}
+                heads={me.user && myFacts ? genderNote(d.eligibility?.gender, myFacts.gender) : null}
                 onRegistered={reload}
               />
             ))}
@@ -436,6 +437,7 @@ function DivisionCard({
   canRegister,
   registered,
   problem,
+  heads,
   onRegistered,
 }: {
   division: PublicDivision;
@@ -444,6 +446,8 @@ function DivisionCard({
   registered: boolean;
   /** Why you can't play this division (eligibility), if you can't. */
   problem: string | null;
+  /** A heads-up that never blocks: e.g. a women's division when your account says male. */
+  heads?: string | null;
   onRegistered: () => void;
 }) {
   const R = useRegPath();
@@ -454,6 +458,7 @@ function DivisionCard({
   const [busy, setBusy] = useState(false);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [emailed, setEmailed] = useState<string | null>(null);
+  const [understood, setUnderstood] = useState(false);
   const full = d.spotsLeft === 0;
 
   const submit = async (ev: React.FormEvent) => {
@@ -515,7 +520,7 @@ function DivisionCard({
       {d.teams.length > 0 && (
         <details>
           <summary className="small">
-            {d.teams.length} {d.teamSize === 2 ? "teams" : "players"} ({d.teams.filter((t) => t.confirmed).length} confirmed)
+            {d.teams.length} {d.teamSize === 2 ? (d.teams.length === 1 ? "team" : "teams") : d.teams.length === 1 ? "player" : "players"} ({d.teams.filter((t) => t.confirmed).length} confirmed)
           </summary>
           <ul className="reg-teams">
             {d.teams.map((t, i) => (
@@ -535,6 +540,7 @@ function DivisionCard({
           {/Account page/.test(problem) && <a href="/account">Go to Account</a>}
         </p>
       )}
+      {canRegister && d.status === "open" && !problem && heads && !open && <p className="note heads-up small">{heads}</p>}
       {canRegister && d.status === "open" && !open && !problem && (
         <button type="button" className="btn primary" onClick={() => setOpen(true)}>
           {full ? "Join waitlist" : "Register"}
@@ -559,9 +565,17 @@ function DivisionCard({
               </label>
             </fieldset>
           )}
+          {heads && (
+            <div className="note heads-up small">
+              <p>{heads}</p>
+              <label className="toggle">
+                <input type="checkbox" checked={understood} onChange={(ev) => setUnderstood(ev.target.checked)} required /> Yes, sign me up for {d.name}
+              </label>
+            </div>
+          )}
           {full && <p className="note">This division is full. You'll join the waitlist and won't be charged unless a spot opens.</p>}
           <div className="row">
-            <button type="submit" className="btn primary" disabled={busy}>
+            <button type="submit" className="btn primary" disabled={busy || (!!heads && !understood)}>
               {busy ? "Registering…" : full ? "Join waitlist" : "Register"}
             </button>
             <button type="button" className="btn ghost" onClick={() => setOpen(false)}>

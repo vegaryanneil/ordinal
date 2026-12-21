@@ -4577,3 +4577,9 @@ h3.reg-group-title {
 .confirm-email-note p {
   margin: 0 0 8px;
 }
+.heads-up p {
+  margin: 0 0 6px;
+}
+.heads-up .toggle {
+  font-weight: 600;
+}
