@@ -391,8 +391,42 @@ function Shell() {
       <Toasts />
       {/* Restores scroll position on Back, so returning to a list lands where you left it. */}
       <ScrollRestoration />
+      <HeaderClearance />
     </>
   );
+}
+
+/**
+ * WCAG 2.4.11: the sticky header must never cover the focused control. The page
+ * keeps scrolled-to items (focus, #anchors) clear of the header's current height,
+ * which differs by page and grows when the header wraps on a phone.
+ */
+function HeaderClearance() {
+  const { pathname } = useRRLocation();
+  useEffect(() => {
+    const root = document.documentElement;
+    let watched: HTMLElement | null = null;
+    const ro = new ResizeObserver(() => {
+      if (watched) root.style.scrollPaddingTop = `${Math.ceil(watched.getBoundingClientRect().height) + 12}px`;
+    });
+    // Tournament pages draw their header once the tournament has loaded, so look again when the page changes.
+    const find = () => {
+      const header = document.querySelector<HTMLElement>(".topbar, .lp-header");
+      if (header === watched) return;
+      if (watched) ro.unobserve(watched);
+      watched = header;
+      if (header) ro.observe(header);
+      else root.style.scrollPaddingTop = "";
+    };
+    find();
+    const mo = new MutationObserver(find);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      mo.disconnect();
+      ro.disconnect();
+    };
+  }, [pathname]);
+  return null;
 }
 
 /** /t/:tid/... : loads that tournament and gives its pages short paths (see nav.tsx). */

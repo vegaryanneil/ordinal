@@ -500,7 +500,7 @@ export function SiteAccountPage() {
           </p>
         )}
         {mine.length > 0 ? (
-          <ul className="plain-list">
+          <ul className="plain-list link-list">
             {mine.map((t) => (
               <li key={t.id}>
                 <Link to={`/t/${encodeURIComponent(t.id)}`}>{t.name}</Link> <span className="muted small">· {ROLE_LABEL[t.role!]}</span>

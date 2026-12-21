@@ -56,7 +56,8 @@ export function FollowEventButton({ eventId, compact, name: nameProp }: { eventI
       type="button"
       className={compact ? `star ${on ? "on" : ""}` : `btn small ${on ? "" : "primary"} follow-btn`}
       aria-pressed={on}
-      aria-label={`${on ? "Unfollow" : "Follow"} ${name}`}
+      // The name starts with the visible words, so voice control ("click Follow bracket") works (WCAG 2.5.3).
+      aria-label={compact ? `${on ? "Unfollow" : "Follow"} ${name}` : `${on ? "Following" : "Follow bracket"}: ${name}`}
       title={on ? "Following this bracket" : "Follow this bracket"}
       onClick={(e) => {
         e.preventDefault();

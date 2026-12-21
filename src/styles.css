@@ -1937,7 +1937,7 @@ details.tournament-section[open] > summary .section-title::before {
   background: color-mix(in srgb, var(--brand) 10%, transparent);
   white-space: nowrap;
 }
-.ors-tag.provisional { font-style: italic; opacity: 0.8; }
+.ors-tag.provisional { font-style: italic; }
 .ors-tag.nr { color: var(--muted, #6b7280); background: color-mix(in srgb, currentColor 8%, transparent); font-weight: 500; }
 .ors-history-row {
   flex-direction: column;
@@ -5196,4 +5196,28 @@ th .btn {
 .ors-explainer[open] {
   flex-basis: 100%;
   max-width: none;
+}
+
+/* WCAG 1.4.1: links inside running text are underlined, not told apart by color alone. */
+.legal a,
+label a:not(.btn) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* Inside sideways-scrolling strips the ring is drawn inside the control, so the strip can't clip it (WCAG 2.4.7). */
+.tabs a:focus-visible,
+.tabs button:focus-visible,
+.table-scroll :focus-visible {
+  outline-offset: -3px;
+}
+/* Name links followed by more text on the same line are underlined (WCAG 1.4.1). */
+.link-list a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* Rating tags: the brand blue is too dark on dark backgrounds, so use the lighter link blue (WCAG 1.4.3). */
+@media (prefers-color-scheme: dark) {
+  .ors-tag:not(.nr) {
+    color: var(--accent);
+  }
 }

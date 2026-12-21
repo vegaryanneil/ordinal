@@ -315,7 +315,7 @@ export function SimulatorPage() {
       </div>
 
       <h2 className="section-title">Brackets</h2>
-      <div className="card sim-table-wrap">
+      <div className="card sim-table-wrap" tabIndex={0} role="region" aria-label="Brackets table (scrolls sideways)">
         <table className="reg-table sim-table">
           <thead>
             <tr>

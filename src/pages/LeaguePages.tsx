@@ -1479,7 +1479,7 @@ function Standings({ l, me }: { l: LeagueDetail; me?: string }) {
   if (kind === "team") return <TeamTable l={l} me={me} />;
   const pct = l.format.rankBy === "winPct" && kind !== "ladder";
   return (
-    <div className="table-scroll">
+    <div className="table-scroll" tabIndex={0} role="region" aria-label="Standings table">
       <table className="reg-table league-standings">
         <thead>
           <tr>
@@ -1526,7 +1526,7 @@ function Standings({ l, me }: { l: LeagueDetail; me?: string }) {
 function TeamTable({ l, me }: { l: LeagueDetail; me?: string }) {
   const myTeam = l.squads.find((s) => !!me && s.players.includes(me))?.id;
   return (
-    <div className="table-scroll">
+    <div className="table-scroll" tabIndex={0} role="region" aria-label="Standings table">
       <table className="reg-table league-standings">
         <thead>
           <tr>
