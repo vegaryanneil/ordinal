@@ -23,6 +23,10 @@ swap_size_mb = 512
   VAPID_SUBJECT = "https://ordinalpickleball.com"
   # Other addresses that forward page visits to PUBLIC_URL, keeping the path.
   REDIRECT_HOSTS = "www.ordinalpickleball.com,courtside-4cc8ed.fly.dev"
+  # A public server: keep the demo tournament, but no made-up sample tournaments
+  # next to real ones. "all" also removes samples that real accounts signed up for.
+  SEED_SAMPLES = "0"
+  REMOVE_SAMPLES = "all"
 
 # SQLite file on a persistent volume. Exactly one machine: the database,
 # live-update hub and background tick all live in a single process.

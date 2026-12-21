@@ -613,6 +613,23 @@ export function deleteTournament(db: DB, tournamentId: string) {
   });
 }
 
+/**
+ * Removes a tournament and every row about it in any table, with none of
+ * deleteTournament's guards: for clearing sample data off a server, never for real events.
+ */
+export function purgeTournament(db: DB, tournamentId: string) {
+  const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name <> 'tournaments'").all() as { name: string }[])
+    .map((t) => t.name)
+    .filter((name) => (db.prepare(`PRAGMA table_info("${name}")`).all() as { name: string }[]).some((c) => c.name === "tournament_id"));
+  tx(db, () => {
+    db.prepare("DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE tournament_id = ?)").run(tournamentId);
+    // Entries hang off divisions, not the tournament directly.
+    db.prepare("DELETE FROM entries WHERE division_id IN (SELECT id FROM divisions WHERE tournament_id = ?)").run(tournamentId);
+    for (const name of tables) db.prepare(`DELETE FROM "${name}" WHERE tournament_id = ?`).run(tournamentId);
+    db.prepare("DELETE FROM tournaments WHERE id = ?").run(tournamentId);
+  });
+}
+
 /** Every player gets a claim code the director can hand out. */
 export function ensureClaimCodes(db: DB, state: TournamentState) {
   const existing = new Set(

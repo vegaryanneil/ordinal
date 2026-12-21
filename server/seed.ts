@@ -277,3 +277,52 @@ export async function seedAddresses(db: DB): Promise<number> {
   }
   return changed;
 }
+
+const DEMO_CLUB = "lakeside-pickleball-club";
+
+/** Accounts on this server that aren't demo accounts (which all end in @courtside.test). */
+function realUsersIn(db: DB, tid: string): number {
+  const row = db
+    .prepare(
+      `SELECT COUNT(DISTINCT u.id) AS n FROM users u WHERE u.email NOT LIKE '%@courtside.test' AND u.id IN (
+         SELECT m.user_id FROM entry_members m JOIN entries e ON e.id = m.entry_id JOIN divisions d ON d.id = e.division_id WHERE d.tournament_id = ?
+         UNION SELECT user_id FROM orders WHERE tournament_id = ?
+         UNION SELECT user_id FROM player_links WHERE tournament_id = ?
+         UNION SELECT user_id FROM tournament_directors WHERE tournament_id = ?)`,
+    )
+    .get(tid, tid, tid, tid) as { n: number };
+  return row.n;
+}
+
+/**
+ * Takes the sample tournaments off a server (set SEED_SAMPLES=0), and the demo
+ * club once it hosts nothing and has no real members. The demo tournament stays.
+ * A sample that real (non-demo) accounts signed up for is kept and reported,
+ * unless evenWithRealUsers says to remove it anyway.
+ */
+export async function removeSamples(db: DB, opts: { evenWithRealUsers?: boolean } = {}) {
+  const { buildSamples } = await import("../src/samples");
+  const { purgeTournament } = await import("./tournaments");
+  const removed: string[] = [];
+  const kept: { name: string; realUsers: number }[] = [];
+  for (const { state } of buildSamples()) {
+    if (!loadTournament(db, state.id)) continue;
+    const realUsers = realUsersIn(db, state.id);
+    if (realUsers && !opts.evenWithRealUsers) {
+      kept.push({ name: state.name, realUsers });
+      continue;
+    }
+    purgeTournament(db, state.id);
+    removed.push(state.name);
+  }
+  const club = db.prepare("SELECT id FROM clubs WHERE slug = ?").get(DEMO_CLUB) as { id: string } | undefined;
+  const busy =
+    club &&
+    (db.prepare("SELECT 1 FROM tournaments WHERE club_id = ? LIMIT 1").get(club.id) ||
+      db.prepare("SELECT 1 FROM club_members m JOIN users u ON u.id = m.user_id WHERE m.club_id = ? AND u.email NOT LIKE '%@courtside.test' LIMIT 1").get(club.id));
+  if (club && !busy) {
+    db.prepare("DELETE FROM clubs WHERE id = ?").run(club.id); // cascades to members, invites, follows and alerts
+    removed.push("Lakeside Pickleball Club (demo club)");
+  }
+  return { removed, kept };
+}

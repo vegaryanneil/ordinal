@@ -613,8 +613,9 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.get("/api/landing", (_req, res) => {
     const today = new Date().toISOString().slice(0, 10);
     const open = listTournaments(db, undefined)
-      .filter((t) => t.registrationOpen && (!t.endDate || t.endDate >= today))
-      .sort((a, b) => Number(a.isDemo) - Number(b.isDemo) || (a.startDate ?? "9").localeCompare(b.startDate ?? "9"))
+      // Real events only: the demo has its own "look around" link, and isn't a tournament anyone can enter.
+      .filter((t) => !t.isDemo && t.registrationOpen && (!t.endDate || t.endDate >= today))
+      .sort((a, b) => (a.startDate ?? "9").localeCompare(b.startDate ?? "9"))
       .slice(0, 3)
       .map((t) => ({ id: t.id, name: t.name, dates: t.dates, venue: t.venue, address: t.address, brackets: t.brackets, players: t.players }));
     res.json(open);
