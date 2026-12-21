@@ -194,8 +194,8 @@ export function SimulatorPage() {
         </Link>
       </div>
       <p className="muted">
-        Plays the rest of the tournament forward with the same rules the dispatcher uses (court blocks, start times, rest, one match per player at a time).
-        Try changes below; nothing is saved until you apply it. Times are estimates: real matches run long and short.
+        This plays out the rest of the tournament using the same rules as game day: court limits, start times, rest, and one match per player at a
+        time. Try changes below. Nothing is saved until you apply it. Times are guesses, since real matches run long or short.
       </p>
 
       <div className="stats">

@@ -103,7 +103,7 @@ export function CheckInPage() {
           </label>
         )}
         <p className="muted small">
-          Players who turned on alerts get a reminder when their match is waiting on their check-in, and a last call when they reach the no-show time.
+          Players with alerts on get a reminder when their match is waiting for them to check in. They get a last call at the no-show time.
         </p>
       </div>
 

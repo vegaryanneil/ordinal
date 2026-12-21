@@ -12,7 +12,7 @@ import { ROLE_LABELS, SITE_ROLE_LABELS } from "../shared/permissions";
 const SITE_ROLES: { value: string; label: string; help: string }[] = [
   { value: "none", label: SITE_ROLE_LABELS.none, help: "Plays, registers and follows. Can be made staff in a specific tournament." },
   { value: "director", label: SITE_ROLE_LABELS.director, help: "Can also create tournaments, and is Tournament Director of the ones they create." },
-  { value: "owner", label: SITE_ROLE_LABELS.owner, help: "Full control of every tournament, and assigns everyone's roles." },
+  { value: "owner", label: SITE_ROLE_LABELS.owner, help: "Can do anything in any tournament, and sets each person's role." },
 ];
 
 export function AdminPage() {
@@ -58,12 +58,12 @@ export function AdminPage() {
       </div>
       <div className="card role-guide">
         <p className="small">
-          <strong>Owner</strong>: everything, everywhere; assigns roles. <strong>Tournament Director</strong>: creates tournaments and runs their
-          own: setup, fees, refunds, co-directors. <strong>Co-Tournament Director</strong>: runs the day in one tournament (scores, courts, brackets,
-          check-in) without setup, refunds or staff changes. <strong>Player</strong>: enters and confirms their own scores.
+          <strong>Owner</strong>: can do everything and sets roles. <strong>Tournament Director</strong>: makes tournaments and runs them, including
+          setup, fees, refunds and helpers. <strong>Co-Tournament Director</strong>: runs game day in one tournament (scores, courts, brackets and
+          check-in). They can&apos;t change setup, refunds or staff. <strong>Player</strong>: enters and checks their own scores.
         </p>
         <p className="muted small">
-          To make someone Tournament Director or Co-Director of a specific tournament, open it and go to Director › Tournament settings.
+          To give someone a role in one tournament, open it and go to Director › Tournament settings.
         </p>
       </div>
       <input type="search" className="admin-search" placeholder="Search by name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search users" />

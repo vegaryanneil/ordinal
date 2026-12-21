@@ -30,7 +30,7 @@ export function DeleteAccountCard() {
         {!open ? (
           <>
             <p className="muted small">
-              Permanently erase your account and personal details. Results you've already played stay on those events' records under the name the director entered.
+              Erase your account and your personal details for good. Matches you already played stay in those events' results, under the name the director typed in.
             </p>
             <button type="button" className="btn ghost" onClick={start}>
               Delete my account…

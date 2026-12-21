@@ -67,9 +67,9 @@ export function TermsPage() {
       title="Terms of Service"
       intro={
         <p>
-          These terms are an agreement between you and {L.company} (&ldquo;Ordinal,&rdquo; &ldquo;we,&rdquo; &ldquo;us&rdquo;) about using Ordinal: the website, the app
-          and everything in them. By creating an account, continuing as a guest, registering for an event or running one, you agree to these terms and to our{" "}
-          <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>. If you don&apos;t agree, please don&apos;t use Ordinal.
+          These terms are a deal between you and {L.company} (&ldquo;Ordinal,&rdquo; &ldquo;we,&rdquo; &ldquo;us&rdquo;). They cover using Ordinal: the
+          website, the app and everything in them. You agree to these terms and our <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link> when you make an
+          account, look around as a guest, sign up for an event, or run one. If you don&apos;t agree, please don&apos;t use Ordinal.
         </p>
       }
       sections={[
@@ -96,9 +96,9 @@ export function TermsPage() {
     >
       <S id="what" title="1. What Ordinal is">
         <p>
-          Ordinal is software for running pickleball tournaments and leagues: registration, brackets, court calls, live scores, check-in, ratings and alerts. Ordinal is
-          a tool. We don&apos;t organize, host, insure, referee or supervise events. Each event is run by its organizer (a tournament director, club or league organizer),
-          who is responsible for it.
+          Ordinal is an app for running pickleball tournaments and leagues. It handles sign-ups, brackets, court calls, live scores, check-in, ratings and
+          alerts. Ordinal is a tool. We don&apos;t plan, host, insure, referee or watch over events. Each event is run by its organizer, such as a tournament
+          director, club or league organizer. The organizer is in charge of the event.
         </p>
       </S>
 
@@ -112,13 +112,13 @@ export function TermsPage() {
             Children under {L.minAge} can&apos;t have accounts. A parent, guardian or organizer may list them as a player in an event (name and results only) with a parent or
             guardian&apos;s permission.
           </li>
-          <li>If you use Ordinal for a club or organization, you confirm you&apos;re allowed to agree to these terms for it.</li>
+          <li>If you use Ordinal for a club or group, you promise you&apos;re allowed to agree to these terms for it.</li>
         </ul>
       </S>
 
       <S id="accounts" title="3. Accounts and guests">
         <ul>
-          <li>Give accurate information, including your name, and keep your password to yourself. You&apos;re responsible for what happens under your account.</li>
+          <li>Give true details, including your real name, and keep your password to yourself. You&apos;re in charge of anything done with your account.</li>
           <li>Tell us right away at <Mail /> if you think someone else is using it.</li>
           <li>
             Guests can look around without an account. Guest access may be limited or ended at any time, and these terms apply to guests too.
@@ -132,63 +132,64 @@ export function TermsPage() {
       <S id="organizers" title="4. Organizers, clubs and directors">
         <p>If you run an event or a club on Ordinal, you also agree that you:</p>
         <ul>
-          <li>Are responsible for your event: its rules, schedule, venue, safety, eligibility checks, results, refunds, prizes and how you treat players.</li>
+          <li>Are in charge of your event. That includes its rules, schedule, place, safety, who can enter, results, refunds, prizes, and how you treat players.</li>
           <li>
-            Have permission to add the people you add (players, staff, partners), and use players&apos; information only to run your events, as our Privacy Policy
-            describes.
+            Have permission to add the people you add, like players, staff and partners. You&apos;ll use players&apos; details only to run your events, as
+            our Privacy Policy says.
           </li>
           <li>Collect any waivers, releases, insurance, permits or licenses your event needs. Ordinal doesn&apos;t provide them.</li>
-          <li>Follow the laws that apply to you, including about entry fees, prizes, taxes, consumer protection, minors and data protection.</li>
+          <li>Follow the laws that apply to you. These include laws about entry fees, prizes, taxes, buyers&apos; rights, kids and personal data.</li>
           <li>Keep staff access to people who need it. Directors and co-directors you add can act for your event.</li>
         </ul>
       </S>
 
       <S id="play" title="5. Playing: health and safety">
         <p>
-          Pickleball is a physical sport with a risk of injury. You take part in events at your own risk, and you&apos;re responsible for being fit to play. Questions about
-          an event&apos;s safety, conduct or rules go to its organizer. Ordinal isn&apos;t responsible for anything that happens at a venue or during play.
+          Pickleball is a sport, and you can get hurt playing it. You play at your own risk, and it&apos;s up to you to be fit to play. Ask the organizer
+          about an event&apos;s safety, behavior or rules. Ordinal isn&apos;t responsible for anything that happens at a venue or during play.
         </p>
       </S>
 
       <S id="payments" title="6. Entry fees, payments and refunds">
         <ul>
           <li>
-            Organizers set their own entry fees, holds, waitlists and refund deadlines, and each event&apos;s registration page shows them. Paying registers you with the
+            Organizers set their own entry fees, waitlists and refund dates. Each event&apos;s sign-up page shows them. When you pay, you sign up with the
             organizer, not with Ordinal.
           </li>
           <li>
-            Payments are processed by {L.providers.payments}. Your card details go to {L.providers.payments}, not to us, and {L.providers.payments}&apos;s terms apply to the
-            payment. Money for an event is paid to its organizer&apos;s connected {L.providers.payments} account.
+            {L.providers.payments} handles payments. Your card details go to {L.providers.payments}, not to us, and {L.providers.payments}&apos;s terms apply to
+            the payment. Money for an event goes to the organizer&apos;s {L.providers.payments} account.
           </li>
           <li>
-            Ordinal may charge a platform fee on events. Any fee is shown before you pay. Unless the law requires otherwise, platform fees aren&apos;t refundable once an
-            event has been played.
+            Ordinal may charge a service fee on events. You&apos;ll see any fee before you pay. Once an event has been played, service fees can&apos;t be
+            refunded, unless the law says they must be.
           </li>
           <li>
-            Refunds follow the organizer&apos;s published policy and are paid by the organizer. Ordinal can process refunds the organizer approves, but doesn&apos;t decide
-            them. If an event is cancelled, contact its organizer.
+            Refunds follow the organizer&apos;s refund rules, and the organizer pays them. Ordinal can send a refund the organizer approves, but we don&apos;t
+            decide who gets one. If an event is called off, contact its organizer.
           </li>
-          <li>Talk to the organizer before disputing a charge with your bank. Chargebacks for events you entered may lead to losing access to registration.</li>
+          <li>Talk to the organizer before you dispute a charge with your bank. If you reverse a charge for an event you entered, you may lose the ability to sign up for events.</li>
           <li>Prices are in the currency shown. You&apos;re responsible for any taxes that apply to you.</li>
         </ul>
       </S>
 
       <S id="prize" title="7. Prize-money divisions">
         <p>
-          Some divisions pay prizes from entry fees. Our <Link to={LEGAL_PATHS.prize}>Prize Division Rules</Link> apply to them and are part of these terms. Organizers
-          run and pay prizes, not Ordinal. Prize divisions are void where prohibited.
+          Some divisions pay prizes out of entry fees. Our <Link to={LEGAL_PATHS.prize}>Prize Division Rules</Link> apply to them and are part of these terms.
+          Organizers run and pay prizes, not Ordinal. Prize divisions are void where the law doesn&apos;t allow them.
         </p>
       </S>
 
       <S id="results" title="8. Results, ratings and what's public">
         <ul>
           <li>
-            Brackets, schedules, scores, standings and players&apos; names are shown to people using Ordinal, including guests, so events can be followed live. Your
-            profile collects your results across events.
+            Anyone using Ordinal, including guests, can see brackets, schedules, scores, standings and players&apos; names. That way, people can follow events
+            live. Your profile shows your results from all your events.
           </li>
           <li>
-            The Ordinal Rating System (ORS) is our own rating, worked out from results entered on Ordinal. It&apos;s for information and seeding, may change as results are
-            entered or corrected, and isn&apos;t a guarantee of skill. Ordinal isn&apos;t affiliated with DUPR. DUPR ratings shown here are self-reported by players.
+            The Ordinal Rating System (ORS) is our own rating. We work it out from results entered on Ordinal. It&apos;s used for information and seeding. It
+            can change as results are added or fixed, and it doesn&apos;t promise how well anyone plays. Ordinal isn&apos;t part of DUPR. Players enter their own
+            DUPR ratings here.
           </li>
           <li>Organizers enter and confirm results. If a result is wrong, ask the event&apos;s organizer to correct it.</li>
         </ul>
@@ -196,85 +197,86 @@ export function TermsPage() {
 
       <S id="alerts" title="9. Emails, texts and notifications">
         <p>
-          We send email that&apos;s part of using Ordinal (sign-in, receipts, invites, registration updates). Match texts are optional and covered by our{" "}
-          <Link to={LEGAL_PATHS.texts}>Text Message Terms</Link>. Browser notifications are optional and can be turned off in Ordinal or your browser. Alerts depend on
-          networks and devices we don&apos;t control: don&apos;t rely on them alone to be on court on time.
+          We send emails you need to use Ordinal, like sign-in links, receipts, invites and sign-up updates. Match texts are up to you, and our{" "}
+          <Link to={LEGAL_PATHS.texts}>Text Message Terms</Link> cover them. Browser alerts are up to you too, and you can turn them off in Ordinal or in your
+          browser. Alerts depend on phone networks and devices we don&apos;t control. Don&apos;t count on them alone to get you to your court on time.
         </p>
       </S>
 
       <S id="content" title="10. Your content">
         <p>
-          You keep ownership of what you add, like flyers, logos, sponsor images, names and descriptions. You give us a non-exclusive, worldwide, royalty-free license to
-          host, copy, display and adapt it (for example, resizing a flyer) to run and promote Ordinal and your events. The license ends when you delete the content,
-          except for copies in backups and results already shared publicly. Only add content you have the right to use. We may remove content that breaks these terms
-          or the law.
+          You still own what you add, like flyers, logos, sponsor images, names and descriptions. You give us permission to store, copy, show and adjust it
+          (for example, resizing a flyer) to run and promote Ordinal and your events. We don&apos;t pay for this permission, it isn&apos;t only ours, and it
+          covers the whole world. (Legally, this is a non-exclusive, worldwide, royalty-free license.) It ends when you delete the content, except for backup
+          copies and results already shown in public. Only add things you have the right to use. We may remove anything that breaks these terms or the law.
         </p>
       </S>
 
       <S id="rules" title="11. Fair use">
         <p>Don&apos;t:</p>
         <ul>
-          <li>Enter false scores, impersonate someone, claim a player who isn&apos;t you, or manipulate ratings.</li>
-          <li>Harass, threaten or discriminate against anyone, or post anything unlawful, hateful or sexually explicit.</li>
-          <li>Use other people&apos;s information for anything other than the event it was shared for, including marketing or spam.</li>
-          <li>Break into accounts or systems, get around limits, scrape Ordinal, or overload it with automated traffic.</li>
-          <li>Copy, resell or reverse engineer Ordinal, or use it to build a competing service.</li>
+          <li>Enter fake scores, pretend to be someone else, claim a player who isn&apos;t you, or cheat the ratings.</li>
+          <li>Bully, threaten or treat anyone unfairly because of who they are. Don&apos;t post anything illegal, hateful or sexual.</li>
+          <li>Use other people&apos;s details for anything except the event they were shared for. That means no ads or spam.</li>
+          <li>Break into accounts or systems, or get around our limits. Don&apos;t use bots to copy data off Ordinal or flood it with traffic.</li>
+          <li>Copy or resell Ordinal, take it apart to see how it works, or use it to build a rival service.</li>
         </ul>
       </S>
 
       <S id="ours" title="12. Our service and our rights">
         <p>
-          Ordinal, its software, design, name and logo belong to {L.company}. We give you a personal, non-transferable right to use Ordinal under these terms. We may
-          change, add or remove features. We&apos;ll try to give organizers notice before changes that affect events they&apos;ve already scheduled. Suggestions you send us
-          can be used freely.
+          Ordinal and its software, design, name and logo belong to {L.company}. We give you a personal right to use Ordinal under these terms. You can&apos;t
+          pass this right on to someone else. We may change, add or remove features. We&apos;ll try to warn organizers before changes that affect events
+          they&apos;ve already planned. We may use any ideas you send us.
         </p>
       </S>
 
       <S id="ending" title="13. Suspending and closing accounts">
         <p>
-          You can stop using Ordinal and delete your account from your Account page at any time (see our <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>). We may suspend or
-          close accounts that break these terms, put others at risk or expose us to legal liability. We&apos;ll tell you why when we can. Sections 6–8 and 10–17 continue
-          after an account is closed.
+          You can stop using Ordinal and delete your account from your Account page at any time (see our <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>).
+          We may pause or close accounts that break these terms, put others at risk, or could get us into legal trouble. We&apos;ll tell you why when we can.
+          Sections 6–8 and 10–17 still apply after an account is closed.
         </p>
       </S>
 
       <S id="disclaimers" title="14. Disclaimers">
         <p>
-          Ordinal is provided &ldquo;as is&rdquo; and &ldquo;as available.&rdquo; To the extent the law allows, we disclaim all warranties, including merchantability,
-          fitness for a particular purpose and non-infringement. We don&apos;t promise that Ordinal will be uninterrupted, error-free or always available during an event.
-          We don&apos;t promise that results, ratings, schedules or alerts will be accurate or on time. We aren&apos;t responsible for events, organizers, venues, players or
-          other users.
+          We offer Ordinal &ldquo;as is&rdquo; and &ldquo;as available.&rdquo; That means we make no promises about it beyond what&apos;s written in these terms,
+          as far as the law allows. In legal terms, we disclaim all warranties, including merchantability, fitness for a particular purpose and
+          non-infringement. We don&apos;t promise that Ordinal will always work, have no mistakes, or be up during an event. We don&apos;t promise that results,
+          ratings, schedules or alerts will be right or on time. We aren&apos;t responsible for events, organizers, venues, players or other users.
         </p>
       </S>
 
       <S id="liability" title="15. Limits on our liability">
         <p>
-          To the extent the law allows, {L.company} won&apos;t be liable for indirect, incidental, special, consequential or punitive damages, or for lost profits, data or
-          goodwill. It also won&apos;t be liable for injuries or losses at events. Our total liability for any claim about Ordinal is limited to the greater of the fees you
-          paid to Ordinal (not to organizers) in the 12 months before the claim, or $100. Some places don&apos;t allow some of these limits. Where that&apos;s the case,
-          they apply as far as the law allows.
+          As far as the law allows, {L.company} won&apos;t pay for losses that come from using Ordinal in a roundabout way. That includes lost profits, lost
+          data or harm to your reputation. (In legal terms, we aren&apos;t liable for indirect, incidental, special, consequential or punitive damages.) We also
+          won&apos;t pay for injuries or losses at events. For any claim about Ordinal, the most we&apos;ll pay is whichever is more: $100, or the fees you paid
+          to Ordinal (not to organizers) in the 12 months before the claim. Some places don&apos;t allow some of these limits. There, they apply as far as the
+          law allows.
         </p>
       </S>
 
       <S id="indemnity" title="16. Your responsibility for claims">
         <p>
-          If someone makes a claim against us because of how you used Ordinal, your content, an event you organized or your breaking these terms, you&apos;ll cover our
-          reasonable costs and losses, including legal fees. We&apos;ll tell you about the claim and let you help respond to it.
+          Someone might make a claim against us because of how you used Ordinal, something you posted, an event you ran, or you breaking these terms. If so,
+          you&apos;ll pay our fair costs and losses, including lawyers&apos; fees. We&apos;ll tell you about the claim and let you help answer it.
         </p>
       </S>
 
       <S id="disputes" title="17. Disputes and governing law">
         <p>
-          Please contact us first at <Mail />. Most problems can be sorted out quickly that way. These terms are governed by the laws of {L.state}, without regard to
-          its conflict-of-law rules. Disputes are heard in the state or federal courts in {L.county}, {L.state}, and you and we agree to those courts&apos; jurisdiction.
-          Either of us may bring a qualifying claim in small-claims court instead.
+          Please contact us first at <Mail />. Most problems can be fixed quickly that way. The laws of {L.state} apply to these terms, even if another
+          place&apos;s laws would normally apply. Disputes go to the state or federal courts in {L.county}, {L.state}, and we both agree to use those courts.
+          Either of us may take a claim to small claims court instead, if it qualifies.
         </p>
       </S>
 
       <S id="changes" title="18. Changes to these terms">
         <p>
-          We may update these terms. We&apos;ll post the new version here with a new effective date, and tell account holders about significant changes by email or in
-          Ordinal before they take effect. If you keep using Ordinal after that, you accept the new terms.
+          We may update these terms. We&apos;ll post the new version here with a new start date. For big changes, we&apos;ll tell account holders by email or in
+          Ordinal before the changes start. If you keep using Ordinal after that, you accept the new terms.
         </p>
       </S>
 
@@ -300,7 +302,7 @@ export function PrivacyPage() {
       title="Privacy Policy"
       intro={
         <p>
-          This policy explains what information Ordinal collects, how it&apos;s used and shared, and the choices you have. {L.company} (&ldquo;we&rdquo;) is
+          This policy explains what information Ordinal collects, how we use and share it, and what choices you have. {L.company} (&ldquo;we&rdquo;) is
           responsible for it. We don&apos;t sell your personal information, and we don&apos;t show ads.
         </p>
       }
@@ -323,20 +325,20 @@ export function PrivacyPage() {
         <h3>You give us</h3>
         <ul>
           <li>
-            <strong>Account:</strong> name, email address and password (stored only as a secure hash).
+            <strong>Account:</strong> your name, email address and password. We store the password in a scrambled form that can&apos;t be read back.
           </li>
           <li>
-            <strong>Profile:</strong> optional date of birth (to check age divisions), optional DUPR ID and self-reported DUPR ratings.
+            <strong>Profile:</strong> your date of birth, if you add it, to check age limits. Your DUPR ID and DUPR ratings, if you add them.
           </li>
           <li>
             <strong>Mobile number:</strong> only if you turn on match texts, with the date you agreed to them.
           </li>
           <li>
-            <strong>Registration:</strong> the divisions you enter, your partner (by name or email invite), payment status and waitlist place.
+            <strong>Sign-ups:</strong> the divisions you enter, your partner, whether you&apos;ve paid, and your place on any waitlist.
           </li>
           <li>
-            <strong>Organizers and clubs:</strong> event and club details, flyers, logos and sponsor images, staff you add, and the players you list in an event (usually
-            names).
+            <strong>Organizers and clubs:</strong> details about your events and club, like flyers, logos and sponsor images. Also the staff you add, and
+            the players you list in an event (usually just names).
           </li>
           <li>
             <strong>Messages to us:</strong> what you send when you contact us.
@@ -345,38 +347,38 @@ export function PrivacyPage() {
         <h3>Created when you use Ordinal</h3>
         <ul>
           <li>
-            <strong>Event activity:</strong> check-ins, scores entered or confirmed, results, standings and your Ordinal Rating (ORS) and its history.
+            <strong>Event activity:</strong> check-ins, scores, results and standings. Also your Ordinal Rating (ORS) and how it changes.
           </li>
           <li>
-            <strong>Records of changes:</strong> who did what in an event (for example, who entered a score), so organizers can sort out mistakes and disputes.
+            <strong>Change history:</strong> who did what in an event, like who entered a score. This helps organizers fix mistakes and settle arguments.
           </li>
           <li>
-            <strong>Technical:</strong> IP address, browser and device type, and request logs, used for security, preventing abuse (such as limiting sign-up attempts) and
-            fixing problems.
+            <strong>Technical:</strong> your internet (IP) address, your browser and device type, and logs of what was asked of our servers. We use these to
+            keep Ordinal safe, stop misuse (like too many sign-in tries) and fix problems.
           </li>
           <li>
-            <strong>Notifications:</strong> if you turn on browser notifications, the address your browser&apos;s push service gives us, and what you follow.
+            <strong>Browser alerts:</strong> if you turn them on, a delivery address from your browser, and what you follow.
           </li>
         </ul>
         <h3>From others</h3>
         <ul>
           <li>
-            <strong>{P.payments}:</strong> whether a payment or refund succeeded, the amount, and the last digits and brand of the card. We never receive full card numbers.
+            <strong>{P.payments}:</strong> whether a payment or refund went through, the amount, and the card brand and last few digits. We never get full card numbers.
           </li>
           <li>
-            <strong>Organizers and partners:</strong> an organizer may list you as a player, and a partner may invite you by email.
+            <strong>Organizers and partners:</strong> an organizer may add you as a player. A partner may invite you by email.
           </li>
         </ul>
       </S>
 
       <S id="use" title="2. How we use it">
         <ul>
-          <li>To run Ordinal: accounts, registration, brackets, court calls, scores, ratings, payments and refunds.</li>
-          <li>To send what you ask for or need: sign-in and verification emails, receipts, invites, waitlist offers, and match alerts you turned on.</li>
-          <li>To check eligibility for divisions with age or skill limits.</li>
-          <li>To keep Ordinal secure, prevent fraud and abuse, and enforce our <Link to={LEGAL_PATHS.terms}>Terms</Link>.</li>
-          <li>To understand and improve how Ordinal works, using aggregated or de-identified data where we can.</li>
-          <li>To meet legal obligations, such as tax and payment records.</li>
+          <li>To run Ordinal: accounts, sign-ups, brackets, court calls, scores, ratings, payments and refunds.</li>
+          <li>To send what you ask for or need: sign-in emails, receipts, invites, waitlist offers, and the match alerts you turned on.</li>
+          <li>To check if you can enter divisions with age or skill limits.</li>
+          <li>To keep Ordinal safe, stop fraud and misuse, and make sure people follow our <Link to={LEGAL_PATHS.terms}>Terms</Link>.</li>
+          <li>To learn how Ordinal is used and make it better. Where we can, we use totals or data that doesn&apos;t name anyone.</li>
+          <li>To follow the law, like keeping tax and payment records.</li>
         </ul>
         <p>We don&apos;t use your information for advertising, and we don&apos;t sell or rent it.</p>
       </S>
@@ -384,15 +386,15 @@ export function PrivacyPage() {
       <S id="public" title="3. What other people can see">
         <ul>
           <li>
-            <strong>Anyone using Ordinal, including guests:</strong> events, brackets, schedules, scores, standings, players&apos; names and ratings, and your public
-            profile (your results across events).
+            <strong>Anyone using Ordinal, including guests:</strong> events, brackets, schedules and scores. Also standings, and players&apos; names and
+            ratings. They can see your public profile too. It shows your results from all your events.
           </li>
           <li>
-            <strong>Organizers and their staff, for their events:</strong> your registration, including your name, email, partner, payment status, check-in and
-            self-reported DUPR. Where a division has age limits, they see whether you meet them, not your date of birth.
+            <strong>Organizers and their staff, for their own events:</strong> your sign-up. That includes your name, email, partner, whether you&apos;ve paid,
+            check-in, and the DUPR you entered. If a division has age limits, they see whether you meet them, but not your date of birth.
           </li>
           <li>
-            <strong>Never shown publicly:</strong> your email address, mobile number, date of birth and password.
+            <strong>Never shown to the public:</strong> your email address, phone number, date of birth and password.
           </li>
         </ul>
       </S>
@@ -400,30 +402,31 @@ export function PrivacyPage() {
       <S id="share" title="4. Who we share it with">
         <ul>
           <li>
-            <strong>Organizers</strong> of events you enter or play in, as described above, so they can run them. Organizers must only use it for their events.
+            <strong>Organizers</strong> of events you enter or play in, as described above, so they can run them. They may only use it for their events.
           </li>
           <li>
-            <strong>Service providers</strong> who work for us under contract and may only use the information to provide their service: {P.hosting} (hosting),{" "}
-            {P.payments} (payments), {P.email} (email), {P.texts} (texts) and the push services built into browsers (Apple, Google, Mozilla) for notifications.
+            <strong>Companies that help us run Ordinal.</strong> Our contracts only let them use your information to do their job. {P.hosting} runs our
+            servers. {P.payments} handles payments. {P.email} sends email, and {P.texts} sends texts. The alert services built into browsers (Apple, Google,
+            Mozilla) deliver browser alerts.
           </li>
           <li>
-            <strong>Legal and safety:</strong> when the law requires it, or to protect people, Ordinal or the public from harm or fraud.
+            <strong>Law and safety:</strong> when the law requires it, or to protect people, Ordinal or the public from harm or fraud.
           </li>
           <li>
-            <strong>Business changes:</strong> if Ordinal is merged, acquired or sold, your information may move to the new owner under this policy. We&apos;ll tell you first.
+            <strong>Business changes:</strong> if Ordinal is sold or joins another company, your information may move to the new owner under this policy. We&apos;ll tell you first.
           </li>
         </ul>
-        <p>Mobile numbers and text-message consent are never shared with anyone for marketing.</p>
+        <p>We never share phone numbers, or your OK to get texts, with anyone for ads.</p>
       </S>
 
       <S id="cookies" title="5. Cookies and similar storage">
-        <p>We only use what Ordinal needs to work. There are no advertising or cross-site tracking cookies.</p>
+        <p>We only use what Ordinal needs to work. We don&apos;t use cookies for ads or to track you on other sites.</p>
         <ul>
           <li>
             <strong>Sign-in cookies</strong> keep you signed in, or keep your guest session.
           </li>
           <li>
-            <strong>Storage on your device</strong> remembers settings like display preferences, what you follow and your seeding choices.
+            <strong>Storage on your device</strong> remembers settings like text size, what you follow, and how you like to seed.
           </li>
         </ul>
         <p>You can clear these in your browser. You&apos;ll be signed out and your settings reset.</p>
@@ -431,24 +434,24 @@ export function PrivacyPage() {
 
       <S id="kids" title="6. Children and teens">
         <p>
-          Ordinal isn&apos;t for children under {L.minAge}, and we don&apos;t knowingly let them create accounts. Organizers may list younger players in an event (name and
-          results) with a parent or guardian&apos;s permission. If you believe a child under {L.minAge} has given us personal information, contact <Mail /> and we&apos;ll
-          delete it. Teens 13–17 need a parent or guardian&apos;s permission to use Ordinal.
+          Ordinal isn&apos;t for children under {L.minAge}. We don&apos;t knowingly let them make accounts. With a parent or guardian&apos;s OK, organizers may
+          list younger players in an event (just their name and results). If you think a child under {L.minAge} has given us personal information, contact{" "}
+          <Mail /> and we&apos;ll delete it. Teens 13 to 17 need a parent or guardian&apos;s OK to use Ordinal.
         </p>
       </S>
 
       <S id="keep" title="7. How long we keep it">
         <ul>
           <li>
-            Account and profile information: while you have an account. When you delete your account (on your Account page) we erase your name, email, password,
-            phone, date of birth, DUPR link, alerts, follows and memberships right away.
+            Account and profile details: for as long as you have an account. When you delete your account (on your Account page), we erase your name,
+            email, password, phone, date of birth, DUPR link, alerts, follows and memberships right away.
           </li>
           <li>
-            Results in brackets that have been played stay part of the event&apos;s record so standings and other players&apos; ratings stay correct. After you delete
-            your account they stay under the name the organizer entered for you, no longer linked to any account.
+            Results from matches already played stay in the event&apos;s record. That keeps standings and other players&apos; ratings correct. After you
+            delete your account, they stay under the name the organizer typed in, and they&apos;re no longer tied to any account.
           </li>
-          <li>Payment and refund records: as long as tax and accounting laws require (usually up to 7 years).</li>
-          <li>Security logs and records of changes: as long as needed to keep Ordinal secure and settle disputes.</li>
+          <li>Payment and refund records: as long as tax laws require (usually up to 7 years).</li>
+          <li>Security logs and change history: as long as we need them to keep Ordinal safe and settle arguments.</li>
           <li>Your mobile number: until you remove it, reply STOP, or close your account.</li>
         </ul>
       </S>
@@ -456,39 +459,39 @@ export function PrivacyPage() {
       <S id="choices" title="8. Your choices and rights">
         <ul>
           <li>Update your name, date of birth, DUPR and alerts in your account at any time.</li>
-          <li>Turn off texts (reply STOP, or switch them off in Ordinal), email alerts and browser notifications whenever you like.</li>
+          <li>Turn off texts, email alerts and browser alerts whenever you like. For texts, reply STOP or switch them off in Ordinal.</li>
           <li>
-            Delete your account yourself from your Account page. If you run a tournament, club or league, or are registered for an upcoming event, you&apos;ll be asked
-            to hand it over or withdraw first so other people aren&apos;t left stranded.
+            Delete your account yourself on your Account page. If you run a tournament, club or league, or you&apos;re signed up for an event, we&apos;ll ask
+            you to hand it over or drop out first. That way, other people aren&apos;t left stuck.
           </li>
           <li>
-            Ask us for a copy of your information, to correct it, or to delete it for you by emailing <Mail /> from the address on your account. We&apos;ll confirm
-            it&apos;s you and reply within 30 days, or sooner if your state&apos;s law requires.
+            Ask us for a copy of your information, to fix it, or to delete it for you. Email <Mail /> from the address on your account. We&apos;ll check
+            it&apos;s you and reply within 30 days, or sooner if your state&apos;s law says so.
           </li>
           <li>
-            Depending on where you live (for example, California, Colorado, Connecticut, Virginia or other states with privacy laws), you may have further rights, such
-            as to know, correct, delete, or opt out of the sale of personal information or targeted advertising. We don&apos;t sell personal information or do targeted
-            advertising. You can use your rights without being treated differently. An authorized agent can make a request for you with proof of permission. If we turn
-            down a request, you can appeal by replying to our answer.
+            Some states have privacy laws that give you more rights, like California, Colorado, Connecticut and Virginia. These may include the right to know
+            what we have, fix it, delete it, or say no to its sale or to ads aimed at you. We don&apos;t sell personal information or show you targeted ads. Using
+            your rights won&apos;t change how we treat you. Someone can ask for you if they have proof you gave them permission. If we say no to a request, you can
+            appeal by replying to our answer.
           </li>
         </ul>
       </S>
 
       <S id="security" title="9. Security">
         <p>
-          We protect your information with encrypted connections (HTTPS), hashed passwords, limits on sign-in attempts and access limited to people who need it. No
-          system is perfectly secure. If a breach affects your information, we&apos;ll tell you as the law requires.
+          We protect your information with secure connections (HTTPS), scrambled passwords, limits on sign-in tries, and access only for people who need it.
+          No system is perfectly safe. If someone breaks in and your information is affected, we&apos;ll tell you, as the law requires.
         </p>
       </S>
 
       <S id="where" title="10. Where your information is stored">
-        <p>Ordinal is run from the United States, and your information is stored there. If you use Ordinal from elsewhere, it&apos;s transferred to the US.</p>
+        <p>Ordinal is run from the United States, and your information is stored there. If you use Ordinal from another country, your information is sent to the US.</p>
       </S>
 
       <S id="changes" title="11. Changes to this policy">
         <p>
-          We&apos;ll post any changes here with a new effective date. If they&apos;re significant, we&apos;ll tell account holders by email or in Ordinal before they take
-          effect.
+          We&apos;ll post any changes here with a new start date. For big changes, we&apos;ll tell account holders by email or in Ordinal before the changes
+          start.
         </p>
       </S>
 
@@ -511,7 +514,7 @@ export function TextTermsPage() {
       title="Text Message Terms"
       intro={
         <p>
-          These terms cover <strong>Ordinal Match Alerts</strong>, the optional text messages Ordinal sends about your matches. They&apos;re part of our{" "}
+          These terms cover <strong>Ordinal Match Alerts</strong>, the text messages Ordinal can send about your matches if you want them. They&apos;re part of our{" "}
           <Link to={LEGAL_PATHS.terms}>Terms of Service</Link>.
         </p>
       }
@@ -527,23 +530,23 @@ export function TextTermsPage() {
         <ul>
           <li>A one-time code to confirm your number.</li>
           <li>Alerts about your matches: when you&apos;re called to a court, and a reminder if you haven&apos;t arrived.</li>
-          <li>Registration alerts: when a waitlist spot opens for your team, and how long you have to claim it.</li>
+          <li>Sign-up alerts: when a waitlist spot opens for your team, and how long you have to take it.</li>
         </ul>
-        <p>How many texts depends on how much you play: usually a few per match, plus occasional registration alerts. Ordinal Match Alerts never include marketing.</p>
+        <p>How many texts you get depends on how much you play. It&apos;s usually a few per match, plus a sign-up alert now and then. Ordinal Match Alerts never include ads.</p>
       </S>
 
       <S id="consent" title="2. Signing up">
         <p>
-          You sign up in Ordinal by adding your mobile number, ticking the consent box and entering the code we text you. Texts are sent by an automated system. Agreeing
-          to texts isn&apos;t a condition of registering for or buying anything. Only add a number that&apos;s yours, or one you&apos;re allowed to use.
+          To sign up, add your mobile number in Ordinal, tick the box to agree, and enter the code we text you. A computer sends the texts. You don&apos;t
+          have to agree to texts to sign up for an event or buy anything. Only add a number that&apos;s yours, or one you&apos;re allowed to use.
         </p>
       </S>
 
       <S id="stop" title="3. Stopping texts and getting help">
         <ul>
           <li>
-            Reply <strong>STOP</strong> to any text to stop all texts. We&apos;ll send one message confirming you&apos;re unsubscribed. You can also turn texts off or remove
-            your number in Ordinal at any time.
+            Reply <strong>STOP</strong> to any text to stop all texts. We&apos;ll send one last text to say you&apos;re unsubscribed. You can also turn texts off
+            or remove your number in Ordinal at any time.
           </li>
           <li>
             Reply <strong>HELP</strong> for help, or email <Mail />.
@@ -554,15 +557,15 @@ export function TextTermsPage() {
 
       <S id="cost" title="4. Cost and carriers">
         <p>
-          Ordinal doesn&apos;t charge for texts, but <strong>message and data rates may apply</strong> from your mobile carrier. Carriers aren&apos;t responsible for
-          delayed or undelivered messages. Texts may be delayed or not arrive at all, so don&apos;t rely on them alone to be on court on time.
+          Ordinal doesn&apos;t charge for texts, but <strong>message and data rates may apply</strong> from your phone company. Phone companies aren&apos;t
+          responsible for texts that are late or never arrive. Texts can be late or get lost, so don&apos;t count on them alone to get you to your court on time.
         </p>
       </S>
 
       <S id="privacy" title="5. Your number and privacy">
         <p>
-          We use your number only to send these texts. We keep a record of your consent, and we never sell or share your number or consent with anyone for marketing.
-          Texts are sent through {L.providers.texts}. See our <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>.
+          We use your number only to send these texts. We keep a record that you agreed. We never sell or share your number, or your OK to get texts, with
+          anyone for ads. We send texts through {L.providers.texts}. See our <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>.
         </p>
       </S>
     </LegalPage>
@@ -577,9 +580,9 @@ export function PrizeRulesPage() {
       title="Prize Division Rules"
       intro={
         <p>
-          Some divisions are <strong>prize-money divisions</strong>: part of the entry fees goes into a prize pool paid to the top finishers. These rules apply to every
-          prize-money division on Ordinal, along with our <Link to={LEGAL_PATHS.terms}>Terms of Service</Link> and the event&apos;s own rules.{" "}
-          <strong>Void where prohibited.</strong>
+          Some divisions are <strong>prize money divisions</strong>. Part of the entry fees goes into a prize pool that&apos;s paid to the top teams. These
+          rules apply to every prize money division on Ordinal. So do our <Link to={LEGAL_PATHS.terms}>Terms of Service</Link> and the event&apos;s own rules.{" "}
+          <strong>Void where the law doesn&apos;t allow it.</strong>
         </p>
       }
       sections={[
@@ -594,68 +597,68 @@ export function PrizeRulesPage() {
     >
       <S id="who" title="1. Who runs and pays prizes">
         <p>
-          The event&apos;s organizer runs the division and pays the prizes. Ordinal provides the software that shows the pool and results. Ordinal doesn&apos;t hold, pay
-          or guarantee prize money, and isn&apos;t responsible if an organizer doesn&apos;t pay. Questions and claims go to the organizer.
+          The event&apos;s organizer runs the division and pays the prizes. Ordinal is just the app that shows the pool and results. Ordinal doesn&apos;t hold,
+          pay or promise prize money. We aren&apos;t responsible if an organizer doesn&apos;t pay. Send questions and claims to the organizer.
         </p>
       </S>
 
       <S id="pool" title="2. How the pool works">
         <ul>
           <li>
-            The organizer sets what share of the division&apos;s entry fees goes into the pool and how it&apos;s split (for example, 50% to 1st, 30% to 2nd, 20% to 3rd).
-            The division&apos;s registration page shows them before you enter.
+            The organizer sets how much of the division&apos;s entry fees goes into the pool. They also set how it&apos;s split, like 50% to 1st, 30% to 2nd and
+            20% to 3rd. You can see both on the division&apos;s sign-up page before you enter.
           </li>
           <li>
-            The pool grows only from entry fees actually paid, after refunds. Until the bracket is drawn, the amount shown is the pool so far and can change. The
-            &ldquo;up to&rdquo; amount assumes the division fills and isn&apos;t promised.
+            The pool only grows from entry fees that were really paid, minus refunds. Until the bracket is drawn, the amount shown is the pool so far, and it
+            can change. The &ldquo;up to&rdquo; amount is what the pool would be if the division fills up. It isn&apos;t a promise.
           </li>
           <li>When the bracket is drawn, the pool and split are fixed. That&apos;s the amount that will be paid.</li>
-          <li>Payouts are rounded to the cent. Any leftover cents go to the top finisher.</li>
-          <li>Teams that share a place (for example, two 3rd places when there&apos;s no 3rd-place match) split that place&apos;s prize equally.</li>
+          <li>Prizes are rounded to the cent. Any leftover cents go to the winner.</li>
+          <li>Teams that tie for a place split that place&apos;s prize evenly. For example, there can be two 3rd places when there&apos;s no match for 3rd.</li>
         </ul>
       </S>
 
       <S id="eligible" title="3. Who can win">
         <ul>
-          <li>Entrants must be registered, paid and eligible for the division under the event&apos;s rules, including any age or skill limits.</li>
-          <li>The organizer may require ID or proof of rating, and may disqualify entrants who break the event&apos;s rules or play under a false identity or rating.</li>
-          <li>Players under 18 may only take part with a parent or guardian&apos;s permission, and prizes are paid to that parent or guardian.</li>
-          <li>The organizer decides whether staff and their families can enter.</li>
+          <li>Players must be signed up and paid. The event&apos;s rules, including any age or skill limits, must allow them in the division.</li>
+          <li>The organizer may ask for ID or proof of rating. They may remove players who break the rules or play under a fake name or rating.</li>
+          <li>Players under 18 can only play with a parent or guardian&apos;s OK. Their prizes are paid to that parent or guardian.</li>
+          <li>The organizer decides if staff and their families can enter.</li>
         </ul>
       </S>
 
       <S id="winners" title="4. How winners are decided">
         <p>
-          Prizes are won by playing: final places come from the results of matches in the division&apos;s bracket, under the event&apos;s format and scoring rules. Chance
-          plays no part in who wins. The organizer settles disputed scores, ties, defaults and withdrawals during play, and their decision is final. A team that
-          withdraws or is disqualified gives up its prize, and the organizer decides how that place is filled.
+          Prizes are won by playing. Final places come from match results in the division&apos;s bracket, under the event&apos;s format and scoring rules. Luck
+          plays no part in who wins. The organizer settles disputed scores, ties, forfeits and teams that drop out during play. Their decision is final. A team
+          that drops out or is removed loses its prize, and the organizer decides how to fill that place.
         </p>
       </S>
 
       <S id="payment" title="5. Getting paid">
         <ul>
-          <li>The organizer pays winners in the way and on the timeline they announce. If they don&apos;t say, it&apos;s within 30 days of the event.</li>
-          <li>Doubles prizes are paid to the team and split equally between partners unless the team tells the organizer otherwise.</li>
-          <li>Winners may need to give tax information (for example, a W-9) before being paid. Prizes that go unclaimed for 90 days may be forfeited.</li>
+          <li>The organizer pays winners the way they say, by the date they say. If they don&apos;t say, it&apos;s within 30 days of the event.</li>
+          <li>Doubles prizes go to the team. Partners split them evenly, unless they ask the organizer to split them another way.</li>
+          <li>Winners may need to give tax details (like a W-9 form) before they&apos;re paid. Prizes no one claims within 90 days may be lost.</li>
         </ul>
       </S>
 
       <S id="changes" title="6. Withdrawals, refunds and cancellations">
         <p>
-          Entry fees are refunded under the event&apos;s refund policy, and refunds made before the draw lower the pool. If a division is cancelled before it&apos;s played,
-          the organizer refunds its entry fees and no prizes are paid. If play is stopped partway through, the organizer decides how the pool is split or refunded and
-          announces it.
+          Entry fees are refunded under the event&apos;s refund rules. Refunds made before the draw make the pool smaller. If a division is called off before
+          it&apos;s played, the organizer refunds its entry fees and no prizes are paid. If play stops partway through, the organizer decides how to split or
+          refund the pool, and tells everyone.
         </p>
       </S>
 
       <S id="law" title="7. Laws and taxes">
         <ul>
           <li>
-            Organizers are responsible for making sure prize divisions are allowed where they hold them, and for any registration, bonding, reporting or tax
-            withholding required (including tax forms for prizes above reporting thresholds).
+            Organizers must make sure prize divisions are allowed where they hold them. They must also handle anything the law requires, like permits,
+            bonds, reports, holding back taxes, and tax forms for larger prizes.
           </li>
           <li>Winners are responsible for any taxes on their prizes.</li>
-          <li>Prize divisions are void where prohibited or restricted by law.</li>
+          <li>Prize divisions are void where the law bans or limits them.</li>
         </ul>
       </S>
     </LegalPage>

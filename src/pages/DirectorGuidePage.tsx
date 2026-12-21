@@ -26,9 +26,9 @@ const FAQS: Faq[] = [
     q: "Should I create the tournament under my club or with no club?",
     a: (
       <p>
-        Under a club if you have one. The club&apos;s admins and directors become Tournament Directors automatically, its staff become co-directors, the club&apos;s
-        branding shows on the event, and online payments go to the club&apos;s own Stripe account. With no club, card payments go to the site&apos;s Stripe account and
-        only you (plus anyone you add) can run it.
+        Use your club if you have one. Then the club&apos;s admins and directors run it as Tournament Directors, and its staff help as co-directors. The
+        event shows the club&apos;s colors, and card payments go to the club&apos;s own Stripe account. With no club, card payments go to the site&apos;s Stripe
+        account. Only you and the helpers you add can run it.
       </p>
     ),
   },
@@ -68,8 +68,8 @@ const FAQS: Faq[] = [
     q: "How do I delete a tournament?",
     a: (
       <p>
-        Director › Tournament settings › Delete tournament, then type its name to confirm. It removes every bracket, score and registration and can&apos;t be undone.
-        Once anyone has paid online it can&apos;t be deleted, so their payment records stay; withdraw and refund teams instead.
+        Go to Director › Tournament settings › Delete tournament, and type its name to confirm. This erases every bracket, score and sign-up, and you
+        can&apos;t undo it. Once anyone has paid online, you can&apos;t delete it, so their payment records stay. Withdraw and refund the teams instead.
       </p>
     ),
   },
@@ -93,7 +93,7 @@ const FAQS: Faq[] = [
         <li>The team holds a spot for the hold time you set (48 hours unless you change it).</li>
         <li>The player who registered gets an invite link to send their partner. The partner signs in, accepts and pays their share.</li>
         <li>The team is confirmed once both players have joined and paid.</li>
-        <li>If the hold runs out first, the spot is released, anything paid is refunded, and the next team on the waitlist is offered it.</li>
+        <li>If time runs out first, the team loses the spot and gets back anything they paid. Then the next team on the waitlist gets a chance at it.</li>
       </ul>
     ),
   },
@@ -118,7 +118,7 @@ const FAQS: Faq[] = [
         </li>
         <li>The entry fee is refunded too once the player has no other divisions left.</li>
         <li>You can withdraw any team, with or without a refund.</li>
-        <li>A payment that arrives twice, or after the team withdrew, is refunded automatically.</li>
+        <li>If a team pays twice, or pays after they dropped out, Ordinal refunds it on its own.</li>
       </ul>
     ),
   },
@@ -156,21 +156,21 @@ const FAQS: Faq[] = [
   {
     topic: "Registration and payments",
     q: "How do I export registrations or payments?",
-    a: <p>Director › Dashboard has Registrations CSV and Payments CSV buttons, ready for a spreadsheet.</p>,
+    a: <p>Go to Director › Dashboard. The Registrations CSV and Payments CSV buttons download files that open in any spreadsheet.</p>,
   },
   {
     topic: "Registration and payments",
-    q: "How do prize-money (moneyball) divisions work?",
+    q: "How do prize money (moneyball) divisions work?",
     a: (
       <>
         <p>
-          Any division can pay prize money. A share of its division fees (never the tournament entry fee) builds a pool split between up to three places. Players see
-          the pool when they sign up. Drawing the bracket locks the pool in, and each medal then shows the team&apos;s winnings.
+          Any division can pay prize money. Part of its division fees goes into a prize pool, split among up to three places. The tournament entry fee
+          never goes in. Players see the pool when they sign up. When you draw the bracket, the pool is locked in, and each medal shows what that team won.
         </p>
         <p>
-          Ordinal doesn&apos;t pay winners: you do, usually within 30 days. Prize divisions follow the{" "}
-          <SiteLink to={LEGAL_PATHS.prize}>Prize Division Rules</SiteLink>, and you&apos;re responsible for checking they&apos;re allowed where you hold the event and for
-          any tax forms.
+          Ordinal doesn&apos;t pay winners. You do, usually within 30 days. Prize divisions follow the{" "}
+          <SiteLink to={LEGAL_PATHS.prize}>Prize Division Rules</SiteLink>. It&apos;s up to you to check that prize play is allowed where you hold the event, and
+          to handle any tax forms.
         </p>
       </>
     ),
@@ -182,8 +182,8 @@ const FAQS: Faq[] = [
     q: "Which formats can I run?",
     a: (
       <p>
-        Round robin (once or twice through), single elimination, double elimination, and pools into a single- or double-elimination playoff. Games can be one game or
-        best of 3, to 11, 15 or 21, with different targets for pools and the playoff. Single elimination can add a 3rd-place match.
+        You can run round robin (once or twice through), single elimination, double elimination, or pools that lead into a playoff. Matches can be one game
+        or best of 3. Games go to 11, 15 or 21, and pools and playoffs can use different scores. Single elimination can add a match for 3rd place.
       </p>
     ),
   },
@@ -192,8 +192,8 @@ const FAQS: Faq[] = [
     q: "How do I seed a division?",
     a: (
       <p>
-        In Director › Registration &amp; payments, open the division and auto-seed by team DUPR, team ORS (Ordinal&apos;s own rating), or the higher of the two. The
-        highest combined rating gets seed 1; teams with an unrated player or no partner go last. Use ▲▼ to adjust the order before you draw.
+        In Director › Registration &amp; payments, open the division. Auto-seed by team DUPR, team ORS (Ordinal&apos;s own rating), or the higher of the two.
+        The team with the highest rating gets seed 1. Teams with an unrated player or no partner go last. Use ▲▼ to change the order before you draw.
       </p>
     ),
   },
@@ -202,9 +202,9 @@ const FAQS: Faq[] = [
     q: "What does “Draw bracket” do?",
     a: (
       <p>
-        It turns the division&apos;s confirmed teams, in the seed order shown, into a bracket, and links each player&apos;s account so they can enter their own scores
-        straight away. Unconfirmed and waitlisted teams aren&apos;t included. Drawing also ends refunds if you didn&apos;t set a refund date. A division is drawn only
-        once, so check the seed order before you draw.
+        It puts the division&apos;s confirmed teams into a bracket, in the seed order shown. Each player&apos;s account is linked, so they can enter their own
+        scores right away. Teams that aren&apos;t confirmed or are on the waitlist are left out. If you didn&apos;t set a refund date, drawing also ends refunds.
+        You can only draw a division once, so check the seed order first.
       </p>
     ),
   },
@@ -233,9 +233,9 @@ const FAQS: Faq[] = [
     q: "Will my schedule finish on time?",
     a: (
       <p>
-        Director › Schedule simulator plays the rest of the event forward with the same rules as the dispatcher and shows when the last match should end, how busy
-        each court is and any bracket that can&apos;t finish. Try more courts, different start times, minutes per game or rest, and divisions filling up; nothing
-        changes until you apply it.
+        Open Director › Schedule simulator. It plays out the rest of the event using the same rules as game day. It shows when the last match should end,
+        how busy each court is, and any bracket that can&apos;t finish. Try more courts, new start times, longer or shorter games, more rest, or full
+        divisions. Nothing changes until you apply it.
       </p>
     ),
   },
@@ -246,9 +246,9 @@ const FAQS: Faq[] = [
     q: "How are matches sent to courts?",
     a: (
       <p>
-        With <strong>Automatically send ready matches to free courts</strong> on (Director › Settings), Ordinal calls the best ready match whenever a court frees up:
-        earlier rounds first so every division keeps moving, skipping anyone already on another court or still resting. The Courts page shows why a waiting match is
-        held. You can always send a match to a specific court yourself, move it, or take it off court.
+        Turn on <strong>Automatically send ready matches to free courts</strong> in Director › Settings. Then each time a court opens up, Ordinal calls the
+        best match that&apos;s ready. Earlier rounds go first, so every division keeps moving. It skips anyone who is on another court or still resting. The
+        Courts page shows why a match is waiting. You can still send a match to a court yourself, move it, or take it off.
       </p>
     ),
   },
@@ -262,7 +262,7 @@ const FAQS: Faq[] = [
           Turn on <strong>Require check-in before matches are called</strong> to keep a match off court until everyone in it has checked in. Players with alerts
           on get a reminder, then a last call at your no-show time.
         </li>
-        <li>Leave it off and check-in is just a record; matches are called either way.</li>
+        <li>If you leave it off, check-in is just a record. Matches are called either way.</li>
       </ul>
     ),
   },
@@ -271,8 +271,8 @@ const FAQS: Faq[] = [
     q: "Who enters scores?",
     a: (
       <p>
-        Players enter their own. The other team confirms or disputes it, and it confirms itself after the auto-confirm time you set (Director › Settings). Anything
-        you or a co-director enters is final straight away.
+        Players enter their own. The other team confirms it or disputes it. If they don&apos;t answer, it confirms itself after the time you set in Director ›
+        Settings. Any score you or a co-director enters is final right away.
       </p>
     ),
   },
@@ -281,8 +281,9 @@ const FAQS: Faq[] = [
     q: "A score is wrong or disputed. What do I do?",
     a: (
       <p>
-        Disputes show at the top of the Director page under <strong>Needs you</strong>. Enter the right score on the match; it&apos;s final. If a correction changes who
-        advanced, Ordinal re-works the bracket after it and flags any later scores that no longer fit as <strong>Needs fixing</strong>, rather than guessing.
+        Disputes show at the top of the Director page under <strong>Needs you</strong>. Enter the right score on the match, and it&apos;s final. If your fix
+        changes who moved on, Ordinal redoes the rest of the bracket. Any later scores that no longer fit are marked <strong>Needs fixing</strong>, so you
+        can check them. Ordinal doesn&apos;t guess.
       </p>
     ),
   },
@@ -317,8 +318,8 @@ const FAQS: Faq[] = [
     q: "What is a claim code?",
     a: (
       <p>
-        A code per player (Director › Players and claim codes) that links a player in a bracket to their Ordinal account. Players who registered through Ordinal are
-        linked automatically when you draw, so claim codes are mainly for brackets you typed in yourself.
+        Each player has a code, listed in Director › Players and claim codes. It links a player in a bracket to their Ordinal account. Players who signed up
+        through Ordinal are linked on their own when you draw. So you mostly need claim codes for brackets you typed in yourself.
       </p>
     ),
   },
@@ -359,8 +360,9 @@ const FAQS: Faq[] = [
     q: "What's the difference between a Tournament Director and a co-director?",
     a: (
       <p>
-        Co-directors run the day: scores, courts, brackets, start times, check-in, desk payments, drawing brackets and claim codes. Tournament Directors can also
-        delete brackets, change the tournament&apos;s details, set up registration and fees, issue refunds, add co-directors and delete the tournament.
+        Co-directors run game day. They handle scores, courts, brackets, start times, check-in, desk payments, drawing brackets and claim codes. Tournament
+        Directors can do all that too. They can also delete brackets, change the tournament&apos;s details, set up sign-ups and fees, give refunds, add
+        co-directors and delete the tournament.
       </p>
     ),
   },
@@ -369,8 +371,8 @@ const FAQS: Faq[] = [
     q: "How do I add a co-director?",
     a: (
       <p>
-        Director › Tournament settings › Staff: enter the email of their Ordinal account. They need to sign up first. Only the site owner can add another Tournament
-        Director to a tournament without a club; for a club&apos;s tournament, make them a club admin or director instead.
+        Go to Director › Tournament settings › Staff, and enter the email they use for Ordinal. They need to sign up first. To add another Tournament
+        Director to a tournament with no club, ask the site owner. For a club&apos;s tournament, make them a club admin or director instead.
       </p>
     ),
   },
@@ -379,8 +381,8 @@ const FAQS: Faq[] = [
     q: "Why start a club?",
     a: (
       <p>
-        A club runs tournaments together: invite directors and staff once and they can run every event the club hosts, the club&apos;s colors and tagline brand each
-        event, players can follow the club to hear when registration opens, and the club takes payments into its own Stripe account.
+        A club lets a group run tournaments together. Invite your directors and staff once, and they can help run every event the club hosts. Each event
+        shows the club&apos;s colors and tagline. Players can follow the club to hear when sign-ups open. And the club gets paid into its own Stripe account.
       </p>
     ),
   },

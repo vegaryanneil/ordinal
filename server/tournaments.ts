@@ -720,7 +720,7 @@ export function claimPlayer(db: DB, tournamentId: string, userId: string, code: 
   if (!row) throw new HttpError(400, "That claim code doesn't match any player in this tournament.");
   if (row.user_id && row.user_id !== userId) throw new HttpError(409, "That player is already linked to another account. Ask the director for help.");
   const current = linkedPlayerId(db, tournamentId, userId);
-  if (current && current !== row.player_id) throw new HttpError(409, "Your account is already linked to a different player in this tournament.");
+  if (current && current !== row.player_id) throw new HttpError(409, "Your account is already tied to another player in this tournament.");
   linkPlayer(db, tournamentId, row.player_id, userId);
   return row.player_id;
 }

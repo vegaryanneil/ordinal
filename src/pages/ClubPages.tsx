@@ -578,12 +578,12 @@ function PayoutsCard({ slug, name }: { slug: string; name: string }) {
             )}
             {params.get("payouts") === "retry" && <p className="note">That setup link expired. Continue setup to get a new one.</p>}
             {p.state !== "ready" && (
-              <p className="muted small">Until this is done, players in the club&apos;s tournaments can&apos;t pay online; directors can still mark desk payments.</p>
+              <p className="muted small">Until this is done, players in the club&apos;s tournaments can&apos;t pay online. Directors can still take payments at the desk.</p>
             )}
             {p.state === "ready" && !p.payoutsEnabled && <p className="note">Payments work, but Stripe needs more details before it can send money to the bank.</p>}
             <p className="muted small">
-              Ordinal&apos;s fee is {fee} per player per tournament, taken from the first payment each player makes. Refunds return the player&apos;s money from the
-              club&apos;s balance, and Ordinal&apos;s fee is refunded in proportion.
+              Ordinal&apos;s fee is {fee} per player for each tournament. It comes out of the first payment each player makes. Refunds come out of the
+              club&apos;s balance. When a player gets money back, Ordinal gives back the same share of its fee.
             </p>
             {error && <p className="note error" role="alert">{error}</p>}
             <div className="row gap">

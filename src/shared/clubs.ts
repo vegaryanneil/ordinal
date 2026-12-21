@@ -11,9 +11,9 @@ export const CLUB_ROLE_LABELS: Record<ClubRole, string> = {
 };
 
 export const CLUB_ROLE_HELP: Record<ClubRole, string> = {
-  admin: "Club settings, branding, members and invites. Tournament Director on every club tournament.",
+  admin: "Runs the club: settings, colors, members and invites. Tournament Director of every club tournament.",
   director: "Creates and runs the club's tournaments as Tournament Director.",
-  staff: "Co-Tournament Director on every club tournament: scores, courts and the registration desk.",
+  staff: "Helps run every club tournament as Co-Tournament Director: scores, courts and the front desk.",
 };
 
 export const CLUB_COLORS = ["#2f47c9", "#0f766e", "#15803d", "#b45309", "#c2410c", "#be123c", "#7e22ce", "#334155"];

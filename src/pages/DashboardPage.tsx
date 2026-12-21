@@ -482,7 +482,7 @@ export function DashboardPage() {
       <div className="dash-grid-2">
         <ChartCard
           title="Sign-ups"
-          help="Teams registered (including ones that later withdrew)."
+          help="Teams that signed up, including ones that later dropped out."
           events={signups}
           format={count}
           now={now}

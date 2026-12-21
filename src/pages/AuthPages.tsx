@@ -83,7 +83,7 @@ export function LoginPage() {
         </button>
         <p className="muted small">Browse tournaments, brackets and live scores. You&apos;ll need an account to register, follow players or run a tournament.</p>
         <p className="muted small">
-          By continuing, you agree to the <Link to={LEGAL_PATHS.terms}>Terms of Service</Link> and <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>.
+          If you go on, you agree to the <Link to={LEGAL_PATHS.terms}>Terms of Service</Link> and <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>.
         </p>
       </div>
     </section>

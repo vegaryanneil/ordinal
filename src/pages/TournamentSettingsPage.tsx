@@ -92,8 +92,8 @@ export function TournamentSettingsPage() {
       <h2 className="section-title">Staff</h2>
       <div className="card form">
         <p className="muted small">
-          <strong>Tournament Directors</strong> control everything here, including fees, refunds and co-directors; only the site owner can add or
-          remove them. <strong>Co-Tournament Directors</strong> run the day: scores, courts, brackets and check-in.
+          <strong>Tournament Directors</strong> control everything here, like fees, refunds and helpers. Only the site owner can add or remove
+          them. <strong>Co-Tournament Directors</strong> run game day: scores, courts, brackets and check-in.
         </p>
         {directors === null ? (
           <Loading inline label="Loading directors…" />
