@@ -499,7 +499,9 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
               <th>Team</th>
               <th title={`Combined ${SEED_LABELS[seedBy]}`}>{d.teamSize === 2 ? "Total" : "Rating"}</th>
               <th>Status</th>
-              <th />
+              <th>
+                <span className="visually-hidden">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>

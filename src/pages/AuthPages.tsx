@@ -158,8 +158,8 @@ export function SignupPage() {
             <strong>Text me court calls and tournament updates.</strong> I agree to get automated texts from Ordinal Match Alerts at this number: when I&apos;m
             called to a court, my match results and what&apos;s next, and waitlist spots for my team. Usually a few texts per match I play. Message and data
             rates may apply. Reply STOP to opt out, HELP for help. Consent isn&apos;t a condition of any purchase. See the{" "}
-            <Link to={LEGAL_PATHS.texts} target="_blank">
-              Text Message Terms
+            <Link to={LEGAL_PATHS.texts} target="_blank" rel="noopener">
+              Text Message Terms<span className="visually-hidden"> (opens in a new tab)</span>
             </Link>
             .
           </span>
@@ -174,12 +174,12 @@ export function SignupPage() {
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
           <span>
             I agree to the{" "}
-            <Link to={LEGAL_PATHS.terms} target="_blank">
-              Terms of Service
+            <Link to={LEGAL_PATHS.terms} target="_blank" rel="noopener">
+              Terms of Service<span className="visually-hidden"> (opens in a new tab)</span>
             </Link>{" "}
             and have read the{" "}
-            <Link to={LEGAL_PATHS.privacy} target="_blank">
-              Privacy Policy
+            <Link to={LEGAL_PATHS.privacy} target="_blank" rel="noopener">
+              Privacy Policy<span className="visually-hidden"> (opens in a new tab)</span>
             </Link>
             . I&apos;m at least {LEGAL.minAge}, and if I&apos;m under 18, a parent or guardian has agreed too.
           </span>

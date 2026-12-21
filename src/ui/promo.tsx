@@ -12,7 +12,7 @@ export function FlyerCard({ flyer, tournament, compact = false }: { flyer: Tourn
         </a>
         <figcaption className="muted small">
           <a href={url} target="_blank" rel="noopener">
-            Open full size
+            Open full size<span className="visually-hidden"> (opens in a new tab)</span>
           </a>
           {" · "}
           <a href={url} download={flyer.name}>
@@ -31,7 +31,7 @@ export function FlyerCard({ flyer, tournament, compact = false }: { flyer: Tourn
         <span className="muted small"> · PDF, {formatBytes(flyer.size)}</span>
         <p className="row gap flyer-actions">
           <a className="btn small primary" href={url} target="_blank" rel="noopener">
-            Open flyer
+            Open flyer<span className="visually-hidden"> (opens in a new tab)</span>
           </a>
           <a className="btn small" href={url} download={flyer.name}>
             Download

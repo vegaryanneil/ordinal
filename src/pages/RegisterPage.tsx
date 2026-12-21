@@ -520,7 +520,7 @@ function DivisionCard({
       </div>
       <EligibilityLine rules={d.eligibility} />
       <PrizeLine prize={d.prize} currency={currency} drawn={d.status === "drawn"} />
-      <div className="reg-capacity" aria-label={`${d.teams.length} of ${d.maxTeams} spots taken`}>
+      <div className="reg-capacity" role="img" aria-label={`${d.teams.length} of ${d.maxTeams} spots taken`}>
         <div style={{ width: `${Math.min(100, (d.teams.length / d.maxTeams) * 100)}%` }} />
       </div>
       <p className="small">

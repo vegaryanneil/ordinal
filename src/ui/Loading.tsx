@@ -1,20 +1,19 @@
 import { useState } from "react";
+import { BallHoles } from "./Logo";
 
-// Ordinal's loading indicator: the logo's "O" draws itself while the little
-// º bounces like a ball. People who ask for reduced motion get a still mark.
-
+// Ordinal's loading indicator: the ball in the logo bounces on its bar, and
+// the bar's shadow breathes with it. People who ask for reduced motion get a still mark.
 const LINES = ["Warming up the courts…", "Setting the lineup…", "Calling the next match…", "Checking the scoreboard…", "Grabbing the paddles…", "Chalking the lines…"];
 
 export function LoadingMark({ size = 56 }: { size?: number }) {
   return (
     <svg className="loading-mark" width={size} height={size} viewBox="0 0 512 512" aria-hidden focusable="false">
-      <rect width="512" height="512" rx="120" fill="var(--brand, #2f47c9)" />
-      <circle className="loading-ring-track" cx="226" cy="282" r="118" fill="none" stroke="#fff" strokeOpacity="0.22" strokeWidth="52" />
-      <circle className="loading-ring" cx="226" cy="282" r="118" fill="none" stroke="#fff" strokeWidth="52" strokeLinecap="round" pathLength="100" />
+      <rect width="512" height="512" rx="116" fill="var(--brand, #0f5a43)" />
+      <rect className="loading-bar" x="132" y="384" width="248" height="46" rx="23" fill="var(--volt, #d9f24a)" />
       <g className="loading-ball">
-        <circle cx="378" cy="146" r="38" fill="none" stroke="#fff" strokeWidth="24" />
+        <circle cx="256" cy="212" r="134" fill="var(--volt, #d9f24a)" />
+        <BallHoles fill="var(--brand, #0f5a43)" small={size < 40} />
       </g>
-      <rect x="336" y="208" width="84" height="24" rx="12" fill="#fff" />
     </svg>
   );
 }

@@ -106,12 +106,12 @@ function layout(l: Layout): Email {
         .join("")}${l.total ? `<tr><td style="padding:8px 0;font-weight:700">${esc(l.total[0])}</td><td style="padding:8px 0;text-align:right;font-weight:700">${esc(l.total[1])}</td></tr>` : ""}</table>`
     : "";
   const button = l.button
-    ? `<p style="margin:20px 0"><a href="${esc(l.button.url)}" style="background:#2f47c9;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block;font-weight:600">${esc(l.button.label)}</a></p>
+    ? `<p style="margin:20px 0"><a href="${esc(l.button.url)}" style="background:#0f5a43;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block;font-weight:600">${esc(l.button.label)}</a></p>
        <p style="margin:0 0 14px;font-size:13px;color:#6b7280">Or paste this link into your browser:<br><span style="word-break:break-all">${esc(l.button.url)}</span></p>`
     : "";
-  const html = `<!DOCTYPE html><html><body style="margin:0;background:#f5f6f8;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111827">
+  const html = `<!DOCTYPE html><html><body style="margin:0;background:#f5f7f2;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0b1f1a">
 <div style="max-width:520px;margin:0 auto;padding:24px">
-<div style="font-weight:700;font-size:18px;letter-spacing:-0.02em;margin-bottom:16px;display:flex;align-items:center;gap:8px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;background:#2f47c9;color:#fff;text-align:center;line-height:24px;font-size:14px">O</span>Ordinal</div>
+<div style="font-weight:700;font-size:18px;letter-spacing:-0.02em;margin-bottom:16px;display:flex;align-items:center;gap:8px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;background:#0f5a43;color:#d9f24a;text-align:center;line-height:24px;font-size:14px">&#186;</span>ordinal</div>
 <div style="background:#fff;border-radius:12px;padding:24px">
 <h1 style="font-size:20px;margin:0 0 16px">${esc(l.heading)}</h1>
 ${l.lines.map(p).join("\n")}${rows}${button}

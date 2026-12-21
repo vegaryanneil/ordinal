@@ -145,12 +145,12 @@ export function MatchNotificationsCard() {
             <span>
               I agree to get automated texts from Ordinal Match Alerts at this number: when I&apos;m called to a court, my match results and what&apos;s next, and waitlist spots for my team. Usually a few texts per
               match I play. Message and data rates may apply. Reply STOP to opt out, HELP for help. Consent isn&apos;t a condition of any purchase. See the{" "}
-              <Link to={LEGAL_PATHS.texts} target="_blank">
-                Text Message Terms
+              <Link to={LEGAL_PATHS.texts} target="_blank" rel="noopener">
+                Text Message Terms<span className="visually-hidden"> (opens in a new tab)</span>
               </Link>{" "}
               and{" "}
-              <Link to={LEGAL_PATHS.privacy} target="_blank">
-                Privacy Policy
+              <Link to={LEGAL_PATHS.privacy} target="_blank" rel="noopener">
+                Privacy Policy<span className="visually-hidden"> (opens in a new tab)</span>
               </Link>
               .
             </span>

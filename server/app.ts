@@ -45,6 +45,8 @@ import {
   updateClub,
 } from "./clubs";
 import { CLUB_ROLE_LABELS } from "../src/shared/clubs";
+import { maskEmail, securityLog } from "./securityLog";
+import { passwordProblem } from "./passwordPolicy";
 import type { DB } from "./db";
 import { listNoShows, trackNoShows } from "./noShows";
 import { clubPayouts, dashboardLink, finishTestOnboarding, startOnboarding } from "./payouts";
@@ -123,7 +125,20 @@ export class Hub {
   /** Who may watch live updates (set by createApp: signed in or a guest). */
   allow?: (req: IncomingMessage) => boolean;
   attach(server: Server) {
-    const wss = new WebSocketServer({ server, path: "/api/ws", maxPayload: 1024 });
+    // Cross-site WebSocket hijacking: a browser always sends Origin on a socket
+    // handshake, so refuse any page that isn't this site (OWASP A01).
+    const wss = new WebSocketServer({
+      server,
+      path: "/api/ws",
+      maxPayload: 1024,
+      verifyClient: ({ req }: { req: IncomingMessage }) => {
+        const origin = req.headers.origin;
+        if (!origin) return true; // not a browser (load tests, monitoring)
+        if (sameSiteOrigin(origin, req.headers.host)) return true;
+        securityLog("socket_origin_blocked", { origin: String(origin), ip: this.clientIp(req) });
+        return false;
+      },
+    });
     wss.on("connection", (ws, req: IncomingMessage) => {
       if (this.allow && !this.allow(req)) return ws.close(1008, "Sign in or continue as a guest");
       const url = new URL(req.url ?? "", "http://x");
@@ -180,13 +195,32 @@ export class Hub {
 
 }
 
+/** True when an Origin header names this same site (scheme-agnostic host match). */
+export function sameSiteOrigin(origin: string, host: string | undefined): boolean {
+  try {
+    return !!host && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Headers on every response (API and, in production, the web app itself).
  * The CSP allows only this site's own scripts, so an injected <script> or an
  * inline event handler won't run. Payment and onboarding pages are reached by
  * redirect, which the CSP doesn't restrict.
  */
-export function securityHeaders(https: boolean): Record<string, string> {
+export function securityHeaders(https: boolean, publicUrl?: string): Record<string, string> {
+  // Live updates only ever connect back to this site. With a known public
+  // address the socket is pinned to it; local development allows any ws: host.
+  let sockets = "ws: wss:";
+  if (publicUrl) {
+    try {
+      sockets = `wss://${new URL(publicUrl).host}`;
+    } catch {
+      /* keep the development default */
+    }
+  }
   const csp = [
     "default-src 'self'",
     "script-src 'self'",
@@ -195,21 +229,26 @@ export function securityHeaders(https: boolean): Record<string, string> {
     "img-src 'self' data:",
     "font-src 'self'",
     // Live updates use a WebSocket back to this same site.
-    "connect-src 'self' ws: wss:",
+    `connect-src 'self' ${sockets}`,
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    ...(https ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
   return {
     "Content-Security-Policy": csp,
     "X-Frame-Options": "DENY", // older browsers that ignore frame-ancestors
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=()",
     "Cross-Origin-Opener-Policy": "same-origin",
+    // Other sites can't embed this site's API answers, images or files (Spectre-style leaks).
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "X-Permitted-Cross-Domain-Policies": "none",
+    "Origin-Agent-Cluster": "?1",
     ...(https ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" } : {}),
   };
 }
@@ -298,7 +337,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.disable("x-powered-by");
   if (opts.trustProxy) app.set("trust proxy", 1); // exactly one proxy hop; don't trust client-supplied chains
   app.use((_req, res, next) => {
-    for (const [k, v] of Object.entries(securityHeaders(!!opts.secureCookies))) res.setHeader(k, v);
+    for (const [k, v] of Object.entries(securityHeaders(!!opts.secureCookies, opts.secureCookies ? opts.publicUrl : undefined))) res.setHeader(k, v);
     next();
   });
   // One address for the site: visits to www. or the old address move to the main one, keeping the path.
@@ -355,13 +394,14 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     if (req.method === "GET" || req.method === "HEAD") return next();
     const upload = UPLOAD_PATH.test(req.path) && !!req.is(UPLOAD_TYPES);
     if (!upload && !req.is("application/json")) return res.status(415).json({ ok: false, error: "Send JSON." });
+    // Modern browsers label every request with where it came from; a write from
+    // another site is refused even if it somehow arrives without an Origin header.
+    const fetchSite = req.headers["sec-fetch-site"];
     const origin = req.headers.origin;
-    if (origin) {
-      try {
-        if (new URL(origin).host !== req.headers.host) return res.status(403).json({ ok: false, error: "Cross-site request blocked." });
-      } catch {
-        return res.status(403).json({ ok: false, error: "Bad origin." });
-      }
+    const crossSite = fetchSite === "cross-site" || (!!origin && !sameSiteOrigin(origin, req.headers.host));
+    if (crossSite) {
+      securityLog("csrf_blocked", { path: req.path, origin: origin ? String(origin) : undefined, fetchSite: fetchSite ? String(fetchSite) : undefined, ip: req.ip });
+      return res.status(403).json({ ok: false, error: "Cross-site request blocked." });
     }
     next();
   });
@@ -394,7 +434,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     if (gender != null && gender !== "" && gender !== "male" && gender !== "female") return res.status(400).json({ ok: false, error: "Choose male, female or prefer not to say." });
     if (![email, name, password].every((v) => typeof v === "string")) return res.status(400).json({ ok: false, error: "Invalid request." });
     if (acceptTerms !== true) return res.status(400).json({ ok: false, error: "Tick the box to agree to the Terms of Service and Privacy Policy." });
-    if (!signupLimiter.allow(req.ip ?? "")) return res.status(429).json({ ok: false, error: "Too many new accounts from this network. Try again in an hour." });
+    if (!signupLimiter.allow(req.ip ?? "")) return securityLog("signup_rate_limited", { ip: req.ip }), res.status(429).json({ ok: false, error: "Too many new accounts from this network. Try again in an hour." });
     const err = validateSignup(email, name, password);
     if (err) return res.status(400).json({ ok: false, error: err });
     // Reserved for the seeded demo accounts, which are marked as confirmed on start.
@@ -424,11 +464,17 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.post("/api/auth/login", async (req: Req, res) => {
     const { email = "", password = "" } = req.body ?? {};
     if (typeof email !== "string" || typeof password !== "string") return res.status(400).json({ ok: false, error: "Invalid request." });
-    if (!limiter.allow(`${req.ip}|${email.toLowerCase()}`) || !loginIpLimiter.allow(req.ip ?? "")) return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
+    if (!limiter.allow(`${req.ip}|${email.toLowerCase()}`) || !loginIpLimiter.allow(req.ip ?? ""))
+      return securityLog("login_rate_limited", { ip: req.ip, email: maskEmail(email) }), res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
     const row = findUserByEmail(db, email);
     // Always run a hash so response time doesn't reveal whether the email exists.
     const ok = row ? await verifyPassword(password, row.password_hash) : (await verifyPassword(password, "scrypt$AAAA$AAAA"), false);
-    if (!row || !ok) return res.status(401).json({ ok: false, error: "Email or password is incorrect." });
+    if (!row || !ok) {
+      securityLog("login_failed", { ip: req.ip, email: maskEmail(email), known: row ? 1 : 0 });
+      return res.status(401).json({ ok: false, error: "Email or password is incorrect." });
+    }
+    // A fresh session on every sign-in; any session this browser already had ends (no session fixation).
+    deleteSession(db, req.sessionToken);
     const { token, maxAgeMs } = createSession(db, row.id);
     setSessionCookie(res, token, maxAgeMs);
     res.json({ ok: true, user: { id: row.id, email: row.email, name: row.name } });
@@ -469,9 +515,9 @@ export function createApp(db: DB, opts: AppOptions = {}) {
 
   app.post("/api/auth/reset", async (req: Req, res) => {
     const { token, password } = req.body ?? {};
-    if (typeof password !== "string" || password.length < 8 || password.length > 200)
-      return res.status(400).json({ ok: false, error: "Passwords need at least 8 characters." });
-    if (!limiter.allow(`${req.ip}|reset`)) return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
+    const pwErr = passwordProblem(password);
+    if (pwErr) return res.status(400).json({ ok: false, error: pwErr });
+    if (!limiter.allow(`${req.ip}|reset`)) return securityLog("reset_rate_limited", { ip: req.ip }), res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
     const t = consumeEmailToken(db, token, "reset");
     if (!t) return res.status(400).json({ ok: false, error: "This reset link has expired or was already used. Ask for a new one." });
     await setPassword(db, t.userId, password); // also signs out every other device
@@ -765,7 +811,8 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   // ---- Site owner: users and their roles ----
   const ownerOnly = (req: Req, res: Response) => {
     if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." }), false;
-    if (siteRoleOf(db, req.user.id) !== "owner") return res.status(403).json({ ok: false, error: "Only the site owner can do that." }), false;
+    if (siteRoleOf(db, req.user.id) !== "owner")
+      return securityLog("owner_only_refused", { path: req.path, ip: req.ip }), res.status(403).json({ ok: false, error: "Only the site owner can do that." }), false;
     return true;
   };
   app.get("/api/admin/users", (req: Req, res) => {

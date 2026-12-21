@@ -21,6 +21,8 @@ export function HomePage() {
 
   return (
     <section>
+      {/* Every page needs one main heading; signed-in players see a greeting instead. */}
+      {!me && <h1 className="visually-hidden">{state.name}: live matches and brackets</h1>}
       {me && (
         <div className="card hero">
           <h1>Hi {state.players[me].name.split(" ")[0]}</h1>

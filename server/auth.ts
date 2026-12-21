@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import type { PublicUser } from "../src/shared/api";
 import type { DB } from "./db";
+import { passwordProblem } from "./passwordPolicy";
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -33,8 +34,7 @@ export function normalizeEmail(email: string) {
 export function validateSignup(email: string, name: string, password: string): string | null {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return "Enter a valid email address.";
   if (!name.trim() || name.length > 80) return "Enter your name (up to 80 characters).";
-  if (password.length < 8 || password.length > 200) return "Passwords need at least 8 characters.";
-  return null;
+  return passwordProblem(password, { email, name });
 }
 
 export async function createUser(db: DB, email: string, name: string, password: string): Promise<PublicUser> {

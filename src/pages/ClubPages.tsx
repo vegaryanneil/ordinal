@@ -73,17 +73,20 @@ function BrandFields({ value, onChange }: { value: { name: string; tagline: stri
 
 function SignInFirst({ what }: { what: string }) {
   const location = useLocation();
+  // A clear next step instead of a dead end: say why, and offer both ways in.
   return (
-    <p className="empty">
-      <Link to="/login" state={{ from: location.pathname }}>
-        Sign in
-      </Link>{" "}
-      or{" "}
-      <Link to="/signup" state={{ from: location.pathname }}>
-        create an account
-      </Link>{" "}
-      to {what}.
-    </p>
+    <section className="card sign-in-first" aria-labelledby="sign-in-first">
+      <h1 id="sign-in-first">Sign in to {what}</h1>
+      <p className="muted">You need a free Ordinal account to {what}. It takes about a minute.</p>
+      <div className="row gap wrap">
+        <Link to="/signup" state={{ from: location.pathname }} className="btn primary">
+          Create a free account
+        </Link>
+        <Link to="/login" state={{ from: location.pathname }} className="btn">
+          Sign in
+        </Link>
+      </div>
+    </section>
   );
 }
 

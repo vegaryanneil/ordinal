@@ -330,7 +330,7 @@ function SiteLayout() {
     <div className="app">
       <header className="topbar">
         <div className="topbar-row">
-          <SiteLink to="/" className="brand" aria-label="Ordinal home">
+          <SiteLink to="/" className="brand" aria-label="Ordinal Pickleball home">
             <Wordmark />
           </SiteLink>
           <div className="account site-account">

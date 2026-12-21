@@ -99,6 +99,22 @@ function CourtCallPreview() {
 
 const STEPS = HOST_STEPS;
 
+/** Line icons for the player features (court call, live bracket, partner, profile), drawn to match the logo. */
+function FeatureIcon({ index }: { index: number }) {
+  const common = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const paths = [
+    // A bell: you're up
+    <g key="0" {...common}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z" /><path d="M10 20a2 2 0 0 0 4 0" /></g>,
+    // A bracket
+    <g key="1" {...common}><path d="M3 5h5v6H3M3 13h5v6H3M8 8h4v8H8M12 12h4" /><circle cx="19" cy="12" r="2.5" /></g>,
+    // Two players
+    <g key="2" {...common}><circle cx="8" cy="8" r="3" /><circle cx="16" cy="8" r="3" /><path d="M3 20a5 5 0 0 1 10 0M11 20a5 5 0 0 1 10 0" /></g>,
+    // A medal
+    <g key="3" {...common}><path d="M8 3l4 6 4-6" /><circle cx="12" cy="15" r="6" /><path d="M12 12.5l.9 1.8 2 .3-1.45 1.4.35 2-1.8-1-1.8 1 .35-2L9.1 14.6l2-.3Z" /></g>,
+  ];
+  return <svg viewBox="0 0 24 24" focusable="false">{paths[index % paths.length]}</svg>;
+}
+
 export function LandingPage() {
   const { user } = useSession();
   const signedIn = !!user;
@@ -118,7 +134,7 @@ export function LandingPage() {
     <div className="lp">
       <header className="lp-header">
         <div className="lp-wrap lp-header-row">
-          <SiteLink to="/" className="brand" aria-label="Ordinal home">
+          <SiteLink to="/" className="brand" aria-label="Ordinal Pickleball home">
             <Wordmark />
           </SiteLink>
           <nav className="lp-nav" aria-label="Main">
@@ -147,7 +163,9 @@ export function LandingPage() {
           <div className="lp-wrap lp-hero-grid">
             <div className="lp-hero-copy">
               <p className="lp-eyebrow">Pickleball tournaments</p>
-              <h1>Less waiting around. More pickleball.</h1>
+              <h1>
+                Less waiting around. <em>More pickleball.</em>
+              </h1>
               <p className="lp-lede">
                 Ordinal runs the whole tournament: sign-ups, brackets, court calls and live scores. Players always know when and where they&apos;re
                 playing, and directors get their Saturday back.
@@ -175,10 +193,10 @@ export function LandingPage() {
             <p className="lp-eyebrow">For players</p>
             <h2 id="lp-players">Spend the day playing, not checking the board.</h2>
             <ul className="lp-features lp-features-4">
-              {PLAYER_FEATURES.map((f) => (
+              {PLAYER_FEATURES.map((f, i) => (
                 <li key={f.title} className="lp-feature">
                   <span className="lp-feature-icon" aria-hidden="true">
-                    {f.icon}
+                    <FeatureIcon index={i} />
                   </span>
                   <h3>{f.title}</h3>
                   <p>{f.body}</p>

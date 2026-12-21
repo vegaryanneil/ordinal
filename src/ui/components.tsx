@@ -420,7 +420,9 @@ export function ScoreDialog({
           <table className="score-table">
             <thead>
               <tr>
-                <th />
+                <th>
+                  <span className="visually-hidden">Team</span>
+                </th>
                 {rows.map((_, i) => (
                   <th key={i}>Game {i + 1}</th>
                 ))}
