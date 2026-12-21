@@ -271,7 +271,7 @@ function AlertsCard() {
               : "Get a notification when someone you follow is called to a court or finishes a match, even with the site closed. No account needed."}
         </p>
         {alerts !== "blocked" && (
-          <label className="check small signup-alerts-check">
+          <label className="small signup-alerts-check">
             <input type="checkbox" checked={signupAlerts} onChange={(e) => setSignupAlerts(e.target.checked)} />
             Also alert me when new teams or players sign up for brackets I follow
           </label>

@@ -307,7 +307,7 @@ export function SimulatorPage() {
           <button type="button" className="btn ghost" disabled={!dirty || busy} onClick={reset}>
             Reset
           </button>
-          {!dirty && <span className="muted small">Change something above to compare it with the current plan.</span>}
+          {!dirty && <span className="muted small sim-hint">Change something above to compare it with the current plan.</span>}
         </div>
       </div>
 

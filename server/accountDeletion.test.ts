@@ -49,7 +49,7 @@ describe("account deletion", () => {
     const pat = await createUser(db, "pat@example.test", "Pat Player", PW);
     createTournament(db, addPlayers(emptyTournament({ id: "past", name: "Past Cup", venue: "", dates: "", courts: 1 }), [{ id: "p1", name: "Pat P." }]));
     linkPlayer(db, "past", "p1", pat.id);
-    db.prepare("UPDATE users SET phone = '+15555550100', birth_date = '1990-01-01' WHERE id = ?").run(pat.id);
+    db.prepare("UPDATE users SET phone = '+15555550100', phone_verified_at = 1, birth_date = '1990-01-01', gender = 'female' WHERE id = ?").run(pat.id);
 
     const cookie = await login("pat@example.test");
     expect((await req(cookie, "GET", "/api/account/deletion")).json).toEqual({ ok: true, blockers: [] });
@@ -57,8 +57,8 @@ describe("account deletion", () => {
     const del = await req(cookie, "POST", "/api/account/delete", { password: PW });
     expect(del.status).toBe(200);
 
-    const row = db.prepare("SELECT name, email, phone, birth_date, password_hash, deleted_at FROM users WHERE id = ?").get(pat.id) as Record<string, unknown>;
-    expect(row).toMatchObject({ name: "Deleted account", phone: null, birth_date: null, password_hash: "" });
+    const row = db.prepare("SELECT name, email, phone, phone_verified_at, birth_date, gender, password_hash, deleted_at FROM users WHERE id = ?").get(pat.id) as Record<string, unknown>;
+    expect(row).toMatchObject({ name: "Deleted account", phone: null, phone_verified_at: null, birth_date: null, gender: null, password_hash: "" });
     expect(row.email).not.toContain("pat@");
     expect(row.deleted_at).toBeGreaterThan(0);
     // Signed out everywhere, can't sign back in, and the email is free again.

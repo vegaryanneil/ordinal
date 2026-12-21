@@ -98,6 +98,8 @@ export function SignupPage() {
   const tournamentId = /^\/t\/([^/?#]+)/.exec(returnTo)?.[1];
   const [form, setForm] = useState({ name: "", email: "", password: "", claimCode: "" });
   const [gender, setGender] = useState<"male" | "female" | "">("");
+  const [phone, setPhone] = useState("");
+  const [textAlerts, setTextAlerts] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -111,7 +113,7 @@ export function SignupPage() {
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
-          const input = { ...form, gender, acceptTerms: agreed };
+          const input = { ...form, gender, phone, textAlerts: textAlerts && !!phone.trim(), acceptTerms: agreed };
           const res = await signup(tournamentId ? { ...input, tournamentId: decodeURIComponent(tournamentId) } : { ...input, claimCode: "" });
           setBusy(false);
           if (!res.ok) return setError(res.error);
@@ -145,6 +147,24 @@ export function SignupPage() {
             Used only to point you to men&apos;s, women&apos;s and mixed divisions. You can still enter any division. You can change this later on your Account page.
           </span>
         </label>
+        <label>
+          Mobile number (optional for now)
+          <input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(555) 123-4567" />
+          <span className="muted small">You&apos;ll need one to sign up for events, so the tournament director can reach you.</span>
+        </label>
+        <label className="toggle terms-agree small">
+          <input type="checkbox" checked={textAlerts && !!phone.trim()} disabled={!phone.trim()} onChange={(e) => setTextAlerts(e.target.checked)} />
+          <span>
+            <strong>Text me court calls and tournament updates.</strong> I agree to get automated texts from Ordinal Match Alerts at this number: when I&apos;m
+            called to a court, my match results and what&apos;s next, and waitlist spots for my team. Usually a few texts per match I play. Message and data
+            rates may apply. Reply STOP to opt out, HELP for help. Consent isn&apos;t a condition of any purchase. See the{" "}
+            <Link to={LEGAL_PATHS.texts} target="_blank">
+              Text Message Terms
+            </Link>
+            .
+          </span>
+        </label>
+        {textAlerts && phone.trim() && <p className="muted small">We&apos;ll text you a code to confirm your number. Enter it on your Account page to start texts.</p>}
         {tournamentId && <label>
           Player claim code (optional)
           <input value={form.claimCode} onChange={set("claimCode")} placeholder="e.g. K7QM-3XPD" autoCapitalize="characters" />

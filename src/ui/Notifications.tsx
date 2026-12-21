@@ -18,7 +18,12 @@ export function MatchNotificationsCard() {
   const [addingPhone, setAddingPhone] = useState(false);
 
   useEffect(() => {
-    api<Res>("GET", "/api/notify").then(({ data }) => data.ok && setS(data.settings));
+    api<Res>("GET", "/api/notify").then(({ data }) => {
+      if (!data.ok) return;
+      setS(data.settings);
+      // A number from the sign-up form that isn't confirmed yet: start the form with it.
+      if (data.settings.sms.phone && !data.settings.sms.phoneConfirmed) setPhone(data.settings.sms.phone);
+    });
   }, []);
   if (!s) return null;
 
@@ -38,6 +43,8 @@ export function MatchNotificationsCard() {
   };
 
   const smsOff = !s.sms.available;
+  const confirmed = s.sms.phoneConfirmed ? s.sms.phone : null;
+  const unconfirmed = s.sms.phone && !s.sms.phoneConfirmed ? s.sms.phone : null;
   return (
     <div className="card form notify-card">
       <h2>Match alerts</h2>
@@ -73,10 +80,18 @@ export function MatchNotificationsCard() {
         <div>
           <strong>Text messages</strong>
           <div className="muted small">
-            {smsOff ? "Texts aren't set up on this site yet." : s.sms.phone ? `To ${s.sms.phone}` : "Add your mobile number to get texts."}
+            {smsOff
+              ? unconfirmed
+                ? `Texts aren't set up on this site yet. We have ${unconfirmed} saved${s.sms.wantsTexts ? ", and you asked for texts" : ""}. You'll confirm it when texts start.`
+                : "Texts aren't set up on this site yet."
+              : confirmed
+                ? `To ${confirmed}`
+                : unconfirmed
+                  ? `${unconfirmed} isn't confirmed yet. Confirm it with a texted code to get texts.`
+                  : "Add your mobile number to get texts."}
           </div>
         </div>
-        {s.sms.phone && (
+        {confirmed && (
           <label className="toggle">
             <input
               type="checkbox"
@@ -113,7 +128,7 @@ export function MatchNotificationsCard() {
         </form>
       )}
 
-      {!smsOff && (addingPhone || (!s.sms.phone && !s.sms.pendingPhone)) && (
+      {!smsOff && (addingPhone || (!confirmed && !s.sms.pendingPhone)) && (
         <form
           className="notify-phone"
           onSubmit={async (e) => {
@@ -125,10 +140,10 @@ export function MatchNotificationsCard() {
             Mobile number
             <input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(555) 123-4567" required />
           </label>
-          <label className="check small">
+          <label className="toggle terms-agree small">
             <input type="checkbox" aria-label="I agree to match texts" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
             <span>
-              I agree to get automated texts from Ordinal Match Alerts at this number: court calls for my matches and waitlist spots for my team. Usually a few texts per
+              I agree to get automated texts from Ordinal Match Alerts at this number: when I&apos;m called to a court, my match results and what&apos;s next, and waitlist spots for my team. Usually a few texts per
               match I play. Message and data rates may apply. Reply STOP to opt out, HELP for help. Consent isn&apos;t a condition of any purchase. See the{" "}
               <Link to={LEGAL_PATHS.texts} target="_blank">
                 Text Message Terms
@@ -142,7 +157,7 @@ export function MatchNotificationsCard() {
           </label>
           <div className="row gap">
             <button type="submit" className="btn small primary" disabled={busy || !agreed}>
-              Text me a code
+              {unconfirmed && phone === unconfirmed ? "Text me a code to confirm" : "Text me a code"}
             </button>
             {(addingPhone || s.sms.pendingPhone) && (
               <button type="button" className="btn small ghost" onClick={() => setAddingPhone(false)}>
@@ -153,12 +168,16 @@ export function MatchNotificationsCard() {
         </form>
       )}
 
-      {!smsOff && s.sms.phone && !addingPhone && (
+      {(confirmed || unconfirmed) && !addingPhone && (
         <p className="small">
-          <button type="button" className="link-button" onClick={() => setAddingPhone(true)}>
-            Change number
-          </button>
-          {" · "}
+          {confirmed && !smsOff && (
+            <>
+              <button type="button" className="link-button" onClick={() => setAddingPhone(true)}>
+                Change number
+              </button>
+              {" · "}
+            </>
+          )}
           <button type="button" className="link-button" disabled={busy} onClick={() => call("DELETE", "/api/notify/phone", {}, "Number removed. No more texts.")}>
             Remove number
           </button>

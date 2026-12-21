@@ -373,6 +373,11 @@ function migrate(db: DB) {
     db.exec("ALTER TABLE users ADD COLUMN notify_sms INTEGER NOT NULL DEFAULT 0");
     db.exec("ALTER TABLE users ADD COLUMN sms_consent_at INTEGER"); // when they agreed to texts
   }
+  if (!cols("users").has("phone_verified_at")) {
+    // A number given at sign-up isn't confirmed until the player enters the texted code. Numbers saved before this column were all confirmed by code.
+    db.exec("ALTER TABLE users ADD COLUMN phone_verified_at INTEGER");
+    db.exec("UPDATE users SET phone_verified_at = COALESCE(sms_consent_at, 0) WHERE phone IS NOT NULL");
+  }
   if (!cols("users").has("email_verified_at")) db.exec("ALTER TABLE users ADD COLUMN email_verified_at INTEGER"); // ms; null = not confirmed
   if (!cols("tournaments").has("club_id")) db.exec("ALTER TABLE tournaments ADD COLUMN club_id TEXT REFERENCES clubs(id)"); // hosting club, if any
   // The small columns sit after the (large) state document in each row, so

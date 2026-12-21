@@ -328,10 +328,12 @@ export function PrivacyPage() {
             <strong>Account:</strong> your name, email address and password. We store the password in a scrambled form that can&apos;t be read back.
           </li>
           <li>
-            <strong>Profile:</strong> your date of birth, if you add it, to check age limits. Your DUPR ID and DUPR ratings, if you add them.
+            <strong>Profile:</strong> your date of birth, if you add it, to check age limits. Your gender, if you add it, to point you to men&apos;s,
+            women&apos;s and mixed divisions. Your DUPR ID and DUPR ratings, if you add them.
           </li>
           <li>
-            <strong>Mobile number:</strong> only if you turn on match texts, with the date you agreed to them.
+            <strong>Mobile number:</strong> when you give it: at sign-up, on your Account page, or when you sign up for an event (events need one, so the
+            organizer can reach you). We also keep the date you agreed to texts, if you turned them on. We only text a number after you confirm it with a code.
           </li>
           <li>
             <strong>Sign-ups:</strong> the divisions you enter, your partner, whether you&apos;ve paid, and your place on any waitlist.
@@ -391,10 +393,14 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Organizers and their staff, for their own events:</strong> your sign-up. That includes your name, email, partner, whether you&apos;ve paid,
-            check-in, and the DUPR you entered. If a division has age limits, they see whether you meet them, but not your date of birth.
+            check-in, the DUPR you entered, and your mobile number, so they can reach you on event day. They only see your number while you&apos;re signed
+            up for their event: not before, and not after you withdraw. If a division has age limits, they see whether you meet them, but not your date of
+            birth. They never see your gender.
           </li>
           <li>
-            <strong>Never shown to the public:</strong> your email address, phone number, date of birth and password.
+            <strong>Only you can see:</strong> your gender, date of birth and password. Your phone number too, except for the organizers of events you&apos;re
+            signed up for. Your email is never public. Only the organizers of events
+            you sign up for, the clubs you join, and Ordinal&apos;s site staff can see it. We don&apos;t collect your location. The places you see are the venues organizers list for their events.
           </li>
         </ul>
       </S>
@@ -480,6 +486,8 @@ export function PrivacyPage() {
       <S id="security" title="9. Security">
         <p>
           We protect your information with secure connections (HTTPS), scrambled passwords, limits on sign-in tries, and access only for people who need it.
+          Pages with your personal details are never saved by your browser or anything in between. We don&apos;t say whether a phone number or email has
+          an Ordinal account, except to tell you when you sign up that an email is already in use.
           No system is perfectly safe. If someone breaks in and your information is affected, we&apos;ll tell you, as the law requires.
         </p>
       </S>
@@ -529,7 +537,7 @@ export function TextTermsPage() {
       <S id="program" title="1. What you'll get">
         <ul>
           <li>A one-time code to confirm your number.</li>
-          <li>Alerts about your matches: when you&apos;re called to a court, and a reminder if you haven&apos;t arrived.</li>
+          <li>Alerts about your matches: when you&apos;re called to a court, a reminder if you haven&apos;t arrived, and your result with what&apos;s next.</li>
           <li>Sign-up alerts: when a waitlist spot opens for your team, and how long you have to take it.</li>
         </ul>
         <p>How many texts you get depends on how much you play. It&apos;s usually a few per match, plus a sign-up alert now and then. Ordinal Match Alerts never include ads.</p>
@@ -537,7 +545,8 @@ export function TextTermsPage() {
 
       <S id="consent" title="2. Signing up">
         <p>
-          To sign up, add your mobile number in Ordinal, tick the box to agree, and enter the code we text you. A computer sends the texts. You don&apos;t
+          To sign up, add your mobile number when you create your account or on your Account page, tick the box to agree, and enter the code we text you.
+          We don&apos;t send alerts to a number until it&apos;s confirmed. A computer sends the texts. You don&apos;t
           have to agree to texts to sign up for an event or buy anything. Only add a number that&apos;s yours, or one you&apos;re allowed to use.
         </p>
       </S>
@@ -564,7 +573,8 @@ export function TextTermsPage() {
 
       <S id="privacy" title="5. Your number and privacy">
         <p>
-          We use your number only to send these texts. We keep a record that you agreed. We never sell or share your number, or your OK to get texts, with
+          We use your number to send these texts, and the organizers of events you&apos;re signed up for can see it so they can reach you. Organizers don&apos;t
+          get your OK to text you: only Ordinal sends these texts. We keep a record that you agreed. We never sell or share your number, or your OK to get texts, with
           anyone for ads. We send texts through {L.providers.texts}. See our <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>.
         </p>
       </S>

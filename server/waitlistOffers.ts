@@ -35,8 +35,8 @@ export async function sendOffers(db: DB, ch: OfferChannels, baseUrl: string | un
     const url = `${ch.publicUrl ?? baseUrl ?? ""}${path}`;
     const window = claimWindow(n.expiresAt - now);
     for (const uid of n.userIds) {
-      const u = db.prepare("SELECT id, name, email, phone, notify_sms FROM users WHERE id = ?").get(uid) as
-        | { id: string; name: string; email: string; phone: string | null; notify_sms: number }
+      const u = db.prepare("SELECT id, name, email, phone, phone_verified_at, notify_sms FROM users WHERE id = ?").get(uid) as
+        | { id: string; name: string; email: string; phone: string | null; phone_verified_at: number | null; notify_sms: number }
         | undefined;
       if (!u) continue;
       if (ch.mail)
@@ -45,7 +45,7 @@ export async function sendOffers(db: DB, ch: OfferChannels, baseUrl: string | un
             .send(emails.spotOffer(u.email, { name: u.name, division: n.division, tournament: n.tournament, window, url }))
             .catch((e) => console.error("offer email failed:", e instanceof Error ? e.message : e)),
         );
-      if (ch.sms && u.notify_sms && u.phone)
+      if (ch.sms && u.notify_sms && u.phone && u.phone_verified_at != null)
         jobs.push(
           ch.sms
             .send({ to: u.phone, body: `Ordinal: a spot opened in ${n.division} at ${n.tournament}. Claim it within ${window} or it goes to the next team: ${url}` })

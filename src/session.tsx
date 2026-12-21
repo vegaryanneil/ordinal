@@ -35,6 +35,10 @@ export interface SignupInput {
   acceptTerms?: boolean;
   /** "" = prefer not to say. */
   gender?: "male" | "female" | "";
+  /** Optional mobile number. */
+  phone?: string;
+  /** Ticked "Text me court calls and tournament updates". */
+  textAlerts?: boolean;
 }
 
 interface Session {

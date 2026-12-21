@@ -610,7 +610,7 @@ function EntryRow({
   const hoursLeft = e.holdExpiresAt ? Math.max(0, Math.round((e.holdExpiresAt - now) / 3_600_000)) : null;
   return (
     <tr className={e.confirmed ? "" : "unconfirmed"}>
-      <td>
+      <td className="seed-cell">
         {seed}
         {move && !drawn && (
           <span className="seed-move">
@@ -623,13 +623,22 @@ function EntryRow({
           </span>
         )}
       </td>
-      <td>
+      <td className="team-cell">
         {e.members.map((m) => (
-          <div key={m.memberId}>
+          <div key={m.memberId} className="reg-member">
             {m.status === "accepted" ? (
               <>
                 {m.name}
-                <RatingTag tag={m.ors} /> <span className="muted small">{m.email}</span>{" "}
+                <RatingTag tag={m.ors} />{" "}
+                <span className="member-contact muted small">
+                  {m.email}
+                  {m.phone && (
+                    <>
+                      <span className="contact-sep"> · </span>
+                      <a href={`tel:${m.phone.replace(/[^\d+]/g, "")}`}>{m.phone}</a>
+                    </>
+                  )}
+                </span>{" "}
                 {m.ineligible && (
                   <span className="pill elig-flag" title={m.ineligible}>
                     outside limits
@@ -652,7 +661,7 @@ function EntryRow({
         ))}
       </td>
       {total !== undefined && <td className="team-total">{total === null ? <span className="muted" title="A player has no rating, or the team needs a partner">—</span> : total.toFixed(2)}</td>}
-      <td>
+      <td className="status-cell">
         {e.state === "waitlisted" && e.offerExpiresAt ? (
           <span className="pill pill-called" title="Offered the open spot; it goes to the next team if they don't claim it">
             offered · {timeLeftShort(e.offerExpiresAt, now)}

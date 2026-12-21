@@ -127,9 +127,11 @@ describe("match alert settings", () => {
     expect((db.prepare("SELECT sms_consent_at FROM users WHERE id = ?").get(users.ann) as { sms_consent_at: number }).sms_consent_at).toBeGreaterThan(0);
   });
 
-  it("a number can't be on two accounts, and wrong codes run out", async () => {
+  it("never says whether a number is on another account, and wrong codes run out", async () => {
     const ben = await Client.as("ben@example.test");
-    expect((await ben.req("POST", "/api/notify/phone", { phone: "555-201-0001", consent: true })).status).toBe(409);
+    const other = await ben.req("POST", "/api/notify/phone", { phone: "555-201-0001", consent: true });
+    expect(other.status).toBe(200); // same answer as any number: no way to look people up
+    expect((db.prepare("SELECT phone FROM users WHERE id = ?").get(users.ann) as { phone: string }).phone).toBe("+15552010001"); // still Ann's
     await ben.req("POST", "/api/notify/phone", { phone: "555-201-0002", consent: true });
     for (let i = 0; i < 5; i++) await ben.req("POST", "/api/notify/phone/confirm", { code: "999999" });
     expect((await ben.req("POST", "/api/notify/phone/confirm", { code: sms.lastCode("+15552010002") })).status).toBe(429);
@@ -137,6 +139,46 @@ describe("match alert settings", () => {
 
   it("needs an account", async () => {
     expect((await new Client().req("GET", "/api/notify")).status).toBe(401);
+  });
+});
+
+describe("mobile number at sign-up", () => {
+  const signup = (email: string, extra: object) =>
+    new Client().req("POST", "/api/auth/signup", { email, name: "New Player", password: PW, acceptTerms: true, ...extra });
+
+  it("is optional, and checked when given", async () => {
+    expect((await signup("nophone@example.test", {})).status).toBe(200);
+    expect((await signup("badphone@example.test", { phone: "call me" })).json.error).toMatch(/mobile number/);
+    expect((await signup("textsonly@example.test", { phone: "", textAlerts: true })).json.error).toMatch(/Add your mobile number/);
+  });
+
+  it("asking for texts sends a code, and nothing else goes out until it's confirmed", async () => {
+    const before = sms.sent.length;
+    const r = await signup("eve@example.test", { phone: "(555) 301-0001", textAlerts: true });
+    expect(r.status, r.json?.error).toBe(200);
+    expect(sms.sent.slice(before).map((m) => m.to)).toEqual(["+15553010001"]);
+    const eve = await Client.as("eve@example.test");
+    expect((await settings(eve)).sms).toMatchObject({ on: false, phone: "(555) 301-0001", phoneConfirmed: false, wantsTexts: true, pendingPhone: "(555) 301-0001" });
+    expect((await eve.req("PUT", "/api/notify", { sms: true })).status).toBe(400); // not confirmed yet
+    const ok = await eve.req("POST", "/api/notify/phone/confirm", { code: sms.lastCode("+15553010001") });
+    expect(ok.json.settings.sms).toMatchObject({ on: true, phoneConfirmed: true });
+    // Signing up with a number that's on another account looks like any other sign-up (no lookups),
+    // and only whoever reads the texted code can take it over.
+    const r2 = await signup("eve2@example.test", { phone: "555-301-0001", textAlerts: true });
+    expect(r2.status, r2.json?.error).toBe(200);
+    expect((await settings(eve)).sms).toMatchObject({ on: true, phoneConfirmed: true }); // still Eve's
+    const eve2 = await Client.as("eve2@example.test");
+    await eve2.req("POST", "/api/notify/phone/confirm", { code: sms.lastCode("+15553010001") });
+    expect((await settings(eve2)).sms).toMatchObject({ on: true, phoneConfirmed: true });
+    expect((await settings(eve)).sms).toMatchObject({ on: false, phone: null });
+  });
+
+  it("a number without texts is saved but never texted", async () => {
+    const before = sms.sent.length;
+    expect((await signup("fay@example.test", { phone: "(555) 301-0002" })).status).toBe(200);
+    expect(sms.sent.length).toBe(before);
+    const fay = await Client.as("fay@example.test");
+    expect((await settings(fay)).sms).toMatchObject({ on: false, phone: "(555) 301-0002", phoneConfirmed: false, wantsTexts: false, pendingPhone: null });
   });
 });
 

@@ -206,8 +206,11 @@ export interface OrsHistoryEntry {
 /** Match alerts by email and text, from the Account page. */
 export interface NotifySettings {
   email: { available: boolean; on: boolean; address: string; verified: boolean };
-  /** phone: confirmed number (formatted); pendingPhone: waiting for its texted code. */
-  sms: { available: boolean; on: boolean; phone: string | null; pendingPhone: string | null };
+  /**
+   * phone: the number on file (formatted), confirmed or not; phoneConfirmed: checked with a texted code.
+   * wantsTexts: asked for texts (at sign-up or here). pendingPhone: waiting for its texted code.
+   */
+  sms: { available: boolean; on: boolean; phone: string | null; phoneConfirmed: boolean; wantsTexts: boolean; pendingPhone: string | null };
 }
 
 export interface RatingsMe {
@@ -217,6 +220,8 @@ export interface RatingsMe {
   birthDate: string | null;
   /** Null = prefer not to say. Checked against men's and women's divisions. */
   gender: "male" | "female" | null;
+  /** Your mobile number on file (formatted); signing up for events needs one. */
+  phone: string | null;
   doubles: OrsSummary | null;
   singles: OrsSummary | null;
   history: OrsHistoryEntry[];
@@ -388,6 +393,8 @@ export interface AdminMember {
   userId: Id | null;
   name: string | null;
   email: string | null;
+  /** Mobile number, shown only for players signed up for this tournament (not invited or withdrawn). */
+  phone: string | null;
   status: MemberStatus;
   paid: boolean;
   paidCents: number;

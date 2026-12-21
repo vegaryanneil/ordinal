@@ -115,6 +115,7 @@ export function registrationsCsv(db: DB, tid: string, provider: PaymentProvider 
           m.role,
           m.name ?? "",
           m.email ?? "",
+          m.phone ?? "",
           m.status,
           m.status === "accepted" ? (m.paid ? "yes" : "no") : "",
           amount(m.paidCents),
@@ -124,7 +125,7 @@ export function registrationsCsv(db: DB, tid: string, provider: PaymentProvider 
     }
   }
   return toCsv(
-    ["Division", "Team", "State", "Confirmed", "Role", "Name", "Email", "Player status", "Paid", "Division fee paid", "Registered (UTC)", "Withdrawn reason"],
+    ["Division", "Team", "State", "Confirmed", "Role", "Name", "Email", "Phone", "Player status", "Paid", "Division fee paid", "Registered (UTC)", "Withdrawn reason"],
     rows,
   );
 }

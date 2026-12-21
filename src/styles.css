@@ -1362,7 +1362,7 @@ form .note {
   white-space: nowrap;
 }
 .reg-table td.actions .btn + .btn {
-  margin-left: 4px;
+  margin-left: 8px;
 }
 .auto-seed {
   margin: 8px 0;
@@ -4582,4 +4582,156 @@ h3.reg-group-title {
 }
 .heads-up .toggle {
   font-weight: 600;
+}
+
+/* ---- Breathing room ----
+   Shared spacing so nothing touches on small screens: rows of buttons get a gap,
+   checkboxes sit beside their text, stacked cards are spaced, and the director's
+   team list turns into readable blocks on phones. */
+.row {
+  gap: 8px;
+}
+.row.wrap {
+  row-gap: 10px;
+}
+/* A checkbox or radio inside a form sits beside its text, lined up with the first line. */
+.form label:has(> input[type="checkbox"]),
+.form label:has(> input[type="radio"]),
+.settings label:has(> input[type="checkbox"]),
+.settings label:has(> input[type="radio"]) {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 400;
+}
+.form label > input[type="checkbox"],
+.form label > input[type="radio"],
+.settings label > input[type="checkbox"],
+.settings label > input[type="radio"] {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.signup-alerts-check {
+  gap: 10px;
+}
+/* Cards stacked on top of each other. */
+.auth > .card + .card,
+.card + .stats,
+.stats + .card {
+  margin-top: 12px;
+}
+/* Claim codes and similar short codes stay on one line. */
+td code {
+  white-space: nowrap;
+}
+.row:has(> .sim-hint) {
+  flex-wrap: wrap;
+}
+.sim-hint {
+  flex-basis: 100%;
+}
+.member-contact a {
+  color: inherit;
+}
+
+@media (max-width: 640px) {
+  /* Division header: name and details first, then its buttons on their own line. */
+  .reg-entry-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  /* Team list: each team becomes a block (seed on the left, then players, status and actions). */
+  .reg-admin-div .reg-table thead {
+    display: none;
+  }
+  .reg-admin-div .reg-table,
+  .reg-admin-div .reg-table tbody {
+    display: block;
+  }
+  .reg-admin-div .reg-table tr {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "seed team team"
+      "seed status total"
+      "seed actions actions";
+    gap: 10px 12px;
+    padding: 14px 4px;
+    border-top: 1px solid var(--border);
+  }
+  .reg-admin-div .reg-table tr.unconfirmed {
+    background: color-mix(in srgb, var(--surface) 85%, var(--border));
+    border-radius: 10px;
+    padding: 14px 10px;
+  }
+  .reg-admin-div .reg-table td {
+    border: 0;
+    padding: 0;
+    background: none;
+  }
+  .reg-admin-div .seed-cell {
+    grid-area: seed;
+  }
+  .reg-admin-div .team-cell {
+    grid-area: team;
+  }
+  .reg-admin-div .status-cell {
+    grid-area: status;
+  }
+  .reg-admin-div .team-total {
+    grid-area: total;
+    align-self: center;
+  }
+  .reg-admin-div .reg-table td.actions {
+    grid-area: actions;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    text-align: left;
+  }
+  .reg-admin-div .reg-table td.actions:empty {
+    display: none;
+  }
+  .reg-admin-div .reg-table td.actions .btn {
+    margin: 0;
+  }
+  .reg-member + .reg-member {
+    margin-top: 10px;
+  }
+  .member-contact {
+    display: block;
+    margin-top: 2px;
+    overflow-wrap: anywhere;
+  }
+  .member-contact .contact-sep {
+    display: block;
+    height: 2px;
+    overflow: hidden;
+    color: transparent;
+  }
+}
+
+@media (max-width: 560px) {
+  /* Landing page buttons: full width and the same size, stacked. */
+  .lp-ctas {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .lp-ctas .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* Registration settings: fields line up at the top even when some have hint text. */
+.reg-settings .row {
+  align-items: flex-start;
+}
+
+@media (max-width: 720px) {
+  /* A tournament's header (name, account, search, tabs) is too tall to pin on a phone:
+     it would cover a third of the screen. It scrolls away; the short site header stays pinned. */
+  .topbar:has(.tabs) {
+    position: static;
+  }
 }

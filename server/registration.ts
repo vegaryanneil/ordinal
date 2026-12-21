@@ -21,6 +21,7 @@ import type {
   RegistrationSettings,
 } from "../src/shared/api";
 import { tx, type DB } from "./db";
+import { formatPhone, normalizePhone } from "./sms";
 import type { PaymentProvider } from "./payments";
 import { feeForOrder, feesKept, payoutTarget } from "./payouts";
 import { checkCallFrom, HttpError, linkedPlayerId, linkPlayer, mutateTournament, type Applied } from "./tournaments";
@@ -297,6 +298,25 @@ function factsFor(db: DB, userId: string, teamSize: number, tags = ratingTags(db
     birthDate: u?.birth_date ?? null,
     gender: u?.gender ?? null,
   };
+}
+
+/** A player's mobile number on file (formatted), confirmed or not. */
+function phoneOf(db: DB, userId: string): string | null {
+  const u = db.prepare("SELECT phone FROM users WHERE id = ?").get(userId) as { phone: string | null } | undefined;
+  return u?.phone ? formatPhone(u.phone) : null;
+}
+
+/**
+ * Directors need two ways to reach every player: email and phone. Signing up
+ * for an event needs a mobile number on file; one given here is saved to the
+ * account (not confirmed, and texts stay off until the player turns them on).
+ */
+function ensurePhone(db: DB, userId: string, raw: unknown) {
+  if (phoneOf(db, userId)) return;
+  if (raw == null || (typeof raw === "string" && !raw.trim())) throw new HttpError(400, "Add your mobile number so the director can reach you on event day.");
+  const phone = normalizePhone(raw);
+  if (!phone) throw new HttpError(400, "Enter a mobile number, e.g. (555) 123-4567, or +44 7700 900123 outside the US and Canada.");
+  db.prepare("UPDATE users SET phone = ?, phone_verified_at = NULL WHERE id = ?").run(phone, userId);
 }
 
 /** Throws if this player (and, once complete, their team) can't play in the division. */
@@ -774,7 +794,7 @@ export function register(
   db: DB,
   tid: string,
   user: PublicUser,
-  input: { divisionId: string; partnerEmail?: string; lookingForPartner?: boolean },
+  input: { divisionId: string; partnerEmail?: string; lookingForPartner?: boolean; phone?: string },
   now = Date.now(),
 ): { entryId: string; state: "active" | "waitlisted"; inviteUrl: string | null } {
   return tx(db, () => {
@@ -787,6 +807,7 @@ export function register(
     if (email && (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new HttpError(400, "Enter a valid partner email.");
     if (email && email === user.email) throw new HttpError(400, "You can't be your own partner.");
     enforceEligibility(db, d, user.id);
+    ensurePhone(db, user.id, input.phone);
 
     const id = randomUUID();
     // Spots held for a waitlisted team's offer aren't up for grabs.
@@ -866,7 +887,7 @@ export function inviteInfo(db: DB, token: unknown) {
   };
 }
 
-export function acceptInvite(db: DB, user: PublicUser, token: unknown) {
+export function acceptInvite(db: DB, user: PublicUser, token: unknown, phone?: unknown) {
   return tx(db, () => {
     const m = memberByToken(db, token);
     const e = db.prepare("SELECT * FROM entries WHERE id = ?").get(m.entry_id) as EntryRow;
@@ -884,6 +905,7 @@ export function acceptInvite(db: DB, user: PublicUser, token: unknown) {
         .filter((x) => x.id !== m.id && x.status === "accepted" && x.user_id)
         .map((x) => x.user_id!),
     );
+    ensurePhone(db, user.id, phone);
     db.prepare("UPDATE entry_members SET user_id = ?, status = 'accepted', invite_token_hash = NULL WHERE id = ?").run(user.id, m.id);
     refreshConfirmations(db, d.tournament_id);
     return { tournamentId: d.tournament_id, division: d.name };
@@ -1204,6 +1226,8 @@ export function adminView(db: DB, tid: string, provider: PaymentProvider | null)
           ors: tags.user(m.user_id, kind),
           dupr: m.user_id ? factsFor(db, m.user_id, d.team_size, tags).dupr : null,
           email: u?.email ?? m.invite_email,
+          // Only for players signed up for this tournament: on a team (or the waitlist) and not withdrawn.
+          phone: m.user_id && m.status === "accepted" && e.state !== "withdrawn" ? phoneOf(db, m.user_id) : null,
           ineligible: e.state === "withdrawn" ? null : problemFor(m.user_id),
           status: m.status,
           paid: memberPaid(db, tid, d, m),

@@ -192,7 +192,7 @@ export function mountRegistration(
     "/api/invites/:token",
     handle((req) => {
       if (req.body?.action === "decline") return reg.declineInvite(db, idOf(req, "token"));
-      return reg.acceptInvite(db, needVerified(req), idOf(req, "token"));
+      return reg.acceptInvite(db, needVerified(req), idOf(req, "token"), req.body?.phone);
     }),
   );
 

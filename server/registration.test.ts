@@ -83,7 +83,7 @@ beforeAll(async () => {
   createTournament(db, emptyTournament({ id: TID, name: "Reg Test", venue: "", dates: "", courts: 4 }));
   for (const u of users) {
     const user = await createUser(db, `${u}@example.test`, u[0].toUpperCase() + u.slice(1), PW);
-    db.prepare("UPDATE users SET email_verified_at = 1 WHERE id = ?").run(user.id); // signing up for events needs a confirmed email
+    db.prepare("UPDATE users SET email_verified_at = 1, phone = printf('+1555%07d', rowid) WHERE id = ?").run(user.id); // signing up for events needs a confirmed email and a phone
     if (u === "td") addDirector(db, TID, user.id);
   }
   provider = new FakeProvider();
@@ -216,7 +216,7 @@ describe("waitlist, holds and refunds", () => {
 
   it("tells the team about the offer by email (and text, if they turned texts on)", async () => {
     db.exec("DELETE FROM email_outbox; DELETE FROM sms_outbox;");
-    db.prepare("UPDATE users SET phone = '+15555550123', notify_sms = 1 WHERE email = 'cat@example.test'").run();
+    db.prepare("UPDATE users SET phone = '+15555550123', phone_verified_at = 1, notify_sms = 1 WHERE email = 'cat@example.test'").run();
     const a = await ann.req("POST", ann.R("/register"), { divisionId: divId });
     await ben.req("POST", ben.R("/register"), { divisionId: divId });
     await cat.req("POST", cat.R("/register"), { divisionId: divId });
@@ -229,7 +229,7 @@ describe("waitlist, holds and refunds", () => {
     // Told once, not on every tick
     await runTick();
     expect(mail.list().filter((m) => m.to_email === "cat@example.test")).toHaveLength(1);
-    db.prepare("UPDATE users SET phone = NULL, notify_sms = 0 WHERE email = 'cat@example.test'").run();
+    db.prepare("UPDATE users SET phone = '+15550000003', phone_verified_at = NULL, notify_sms = 0 WHERE email = 'cat@example.test'").run();
   });
 
   it("an unclaimed offer lapses and passes to the next team; passing does too", async () => {
@@ -534,10 +534,10 @@ describe("director dashboard and exports", () => {
     expect(res.headers.get("content-disposition")).toBe(`attachment; filename="${TID}-registrations.csv"`);
     const csv = await res.text();
     const lines = csv.replace(/^﻿/, "").trim().split("\r\n");
-    expect(lines[0]).toBe("Division,Team,State,Confirmed,Role,Name,Email,Player status,Paid,Division fee paid,Registered (UTC),Withdrawn reason");
+    expect(lines[0]).toBe("Division,Team,State,Confirmed,Role,Name,Email,Phone,Player status,Paid,Division fee paid,Registered (UTC),Withdrawn reason");
     expect(lines).toHaveLength(5); // Ann + invited partner, Ben + open partner spot
-    expect(lines[1]).toMatch(/^Mixed 3.5,Team 1,active,no,captain,Ann,ann@example.test,accepted,yes,35.00,/);
-    expect(lines[2]).toContain("partner,,zed@example.test,invited");
+    expect(lines[1]).toMatch(/^Mixed 3.5,Team 1,active,no,captain,Ann,ann@example.test,\(555\) \d{3}-\d{4},accepted,yes,35.00,/);
+    expect(lines[2]).toContain("partner,,zed@example.test,,invited"); // invited, not signed up: no phone
     // Spreadsheet formulas in names are defused
     expect(lines[3]).toContain(`"'=HYPERLINK(""x"")"`);
 
@@ -740,7 +740,7 @@ describe("who can sign up", () => {
     const out = await ann.req("POST", ann.R("/register"), { divisionId: divId, partnerEmail: "fresh@example.test" });
     const token = (out.json.inviteUrl as string).split("/").pop();
     expect((await fresh.req("POST", `/api/invites/${token}`, {})).json.error).toMatch(/Confirm your email/);
-    db.prepare("UPDATE users SET email_verified_at = 1 WHERE id = ?").run(u.id);
+    db.prepare("UPDATE users SET email_verified_at = 1, phone = printf('+1555%07d', rowid) WHERE id = ?").run(u.id);
     expect((await fresh.req("POST", `/api/invites/${token}`, {})).json.ok).toBe(true);
   });
 
@@ -761,5 +761,71 @@ describe("who can sign up", () => {
     expect((await reg(cat, men)).json.ok).toBe(true);
     expect((await reg(cat, women)).json.ok).toBe(true);
     await Promise.all([ann, ben].map((c) => c.req("PUT", "/api/ratings/me/gender", { gender: null })));
+  });
+});
+
+describe("privacy: who sees phone, gender and date of birth", () => {
+  it("directors see phones only for players signed up for their tournament; nobody else sees them", async () => {
+    // Every account gets its own made-up number, plus gender and date of birth.
+    db.prepare("UPDATE users SET phone = printf('+1555987%04d', rowid), phone_verified_at = 1, gender = 'female', birth_date = '1971-04-05'").run();
+    const td0 = await Client.as("td@example.test");
+    await td0.req("PUT", td0.R("/settings"), { open: true, entryFeeCents: 0, refundUntil: null, holdHours: 48, offerHours: 24 });
+    const div = await td0.req("POST", td0.R("/divisions"), { name: "Privacy Singles", teamSize: 1, feeCents: 0, maxTeams: 8, startsAt: "", format: fmt });
+    expect(div.status, div.json?.error).toBe(200);
+    const divisionId = div.json.id as string;
+    for (const email of ["ann@example.test", "ben@example.test"]) {
+      const c = await Client.as(email);
+      expect((await c.req("POST", c.R("/register"), { divisionId })).status).toBe(200);
+    }
+    // Dan signs up and withdraws: no longer signed up.
+    const dan = await Client.as("dan@example.test");
+    const d1 = await dan.req("POST", dan.R("/register"), { divisionId });
+    await dan.req("POST", dan.R(`/entries/${d1.json.entryId}/withdraw`), {});
+    const all = db.prepare("SELECT id, phone FROM users").all() as { id: string; phone: string }[];
+    const shown = (p: string) => `(555) 987-${p.slice(-4)}`;
+    const signedUp = new Set(
+      (
+        db
+          .prepare(
+            `SELECT DISTINCT m.user_id AS id FROM entry_members m JOIN entries e ON e.id = m.entry_id JOIN divisions d ON d.id = e.division_id
+             WHERE d.tournament_id = ? AND m.user_id IS NOT NULL AND m.status = 'accepted' AND e.state != 'withdrawn'`,
+          )
+          .all(TID) as { id: string }[]
+      ).map((r) => r.id),
+    );
+    expect(signedUp.size).toBeGreaterThan(1);
+    expect(all.length).toBeGreaterThan(signedUp.size); // some accounts aren't signed up (or withdrew)
+
+    const td = await Client.as("td@example.test");
+    const ann = await Client.as("ann@example.test");
+    const annId = all.find((u) => (db.prepare("SELECT email FROM users WHERE id = ?").get(u.id) as { email: string }).email === "ann@example.test")!.id;
+    const get = async (c: Client | null, path: string) => (await fetch(base + path, { headers: c?.cookie ? { cookie: c.cookie } : {} })).text();
+    const noPersonal = (label: string, text: string) => {
+      // (A division's own "gender" rule, like "mixed", is public; a player's gender is "male" or "female".)
+      for (const secret of ["(555) 987-", "+1555987", "1971-04-05", '"female"', '"birthDate"'])
+        expect(text.includes(secret), `${label} shows ${secret}`).toBe(false);
+    };
+
+    // The director: phones for signed-up players, and nobody else's.
+    for (const [label, text] of [
+      ["director registrations", await get(td, td.R("/admin"))],
+      ["registrations.csv", await get(td, td.R("/export/registrations.csv"))],
+    ] as const) {
+      for (const u of all) expect(text.includes(shown(u.phone)), `${label}: phone of ${signedUp.has(u.id) ? "signed-up" : "other"} account`).toBe(signedUp.has(u.id));
+      for (const secret of ["1971-04-05", '"female"', '"birthDate"']) expect(text.includes(secret), `${label} shows ${secret}`).toBe(false);
+    }
+    noPersonal("director dashboard", await get(td, td.R("/dashboard")));
+    noPersonal("payments.csv", await get(td, td.R("/export/payments.csv")));
+    // Players, guests and the public: no phones at all.
+    noPersonal("registration page", await get(ann, ann.R("")));
+    noPersonal("my registrations", await get(ann, ann.R("/mine")));
+    noPersonal("tournament", await get(ann, `/api/tournaments/${TID}`));
+    noPersonal("profile", await get(null, `/api/profiles/${annId}`));
+    expect((await ann.req("GET", ann.R("/admin"))).status).toBe(403);
+
+    // Each player still sees their own details, and no copy is kept by the browser.
+    const me = await fetch(base + "/api/ratings/me", { headers: { cookie: ann.cookie } });
+    expect(me.headers.get("cache-control")).toBe("private, no-store");
+    expect(await me.json()).toMatchObject({ gender: "female", birthDate: "1971-04-05", phone: expect.stringMatching(/^\(555\) 987-/) });
   });
 });

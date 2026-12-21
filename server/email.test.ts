@@ -64,6 +64,7 @@ beforeAll(async () => {
     const user = await createUser(db, `${u}@example.test`, u[0].toUpperCase() + u.slice(1), PW);
     if (u === "td") addDirector(db, TID, user.id);
   }
+  db.prepare("UPDATE users SET phone = printf('+1555%07d', rowid)").run(); // signing up for events needs a phone
   mail = new RecordingMailer();
   const made = createApp(db, { requireAccount: false, payments: new TestProvider(), mail, publicUrl: "https://courtside.example" });
   server = createServer(made.app);

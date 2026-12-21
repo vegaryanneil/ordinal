@@ -68,6 +68,12 @@ export async function seedDemoStaff(db: DB, env: NodeJS.ProcessEnv = process.env
   if (created.length) console.log(`New demo logins (shown once):\n${created.join("\n")}`);
   // Demo addresses can't receive mail; don't nag them to confirm it.
   db.prepare("UPDATE users SET email_verified_at = ? WHERE email_verified_at IS NULL AND email LIKE '%@courtside.test'").run(Date.now());
+  demoPhones(db);
+}
+
+/** Made-up (555) numbers for demo accounts: signing up for events needs a phone on file. Never confirmed, so never texted. */
+function demoPhones(db: DB) {
+  db.prepare("UPDATE users SET phone = printf('+1555%07d', rowid) WHERE phone IS NULL AND email LIKE '%@courtside.test'").run();
 }
 
 export async function seedDemo(db: DB) {
@@ -135,6 +141,7 @@ export async function seedRegistration(db: DB) {
     const email = `${name.split(" ")[0].toLowerCase()}@courtside.test`;
     users[name] = findUserByEmail(db, email) ?? (await createUser(db, email, name, demoPasswords().player));
   }
+  demoPhones(db);
   const memberIdsOf = (userId: string, division: string) =>
     (
       db
@@ -188,6 +195,7 @@ export async function seedSamples(db: DB, now = Date.now()) {
 /** A few teams in each division; in Harbor City, Isaac and Omar are a paid team. */
 async function sampleRegistrations(db: DB, tid: string, divisions: string[]) {
   const reg = await import("./registration");
+  demoPhones(db);
   const user = (email: string) => findUserByEmail(db, email);
   const team = async (division: string, a: string, b: string | null, pay: boolean) => {
     const ua = user(a);

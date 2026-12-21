@@ -28,6 +28,7 @@ interface UserRow {
   name: string;
   email_verified_at: number | null;
   phone: string | null;
+  phone_verified_at: number | null;
   notify_email: number;
   notify_sms: number;
 }
@@ -41,8 +42,10 @@ export function notifySettings(db: DB, userId: string, mail: Mailer | null, sms:
     email: { available: !!mail, on: !!u.notify_email, address: u.email, verified: !!u.email_verified_at },
     sms: {
       available: !!sms,
-      on: !!u.notify_sms && !!u.phone,
+      on: !!u.notify_sms && !!u.phone && u.phone_verified_at != null,
       phone: u.phone ? formatPhone(u.phone) : null,
+      phoneConfirmed: !!u.phone && u.phone_verified_at != null,
+      wantsTexts: !!u.notify_sms,
       pendingPhone: pending && pending.expires_at > Date.now() ? formatPhone(pending.phone) : null,
     },
   };
@@ -50,13 +53,17 @@ export function notifySettings(db: DB, userId: string, mail: Mailer | null, sms:
 
 export function updateNotifySettings(db: DB, userId: string, raw: unknown) {
   const i = (raw ?? {}) as { email?: unknown; sms?: unknown };
-  const u = db.prepare("SELECT email_verified_at, phone FROM users WHERE id = ?").get(userId) as { email_verified_at: number | null; phone: string | null };
+  const u = db.prepare("SELECT email_verified_at, phone, phone_verified_at FROM users WHERE id = ?").get(userId) as {
+    email_verified_at: number | null;
+    phone: string | null;
+    phone_verified_at: number | null;
+  };
   if (i.email !== undefined) {
     if (i.email && !u.email_verified_at) throw new HttpError(400, "Confirm your email address first (check your inbox for the link).");
     db.prepare("UPDATE users SET notify_email = ? WHERE id = ?").run(i.email ? 1 : 0, userId);
   }
   if (i.sms !== undefined) {
-    if (i.sms && !u.phone) throw new HttpError(400, "Add and confirm your mobile number first.");
+    if (i.sms && (!u.phone || u.phone_verified_at == null)) throw new HttpError(400, "Add and confirm your mobile number first.");
     db.prepare("UPDATE users SET notify_sms = ?, sms_consent_at = CASE WHEN ? THEN COALESCE(sms_consent_at, ?) ELSE sms_consent_at END WHERE id = ?").run(
       i.sms ? 1 : 0,
       i.sms ? 1 : 0,
@@ -66,14 +73,35 @@ export function updateNotifySettings(db: DB, userId: string, raw: unknown) {
   }
 }
 
+/**
+ * A mobile number from the sign-up form. It's saved but not confirmed: nothing
+ * is texted to it until the player enters a texted code. If they ticked the box
+ * for texts (and texts are set up), the code goes out now.
+ */
+export async function saveSignupPhone(db: DB, sms: SmsSender | null, userId: string, raw: unknown, wantsTexts: boolean, now = Date.now()) {
+  const phone = normalizePhone(raw);
+  if (!phone) return;
+  db.prepare("UPDATE users SET phone = ?, phone_verified_at = NULL, notify_sms = ?, sms_consent_at = ? WHERE id = ?").run(phone, wantsTexts ? 1 : 0, wantsTexts ? now : null, userId);
+  if (wantsTexts && sms) await startPhoneVerification(db, sms, userId, phone, true, now).catch(() => undefined); // they can resend it from their Account page
+}
+
+/** Checks a sign-up form's mobile number before the account is made. Returns an error, or null. */
+export function signupPhoneProblem(raw: unknown, wantsTexts: unknown): string | null {
+  const blank = raw == null || (typeof raw === "string" && !raw.trim());
+  if (blank) return wantsTexts === true ? "Add your mobile number to get texts." : null;
+  const phone = normalizePhone(raw);
+  if (!phone) return "Enter a mobile number, e.g. (555) 123-4567, or +44 7700 900123 outside the US and Canada.";
+  return null;
+}
+
 /** Texts a 6-digit code to confirm a new mobile number. */
 export async function startPhoneVerification(db: DB, sms: SmsSender | null, userId: string, raw: unknown, consent: unknown, now = Date.now()) {
   if (!sms) throw new HttpError(400, "Text messages aren't set up on this site.");
   if (consent !== true) throw new HttpError(400, "Tick the box to agree to match texts first.");
   const phone = normalizePhone(raw);
   if (!phone) throw new HttpError(400, "Enter a mobile number, e.g. (555) 123-4567, or +44 7700 900123 outside the US and Canada.");
-  const taken = db.prepare("SELECT id FROM users WHERE phone = ? AND id <> ?").get(phone, userId);
-  if (taken) throw new HttpError(409, "That number is already on another Ordinal account.");
+  // No "that number is taken" error: it would tell anyone which numbers have Ordinal accounts.
+  // Whoever can read the texted code owns the number, and confirming it moves it to their account.
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   db.prepare("INSERT OR REPLACE INTO phone_codes (user_id, phone, code_hash, expires_at, attempts) VALUES (?, ?, ?, ?, 0)").run(userId, phone, sha256(`${userId}:${code}`), now + CODE_TTL);
   try {
@@ -99,12 +127,14 @@ export function confirmPhone(db: DB, userId: string, raw: unknown, now = Date.no
     throw new HttpError(400, "That code isn't right. Check the text and try again.");
   }
   db.prepare("DELETE FROM phone_codes WHERE user_id = ?").run(userId);
-  db.prepare("UPDATE users SET phone = ?, notify_sms = 1, sms_consent_at = ? WHERE id = ?").run(row.phone, now, userId);
+  // The number now belongs to this account (e.g. a recycled number, or a typo on someone else's sign-up).
+  db.prepare("UPDATE users SET phone = NULL, phone_verified_at = NULL, notify_sms = 0 WHERE phone = ? AND id <> ?").run(row.phone, userId);
+  db.prepare("UPDATE users SET phone = ?, phone_verified_at = ?, notify_sms = 1, sms_consent_at = ? WHERE id = ?").run(row.phone, now, now, userId);
 }
 
 export function removePhone(db: DB, userId: string) {
   db.prepare("DELETE FROM phone_codes WHERE user_id = ?").run(userId);
-  db.prepare("UPDATE users SET phone = NULL, notify_sms = 0 WHERE id = ?").run(userId);
+  db.prepare("UPDATE users SET phone = NULL, phone_verified_at = NULL, notify_sms = 0 WHERE id = ?").run(userId);
 }
 
 // ---- What to say ----
@@ -189,7 +219,7 @@ export class MatchNotifier {
     const rows = this.db
       .prepare(
         `SELECT u.*, l.player_id FROM player_links l JOIN users u ON u.id = l.user_id
-         WHERE l.tournament_id = ? AND ((u.notify_email = 1 AND u.email_verified_at IS NOT NULL) OR (u.notify_sms = 1 AND u.phone IS NOT NULL))`,
+         WHERE l.tournament_id = ? AND ((u.notify_email = 1 AND u.email_verified_at IS NOT NULL) OR (u.notify_sms = 1 AND u.phone_verified_at IS NOT NULL))`,
       )
       .all(tid) as unknown as (UserRow & { player_id: string })[];
     const jobs: Promise<void>[] = [];
@@ -220,7 +250,7 @@ export class MatchNotifier {
     if (this.mail && u.notify_email && u.email_verified_at && log.run(u.id, tag, "email", now).changes) {
       jobs.push(this.mail.send(emails.match(u.email, u.name, { tournament, text: n.text, details: n.details, url })).catch((e) => console.error("match email failed:", e instanceof Error ? e.message : e)));
     }
-    if (this.sms && u.notify_sms && u.phone && log.run(u.id, tag, "sms", now).changes) {
+    if (this.sms && u.notify_sms && u.phone && u.phone_verified_at != null && log.run(u.id, tag, "sms", now).changes) {
       const body = [`Ordinal: ${n.text}.`, ...n.details, url ?? ""].filter(Boolean).join(" ");
       jobs.push(
         this.sms.send({ to: u.phone, body }).catch((e) => {

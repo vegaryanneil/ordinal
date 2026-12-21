@@ -49,7 +49,7 @@ import type { DB } from "./db";
 import { listNoShows, trackNoShows } from "./noShows";
 import { clubPayouts, dashboardLink, finishTestOnboarding, startOnboarding } from "./payouts";
 import { emails, OutboxMailer, sendQuietly, type Mailer } from "./mail";
-import { confirmPhone, MatchNotifier, notifySettings, removePhone, startPhoneVerification, updateNotifySettings } from "./matchNotify";
+import { confirmPhone, MatchNotifier, notifySettings, removePhone, saveSignupPhone, signupPhoneProblem, startPhoneVerification, updateNotifySettings } from "./matchNotify";
 import { OutboxSms, type SmsSender } from "./sms";
 import { ratingsForTournament, ratingsForUser, RatingService, setDupr } from "./ratings";
 import type { PaymentProvider } from "./payments";
@@ -302,6 +302,12 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   // Signed by Stripe, not a browser: needs the raw body and no cookie/CSRF checks.
   mountStripeWebhook(app, db, payments, { mail, publicUrl: opts.publicUrl });
   app.use(express.json({ limit: "200kb" }));
+  // API answers can hold personal details (phone, date of birth, gender): browsers and proxies mustn't keep copies.
+  // Routes that are safe to cache (images, flyers) set their own Cache-Control after this.
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    next();
+  });
 
   // Sessions
   app.use((req: Req, _res, next) => {
@@ -372,7 +378,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
 
   // ---- Auth ----
   app.post("/api/auth/signup", async (req: Req, res) => {
-    const { email = "", name = "", password = "", claimCode, tournamentId, acceptTerms, gender } = req.body ?? {};
+    const { email = "", name = "", password = "", claimCode, tournamentId, acceptTerms, gender, phone, textAlerts } = req.body ?? {};
     if (gender != null && gender !== "" && gender !== "male" && gender !== "female") return res.status(400).json({ ok: false, error: "Choose male, female or prefer not to say." });
     if (![email, name, password].every((v) => typeof v === "string")) return res.status(400).json({ ok: false, error: "Invalid request." });
     if (acceptTerms !== true) return res.status(400).json({ ok: false, error: "Tick the box to agree to the Terms of Service and Privacy Policy." });
@@ -381,9 +387,12 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     if (err) return res.status(400).json({ ok: false, error: err });
     // Reserved for the seeded demo accounts, which are marked as confirmed on start.
     if (/@courtside\.test$/i.test(email.trim())) return res.status(400).json({ ok: false, error: "That email domain is reserved for the demo. Use your own email." });
+    const phoneErr = signupPhoneProblem(phone, textAlerts);
+    if (phoneErr) return res.status(400).json({ ok: false, error: phoneErr });
     if (findUserByEmail(db, email)) return res.status(409).json({ ok: false, error: "An account with that email already exists. Sign in instead." });
     const user = await createUser(db, email, name, password);
     db.prepare("UPDATE users SET terms_version = ?, terms_accepted_at = ?, gender = ? WHERE id = ?").run(TERMS_VERSION, Date.now(), gender || null, user.id);
+    await saveSignupPhone(db, sms, user.id, phone, textAlerts === true);
     if (ownerEmails.length) applyOwnerEmails(db, ownerEmails);
     let claimError: string | null = null;
     if (typeof claimCode === "string" && claimCode.trim() && typeof tournamentId === "string") {

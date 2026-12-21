@@ -64,9 +64,10 @@ export function RegisterPage() {
   // Your ratings and date of birth, to explain eligibility before you try (the server checks again).
   const { state } = useStore();
   const [myFacts, setMyFacts] = useState<RatingsMe | null>(null);
+  const loadFacts = () => api<RatingsMe & { ok: boolean }>("GET", "/api/ratings/me").then(({ data }) => data.ok && setMyFacts(data));
   useEffect(() => {
     if (!me.user) return setMyFacts(null);
-    api<RatingsMe & { ok: boolean }>("GET", "/api/ratings/me").then(({ data }) => data.ok && setMyFacts(data));
+    void loadFacts();
   }, [me.user?.id]);
   const problemFor = (d: PublicDivision): string | null => {
     if (!me.user || !myFacts || !hasRules(d.eligibility)) return null;
@@ -241,7 +242,11 @@ export function RegisterPage() {
                 registered={!!mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
                 problem={problemFor(d)}
                 heads={me.user && myFacts ? genderNote(d.eligibility?.gender, myFacts.gender) : null}
-                onRegistered={reload}
+                needsPhone={!!myFacts && !myFacts.phone}
+                onRegistered={() => {
+                  reload();
+                  void loadFacts();
+                }}
               />
             ))}
           </div>
@@ -431,6 +436,20 @@ function MyEntryRow({ entry: e, now, onChange }: { entry: MyEntry; now: number; 
   );
 }
 
+/** Mobile number for event day, asked once when a player has none on file. */
+function PhoneField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label>
+      Mobile number
+      <input type="tel" inputMode="tel" autoComplete="tel" required value={value} onChange={(e) => onChange(e.target.value)} placeholder="(555) 123-4567" />
+      <span className="muted small">
+        The director of this tournament will see it, so they can reach you on event day. We won&apos;t text you unless you turn on texts. It&apos;s saved to your
+        account.
+      </span>
+    </label>
+  );
+}
+
 function DivisionCard({
   division: d,
   currency,
@@ -438,6 +457,7 @@ function DivisionCard({
   registered,
   problem,
   heads,
+  needsPhone,
   onRegistered,
 }: {
   division: PublicDivision;
@@ -448,6 +468,8 @@ function DivisionCard({
   problem: string | null;
   /** A heads-up that never blocks: e.g. a women's division when your account says male. */
   heads?: string | null;
+  /** No mobile number on file yet: ask for one (directors need email and phone for every player). */
+  needsPhone?: boolean;
   onRegistered: () => void;
 }) {
   const R = useRegPath();
@@ -459,6 +481,7 @@ function DivisionCard({
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [emailed, setEmailed] = useState<string | null>(null);
   const [understood, setUnderstood] = useState(false);
+  const [phone, setPhone] = useState("");
   const full = d.spotsLeft === 0;
 
   const submit = async (ev: React.FormEvent) => {
@@ -468,6 +491,7 @@ function DivisionCard({
       divisionId: d.id,
       partnerEmail: d.teamSize === 2 && partnerMode === "invite" ? email : undefined,
       lookingForPartner: partnerMode === "looking",
+      phone: needsPhone ? phone : undefined,
     });
     setBusy(false);
     if (!data.ok) return notify(data.error);
@@ -565,6 +589,7 @@ function DivisionCard({
               </label>
             </fieldset>
           )}
+          {needsPhone && <PhoneField value={phone} onChange={setPhone} />}
           {heads && (
             <div className="note heads-up small">
               <p>{heads}</p>
@@ -638,6 +663,11 @@ export function InvitePage() {
     waitlisted: boolean;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [needsPhone, setNeedsPhone] = useState(false);
+  const [phone, setPhone] = useState("");
+  useEffect(() => {
+    if (user) void api<RatingsMe & { ok: boolean }>("GET", "/api/ratings/me").then(({ data }) => setNeedsPhone(data.ok && !data.phone));
+  }, [user?.id]);
 
   useEffect(() => {
     api<Res<{ invite: NonNullable<typeof info> }>>("GET", `/api/invites/${encodeURIComponent(token)}`).then(({ data }) =>
@@ -649,8 +679,8 @@ export function InvitePage() {
   if (!info) return <Loading />;
 
   const respond = async (action: "accept" | "decline") => {
-    const { data } = await api<Res>("POST", `/api/invites/${encodeURIComponent(token)}`, { action });
-    if (!data.ok) return setError(data.error);
+    const { data } = await api<Res>("POST", `/api/invites/${encodeURIComponent(token)}`, action === "accept" && needsPhone ? { action, phone } : { action });
+    if (!data.ok) return action === "accept" && needsPhone ? notify(data.error) : setError(data.error);
     const register = `/t/${encodeURIComponent(info.tournamentId)}/register`;
     notify(action === "accept" ? `You've joined ${info.captain ?? "your partner"}'s team` : "Invite declined", register);
     navigate(register, { replace: true });
@@ -678,9 +708,10 @@ export function InvitePage() {
         )}
         {info.waitlisted && <p className="note">This team is on the waitlist. You won't be charged unless it gets a spot.</p>}
         <ConfirmEmailNote action="join this team" />
+        {user && needsPhone && <PhoneField value={phone} onChange={setPhone} />}
         {user ? (
           <div className="row">
-            <button type="button" className="btn primary" onClick={() => respond("accept")} disabled={needsConfirm}>
+            <button type="button" className="btn primary" onClick={() => respond("accept")} disabled={needsConfirm || (needsPhone && !phone.trim())}>
               Accept as {user.name}
             </button>
             <button type="button" className="btn ghost" onClick={() => respond("decline")}>

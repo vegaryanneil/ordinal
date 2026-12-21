@@ -89,8 +89,8 @@ export function deleteAccount(db: DB, userId: string, now = Date.now()) {
   tx(db, () => {
     // Sign-in, contact details and everything about the person.
     db.prepare(
-      `UPDATE users SET name = ?, email = ?, password_hash = '', phone = NULL, notify_email = 0, notify_sms = 0, sms_consent_at = NULL,
-         email_verified_at = NULL, site_role = NULL, dupr_id = NULL, dupr_doubles = NULL, dupr_singles = NULL, birth_date = NULL,
+      `UPDATE users SET name = ?, email = ?, password_hash = '', phone = NULL, phone_verified_at = NULL, notify_email = 0, notify_sms = 0, sms_consent_at = NULL,
+         email_verified_at = NULL, site_role = NULL, dupr_id = NULL, dupr_doubles = NULL, dupr_singles = NULL, birth_date = NULL, gender = NULL,
          profile_public = 0, deleted_at = ?
        WHERE id = ?`,
     ).run(DELETED_NAME, deletedEmail(userId), now, userId);

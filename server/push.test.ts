@@ -153,7 +153,8 @@ describe("several tournaments", () => {
 describe("sign-up alerts", () => {
   /** A separate signed-in browser. */
   const login = async (email: string, name: string) => {
-    await createUser(db, email, name, PW);
+    const u = await createUser(db, email, name, PW);
+    db.prepare("UPDATE users SET phone = printf('+1555%07d', rowid) WHERE id = ?").run(u.id); // signing up for events needs a phone
     let c = "";
     const r = await fetch(base + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: PW }) });
     c = r.headers.get("set-cookie")!.split(";")[0];
