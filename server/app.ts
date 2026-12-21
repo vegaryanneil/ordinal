@@ -1,6 +1,7 @@
 import { deleteAccount, deletionCheck } from "./accountDeletion";
 import { TERMS_VERSION } from "../src/shared/legal";
 import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { IncomingMessage, Server } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
@@ -26,6 +27,8 @@ import {
   isGuestToken,
   userForToken,
   validateSignup,
+  passwordProblem,
+  resetTokenOwner,
   verifyPassword,
 } from "./auth";
 import {
@@ -123,7 +126,17 @@ export class Hub {
   /** Who may watch live updates (set by createApp: signed in or a guest). */
   allow?: (req: IncomingMessage) => boolean;
   attach(server: Server) {
-    const wss = new WebSocketServer({ server, path: "/api/ws", maxPayload: 1024 });
+    const wss = new WebSocketServer({
+      server,
+      path: "/api/ws",
+      maxPayload: 1024,
+      // Another website can't open a live-update socket with a visitor's cookies.
+      verifyClient: ({ origin, req }: { origin?: string; req: IncomingMessage }) => {
+        if (sameSiteOrigin(origin, req.headers.host)) return true;
+        securityLog("cross-site socket blocked", { ip: this.clientIp(req), origin });
+        return false;
+      },
+    });
     wss.on("connection", (ws, req: IncomingMessage) => {
       if (this.allow && !this.allow(req)) return ws.close(1008, "Sign in or continue as a guest");
       const url = new URL(req.url ?? "", "http://x");
@@ -212,6 +225,33 @@ export function securityHeaders(https: boolean): Record<string, string> {
     "Cross-Origin-Opener-Policy": "same-origin",
     ...(https ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" } : {}),
   };
+}
+
+/**
+ * One line per suspicious event, all starting "[security]" so they're easy to
+ * find in the server logs (fly logs | grep security). Emails are hashed and
+ * nothing else personal is written: no passwords, names or phone numbers.
+ */
+export function securityLog(event: string, fields: { ip?: string; email?: string; [k: string]: string | number | undefined }) {
+  const { email, ...rest } = fields;
+  const parts = Object.entries(rest)
+    .filter(([, v]) => v !== undefined && v !== "")
+    .map(([k, v]) => `${k}=${JSON.stringify(String(v)).slice(0, 120)}`);
+  if (email) parts.push(`email=${emailTag(email)}`);
+  console.warn(`[security] ${event} ${parts.join(" ")}`.trim());
+}
+
+/** A short, stable tag for an email so repeated attempts on one account can be grouped without logging the address. */
+export const emailTag = (email: string) => createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 12);
+
+/** True when a browser's Origin header is this same site (no Origin, as from apps and scripts, is allowed). */
+export function sameSiteOrigin(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
 }
 
 const tidOf = (req: Request) => String(req.params.tid);
@@ -356,12 +396,9 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     const upload = UPLOAD_PATH.test(req.path) && !!req.is(UPLOAD_TYPES);
     if (!upload && !req.is("application/json")) return res.status(415).json({ ok: false, error: "Send JSON." });
     const origin = req.headers.origin;
-    if (origin) {
-      try {
-        if (new URL(origin).host !== req.headers.host) return res.status(403).json({ ok: false, error: "Cross-site request blocked." });
-      } catch {
-        return res.status(403).json({ ok: false, error: "Bad origin." });
-      }
+    if (!sameSiteOrigin(origin, req.headers.host)) {
+      securityLog("cross-site request blocked", { ip: req.ip, origin, path: req.path });
+      return res.status(403).json({ ok: false, error: "Cross-site request blocked." });
     }
     next();
   });
@@ -394,7 +431,10 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     if (gender != null && gender !== "" && gender !== "male" && gender !== "female") return res.status(400).json({ ok: false, error: "Choose male, female or prefer not to say." });
     if (![email, name, password].every((v) => typeof v === "string")) return res.status(400).json({ ok: false, error: "Invalid request." });
     if (acceptTerms !== true) return res.status(400).json({ ok: false, error: "Tick the box to agree to the Terms of Service and Privacy Policy." });
-    if (!signupLimiter.allow(req.ip ?? "")) return res.status(429).json({ ok: false, error: "Too many new accounts from this network. Try again in an hour." });
+    if (!signupLimiter.allow(req.ip ?? "")) {
+      securityLog("rate-limited", { ip: req.ip, what: "sign-up" });
+      return res.status(429).json({ ok: false, error: "Too many new accounts from this network. Try again in an hour." });
+    }
     const err = validateSignup(email, name, password);
     if (err) return res.status(400).json({ ok: false, error: err });
     // Reserved for the seeded demo accounts, which are marked as confirmed on start.
@@ -415,6 +455,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
         claimError = e instanceof HttpError ? e.message : "Couldn't use that claim code.";
       }
     }
+    deleteSession(db, req.sessionToken); // a fresh session: whatever this browser had before stops working
     const { token, maxAgeMs } = createSession(db, user.id);
     setSessionCookie(res, token, maxAgeMs);
     sendVerifyEmail(req, user);
@@ -424,11 +465,18 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.post("/api/auth/login", async (req: Req, res) => {
     const { email = "", password = "" } = req.body ?? {};
     if (typeof email !== "string" || typeof password !== "string") return res.status(400).json({ ok: false, error: "Invalid request." });
-    if (!limiter.allow(`${req.ip}|${email.toLowerCase()}`) || !loginIpLimiter.allow(req.ip ?? "")) return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
+    if (!limiter.allow(`${req.ip}|${email.toLowerCase()}`) || !loginIpLimiter.allow(req.ip ?? "")) {
+      securityLog("rate-limited", { ip: req.ip, what: "sign-in", email });
+      return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
+    }
     const row = findUserByEmail(db, email);
     // Always run a hash so response time doesn't reveal whether the email exists.
     const ok = row ? await verifyPassword(password, row.password_hash) : (await verifyPassword(password, "scrypt$AAAA$AAAA"), false);
-    if (!row || !ok) return res.status(401).json({ ok: false, error: "Email or password is incorrect." });
+    if (!row || !ok) {
+      securityLog("failed sign-in", { ip: req.ip, email, account: row ? "exists" : "none" });
+      return res.status(401).json({ ok: false, error: "Email or password is incorrect." });
+    }
+    deleteSession(db, req.sessionToken); // a fresh session at every sign-in
     const { token, maxAgeMs } = createSession(db, row.id);
     setSessionCookie(res, token, maxAgeMs);
     res.json({ ok: true, user: { id: row.id, email: row.email, name: row.name } });
@@ -456,8 +504,10 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     const email = req.body?.email;
     if (typeof email !== "string" || !email.trim()) return res.status(400).json({ ok: false, error: "Enter your email." });
     if (!mail) return res.status(503).json({ ok: false, error: "Email isn't set up on this site yet, so passwords can't be reset by email. Ask the site owner for help." });
-    if (!limiter.allow(`${req.ip}|forgot`) || !emailLimiter.allow(`reset|${email.trim().toLowerCase()}`))
+    if (!limiter.allow(`${req.ip}|forgot`) || !emailLimiter.allow(`reset|${email.trim().toLowerCase()}`)) {
+      securityLog("rate-limited", { ip: req.ip, what: "password reset email", email });
       return res.status(429).json({ ok: false, error: "Too many requests. Try again later." });
+    }
     const row = findUserByEmail(db, email);
     if (row) {
       const token = createEmailToken(db, row.id, "reset", row.email);
@@ -469,14 +519,19 @@ export function createApp(db: DB, opts: AppOptions = {}) {
 
   app.post("/api/auth/reset", async (req: Req, res) => {
     const { token, password } = req.body ?? {};
-    if (typeof password !== "string" || password.length < 8 || password.length > 200)
-      return res.status(400).json({ ok: false, error: "Passwords need at least 8 characters." });
-    if (!limiter.allow(`${req.ip}|reset`)) return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
+    if (!limiter.allow(`${req.ip}|reset`)) {
+      securityLog("rate-limited", { ip: req.ip, what: "password reset" });
+      return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
+    }
+    const owner = resetTokenOwner(db, token);
+    const weak = passwordProblem(password, owner?.email, owner?.name);
+    if (weak) return res.status(400).json({ ok: false, error: weak });
     const t = consumeEmailToken(db, token, "reset");
     if (!t) return res.status(400).json({ ok: false, error: "This reset link has expired or was already used. Ask for a new one." });
     await setPassword(db, t.userId, password); // also signs out every other device
     markEmailVerified(db, t.userId); // the link proves they read this inbox
     if (ownerEmails.length) applyOwnerEmails(db, ownerEmails);
+    deleteSession(db, req.sessionToken); // whoever was signed in on this browser before is signed out
     const s = createSession(db, t.userId);
     setSessionCookie(res, s.token, s.maxAgeMs);
     res.json({ ok: true });
@@ -576,9 +631,15 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
     const password = req.body?.password;
     if (typeof password !== "string" || !password) return res.status(400).json({ ok: false, error: "Enter your password to delete your account." });
-    if (!limiter.allow(`${req.ip}|delete|${req.user.id}`)) return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
+    if (!limiter.allow(`${req.ip}|delete|${req.user.id}`)) {
+      securityLog("rate-limited", { ip: req.ip, what: "delete account", user: req.user.id });
+      return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
+    }
     const row = findUserByEmail(db, req.user.email);
-    if (!row || !(await verifyPassword(password, row.password_hash))) return res.status(401).json({ ok: false, error: "That password isn't right." });
+    if (!row || !(await verifyPassword(password, row.password_hash))) {
+      securityLog("wrong password on delete account", { ip: req.ip, user: req.user.id });
+      return res.status(401).json({ ok: false, error: "That password isn't right." });
+    }
     try {
       deleteAccount(db, req.user.id);
       audit(db, "", req.user.id, { type: "deleteAccount" }, null);

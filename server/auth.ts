@@ -33,8 +33,54 @@ export function normalizeEmail(email: string) {
 export function validateSignup(email: string, name: string, password: string): string | null {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return "Enter a valid email address.";
   if (!name.trim() || name.length > 80) return "Enter your name (up to 80 characters).";
-  if (password.length < 8 || password.length > 200) return "Passwords need at least 8 characters.";
+  return passwordProblem(password, email, name);
+}
+
+/**
+ * Passwords people pick most often, as seen in breach lists. Anything that is
+ * one of these, or one of these with digits or symbols added, is refused.
+ */
+const COMMON_PASSWORDS = new Set(
+  (
+    "password passw0rd p@ssword p@ssw0rd password1 qwerty qwertyuiop qwerty123 asdfghjkl asdfasdf zxcvbnm " +
+    "letmein welcome welcome1 iloveyou admin administrator login abc123 abcd1234 abcdefg abcdefgh " +
+    "monkey dragon master shadow sunshine princess football baseball basketball soccer hockey superman " +
+    "batman trustno1 whatever freedom starwars pokemon jordan23 michael jennifer charlie hunter " +
+    "computer internet secret changeme default letmein1 mustang harley ranger buster tigger " +
+    "pickleball pickle pickles dinkdink ordinal ordinalpickleball tennis paddle courtside"
+  ).split(" "),
+);
+
+/**
+ * Why a password isn't good enough, or null if it's fine. Refuses short ones,
+ * common ones (even with numbers or symbols added), simple runs like 12345678
+ * or aaaaaaaa, and ones built from the person's own name or email.
+ */
+export function passwordProblem(password: string, email = "", name = ""): string | null {
+  if (typeof password !== "string" || password.length < 8) return "Passwords need at least 8 characters.";
+  if (password.length > 200) return "Passwords can be up to 200 characters.";
+  const lower = password.toLowerCase();
+  const letters = lower.replace(/[^a-z]/g, "");
+  const core = lower.replace(/^[^a-z]+|[^a-z]+$/g, ""); // "Password123!" -> "password"
+  if (COMMON_PASSWORDS.has(lower) || COMMON_PASSWORDS.has(core) || (letters.length >= 4 && COMMON_PASSWORDS.has(letters) && letters.length >= lower.length / 2))
+    return "That password is too common and easy to guess. Try a few unrelated words together.";
+  if (/^(.)\1+$/.test(lower) || /^(.{1,3})\1+$/.test(lower) || isRun(lower))
+    return "That password is too easy to guess. Avoid repeats and runs like 12345678 or abcdefgh.";
+  const local = normalizeEmail(email).split("@")[0]?.replace(/[^a-z0-9]/g, "") ?? "";
+  const parts = [local, ...name.toLowerCase().split(/[^a-z]+/)].filter((w) => w.length >= 4); // 3-letter names ("Ann") would block ordinary words like "planner"
+  const squashed = lower.replace(/[^a-z0-9]/g, "");
+  if (parts.some((w) => squashed.includes(w)))
+    return "Don't use your name or email in your password. Try a few unrelated words together.";
   return null;
+}
+
+/** "12345678", "87654321", "abcdefgh": each character one step from the last. */
+function isRun(s: string) {
+  if (s.length < 4) return false;
+  const step = s.charCodeAt(1) - s.charCodeAt(0);
+  if (Math.abs(step) !== 1) return false;
+  for (let i = 2; i < s.length; i++) if (s.charCodeAt(i) - s.charCodeAt(i - 1) !== step) return false;
+  return true;
 }
 
 export async function createUser(db: DB, email: string, name: string, password: string): Promise<PublicUser> {
@@ -111,6 +157,16 @@ export function consumeEmailToken(db: DB, token: unknown, purpose: EmailPurpose,
   const r = db.prepare("UPDATE email_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL").run(now, sha256(token));
   if (r.changes !== 1) return null; // used by a concurrent request
   return { userId: row.user_id, email: row.email };
+}
+
+/** Who a still-valid reset link belongs to, without using it up (so a refused password doesn't burn the link). */
+export function resetTokenOwner(db: DB, token: unknown, now = Date.now()): { email: string; name: string } | null {
+  if (typeof token !== "string" || token.length < 20 || token.length > 100) return null;
+  const row = db
+    .prepare("SELECT t.email, t.expires_at, t.used_at, u.email AS current, u.name FROM email_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.purpose = 'reset'")
+    .get(sha256(token)) as { email: string; expires_at: number; used_at: number | null; current: string; name: string } | undefined;
+  if (!row || row.used_at != null || row.expires_at < now || row.email !== row.current) return null;
+  return { email: row.current, name: row.name };
 }
 
 export function markEmailVerified(db: DB, userId: string, now = Date.now()) {
