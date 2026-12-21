@@ -121,7 +121,10 @@ export function SimulatorPage() {
   if (!withPlanned.events.length)
     return (
       <EmptyState>
-        Nothing to simulate yet. Add a bracket, or a division on <Link to="/director/registration">Registration</Link>.
+        <p>Nothing to simulate yet. Add a bracket, or a division on Registration.</p>
+        <Link className="btn small ghost" to="/director/registration">
+          Go to Registration
+        </Link>
       </EmptyState>
     );
 
@@ -227,7 +230,7 @@ export function SimulatorPage() {
             <input type="datetime-local" value={startInput || toLocalInput(defaultStart)} onChange={(e) => setStartInput(e.target.value)} />
             <span className="muted small">
               {startInput ? (
-                <button type="button" className="link small" onClick={() => setStartInput("")}>
+                <button type="button" className="btn small ghost" onClick={() => setStartInput("")}>
                   Back to {defaultStart === now ? "now" : "the first start time"}
                 </button>
               ) : defaultStart === now ? (
@@ -400,7 +403,7 @@ function EventRow({
           <span className="muted small">Any court</span>
         ) : (
           <>
-            <button type="button" className="link small" onClick={() => setPicking((v) => !v)} disabled={done}>
+            <button type="button" className="btn small ghost" onClick={() => setPicking((v) => !v)} disabled={done}>
               {courtBlockLabel(state, courtIds)}
             </button>
             {picking && <CourtBlockPicker value={courtIds ?? []} onChange={(ids) => setEdit({ courtIds: ids.length ? ids : null })} />}

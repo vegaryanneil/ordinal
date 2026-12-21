@@ -70,7 +70,7 @@ export function PrizeEditor({
           <span className="muted">Off</span>
         )}
         {!disabled && (
-          <button type="button" className="link small" onClick={open}>
+          <button type="button" className="btn small ghost" onClick={open}>
             {value ? "Edit" : "Make this a moneyball division"}
           </button>
         )}

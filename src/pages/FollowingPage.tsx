@@ -83,7 +83,9 @@ export function FollowingPage() {
             open each bracket. No account needed.
           </p>
           <p>
-            <Link to="/events">Browse brackets</Link>
+            <Link className="btn small ghost" to="/events">
+              Browse brackets
+            </Link>
           </p>
         </EmptyState>
       </section>

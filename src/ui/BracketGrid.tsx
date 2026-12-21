@@ -70,7 +70,7 @@ export function BracketGrid({ divisions, base, call, notify }: { divisions: Admi
     if (!d)
       return (
         <td key={b.key} className="bg-cell bg-missing">
-          <button type="button" className="link-button small" disabled={busy} onClick={() => addBack([b.key])} aria-label={`Add ${b.name} back`}>
+          <button type="button" className="btn small ghost" disabled={busy} onClick={() => addBack([b.key])} aria-label={`Add ${b.name} back`}>
             + Add
           </button>
         </td>
@@ -105,7 +105,7 @@ export function BracketGrid({ divisions, base, call, notify }: { divisions: Admi
           <div key={age.id} className="bracket-grid-table">
             <div className="row gap bracket-grid-caption">
               <h4>{age.label}</h4>
-              <button type="button" className="link-button small" disabled={busy || !all.some(removable)} onClick={() => toggleGroup(all)}>
+              <button type="button" className="btn small ghost" disabled={busy || !all.some(removable)} onClick={() => toggleGroup(all)}>
                 Tick all {age.label.toLowerCase()}
               </button>
             </div>
@@ -120,7 +120,7 @@ export function BracketGrid({ divisions, base, call, notify }: { divisions: Admi
                         <th key={l} scope="col">
                           <button
                             type="button"
-                            className="link-button"
+                            className="btn small ghost"
                             disabled={busy || !col.some(removable)}
                             onClick={() => toggleGroup(col)}
                             aria-label={`Tick every ${l} bracket, ${age.label}`}
@@ -138,7 +138,7 @@ export function BracketGrid({ divisions, base, call, notify }: { divisions: Admi
                       <th scope="row">
                         <button
                           type="button"
-                          className="link-button"
+                          className="btn small ghost"
                           disabled={busy || !brackets.some((b) => removable(byKey.get(b.key)))}
                           onClick={() => toggleGroup(brackets.map((b) => byKey.get(b.key)))}
                           aria-label={`Tick every ${ev.name} bracket, ${age.label}`}
@@ -182,7 +182,7 @@ export function BracketGrid({ divisions, base, call, notify }: { divisions: Admi
         )}
         {missing.length > 0 && (
           <button type="button" className="btn" disabled={busy} onClick={() => addBack()}>
-            Add the {missing.length} missing standard {missing.length === 1 ? "bracket" : "brackets"}
+            Add the {missing.length} missing {missing.length === 1 ? "bracket" : "brackets"}
           </button>
         )}
       </div>

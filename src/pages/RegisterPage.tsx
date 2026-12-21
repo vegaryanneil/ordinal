@@ -209,16 +209,17 @@ export function RegisterPage() {
       )}
 
       {!me.user && settings.open && (
-        <p className="card note">
-          <Link to="/login" state={{ from: location.pathname }}>
-            Sign in
-          </Link>{" "}
-          or{" "}
-          <Link to="/signup" state={{ from: location.pathname }}>
-            create an account
-          </Link>{" "}
-          to register.
-        </p>
+        <div className="card note">
+          <p>Sign in or create an account to register.</p>
+          <div className="row wrap">
+            <Link className="btn small primary" to="/login" state={{ from: location.pathname }}>
+              Sign in
+            </Link>
+            <Link className="btn small ghost" to="/signup" state={{ from: location.pathname }}>
+              Create an account
+            </Link>
+          </div>
+        </div>
       )}
 
       {settings.open && <ConfirmEmailNote />}
@@ -526,7 +527,10 @@ function DivisionCard({
       <p className="small">
         {d.status === "drawn" ? (
           <>
-            Bracket drawn · <Link to={`/events/${d.eventId}`}>View bracket</Link>
+            Bracket drawn{" "}
+            <Link className="btn small ghost" to={`/events/${d.eventId}`}>
+              View bracket
+            </Link>
           </>
         ) : d.status === "closed" ? (
           "Registration closed"
@@ -561,7 +565,11 @@ function DivisionCard({
       {canRegister && d.status === "open" && problem && (
         <p className="note elig-problem small">
           {problem}{" "}
-          {/Account page/.test(problem) && <a href="/account">Go to Account</a>}
+          {/Account page/.test(problem) && (
+            <a className="btn small ghost" href="/account">
+              Go to Account
+            </a>
+          )}
         </p>
       )}
       {canRegister && d.status === "open" && !problem && heads && !open && <p className="note heads-up small">{heads}</p>}
@@ -723,8 +731,8 @@ export function InvitePage() {
             <Link className="btn primary" to="/login" state={{ from: location.pathname }}>
               Sign in to accept
             </Link>{" "}
-            <Link to="/signup" state={{ from: location.pathname }}>
-              or create an account
+            <Link className="btn ghost" to="/signup" state={{ from: location.pathname }}>
+              Create an account
             </Link>
           </p>
         )}

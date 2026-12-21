@@ -35,7 +35,9 @@ function OpenTournaments({ onLoaded }: { onLoaded: () => void }) {
     <section className="lp-section" aria-labelledby="lp-open">
       <div className="lp-section-head">
         <h2 id="lp-open">Open for registration</h2>
-        <SiteLink to={FIND}>See every tournament</SiteLink>
+        <SiteLink className="btn small ghost" to={FIND}>
+          See every tournament
+        </SiteLink>
       </div>
       <ul className="lp-open-list">
         {list.map((t) => (
@@ -161,7 +163,10 @@ export function LandingPage() {
                 </SiteLink>
               </div>
               <p className="lp-fine">
-                Free for players. <SiteLink to={DEMO}>Look around a live demo tournament</SiteLink>, no sign-up needed.
+                Free for players, no sign-up needed.{" "}
+                <SiteLink className="btn small ghost" to={DEMO}>
+                  Look around a live demo tournament
+                </SiteLink>
               </p>
             </div>
             <CourtCallPreview />

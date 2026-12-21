@@ -28,7 +28,9 @@ function CareerLine({ playerId }: { playerId: string }) {
     <p className="career-line">
       <span className="muted small">All tournaments:</span> <MedalCounts medals={info.medals} always size="sm" />{" "}
       {/* Profiles live outside the tournament, so this link isn't tournament-scoped. */}
-      <SiteLink to={`/u/${encodeURIComponent(info.userId)}`}>Full profile and achievements ›</SiteLink>
+      <SiteLink className="btn small ghost" to={`/u/${encodeURIComponent(info.userId)}`}>
+        Full profile and achievements
+      </SiteLink>
     </p>
   );
 }

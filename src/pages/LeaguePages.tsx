@@ -323,7 +323,7 @@ function LeagueForm({
         <p className="note warn small" role="alert">
           {nightLabel(form.startsOn)} is a {WEEKDAYS[startDay!]}, but the league plays on {form.days.map((d) => WEEKDAYS[d]).join(", ")}.{" "}
           {suggested && (
-            <button type="button" className="link small" onClick={() => set("startsOn", suggested)}>
+            <button type="button" className="btn small ghost" onClick={() => set("startsOn", suggested)}>
               Start on {nightLabel(suggested)} instead
             </button>
           )}
@@ -494,7 +494,7 @@ function MatchEditor({ match, locked, onChange }: { match: MatchSetup; locked?: 
               ))}
             </select>
             {match.slots.length > 1 && !locked && (
-              <button type="button" className="link small danger" onClick={() => onChange({ ...match, slots: match.slots.filter((_, j) => j !== i) })}>
+              <button type="button" className="btn small ghost danger" onClick={() => onChange({ ...match, slots: match.slots.filter((_, j) => j !== i) })}>
                 Remove
               </button>
             )}
@@ -503,7 +503,7 @@ function MatchEditor({ match, locked, onChange }: { match: MatchSetup; locked?: 
       </ol>
       {match.slots.length < MAX_SLOTS && !locked && (
         <p className="small">
-          <button type="button" className="link small" onClick={() => onChange({ ...match, slots: [...match.slots, "open"] })}>
+          <button type="button" className="btn small ghost" onClick={() => onChange({ ...match, slots: [...match.slots, "open"] })}>
             + Add a game
           </button>
         </p>
@@ -550,7 +550,7 @@ export function NewLeaguePage() {
   if (!user || (!siteDirector && hosts.length === 0))
     return (
       <p className="empty">
-        Leagues are run by clubs. <Link to="/clubs/new">Start a club</Link>, or ask a club admin to make you one of its directors.
+        Leagues are run by clubs. <Link className="btn small ghost" to="/clubs/new">Start a club</Link>, or ask a club admin to make you one of its directors.
       </p>
     );
   return (
@@ -610,7 +610,7 @@ export function LeagueJoinPage() {
         <div className="card">
           <h1>Invite link not working</h1>
           <p className="muted">{error}</p>
-          <Link to="/leagues">See your leagues</Link>
+          <Link className="btn small ghost" to="/leagues">See your leagues</Link>
         </div>
       </section>
     );
@@ -742,7 +742,7 @@ export function LeaguePage() {
         <div className="card">
           <h1>Private league</h1>
           <p className="muted">{error}</p>
-          <Link to="/leagues">‹ Your leagues</Link>
+          <Link className="btn small ghost" to="/leagues">‹ Your leagues</Link>
         </div>
       </section>
     );
@@ -752,7 +752,7 @@ export function LeaguePage() {
   return (
     <section>
       <p className="small">
-        <Link to="/leagues">‹ All leagues</Link>
+        <Link className="btn small ghost" to="/leagues">‹ All leagues</Link>
       </p>
       {welcome && l.joined && (
         <div className="card league-welcome" role="status">
@@ -898,7 +898,7 @@ function InviteCard({ l, base, onChange, highlight }: { l: LeagueDetail; base: s
       <div className="row wrap small">
         <button
           type="button"
-          className="link small"
+          className="btn small ghost"
           onClick={async () => {
             const { data } = await api<Res>("PATCH", base, { status: l.status === "open" ? "closed" : "open" });
             if (!data.ok) return notify(data.error);
@@ -910,7 +910,7 @@ function InviteCard({ l, base, onChange, highlight }: { l: LeagueDetail; base: s
         </button>
         <button
           type="button"
-          className="link small"
+          className="btn small ghost"
           onClick={async () => {
             if (!confirm("Make a new invite link? The current link will stop working. Players already in the league stay in.")) return;
             const { data } = await api<Res>("POST", `${base}/invite/reset`, {});
@@ -969,7 +969,7 @@ function EditLeague({ l, base, onCancel, onSaved, onDelete }: { l: LeagueDetail;
         }
       />
       <p className="small">
-        <button type="button" className="link small danger" onClick={onDelete}>
+        <button type="button" className="btn small ghost danger" onClick={onDelete}>
           Delete this league
         </button>
       </p>
@@ -1084,7 +1084,7 @@ function MoveNight({ n, name, save }: { n: LeagueNight; name: string; save: (dat
   if (!open)
     return (
       <p className="small">
-        <button type="button" className="link small" onClick={() => setOpen(true)}>
+        <button type="button" className="btn small ghost" onClick={() => setOpen(true)}>
           Move this night to another date
         </button>
       </p>
@@ -1154,7 +1154,7 @@ function TeamMatches({ l, n, me, call, path }: { l: LeagueDetail; n: LeagueNight
                   {l.canManage && !g.score && n.status !== "done" && (
                     <p className="small lineup-link">
                       {lineup === key ? null : (
-                        <button type="button" className="link small" onClick={() => setLineup(key)}>
+                        <button type="button" className="btn small ghost" onClick={() => setLineup(key)}>
                           Change who plays
                         </button>
                       )}
@@ -1352,10 +1352,10 @@ function CheckIn({ l, initial, start, onCancel }: { l: LeagueDetail; initial: st
       ) : (
         <>
           <div className="row gap wrap small">
-            <button type="button" className="link small" onClick={() => setHere(new Set(rows.flatMap((r) => r.ids)))}>
+            <button type="button" className="btn small ghost" onClick={() => setHere(new Set(rows.flatMap((r) => r.ids)))}>
               Everyone
             </button>
-            <button type="button" className="link small" onClick={() => setHere(new Set())}>
+            <button type="button" className="btn small ghost" onClick={() => setHere(new Set())}>
               No one
             </button>
           </div>
@@ -1452,7 +1452,7 @@ function GameRow({
       {canEdit && !editing && (
         <button
           type="button"
-          className="link small"
+          className="btn small ghost"
           title={`Games to ${gamesTo}`}
           onClick={() => {
             setSa(g.score ? String(g.score[0]) : "");
@@ -1593,7 +1593,7 @@ function Squads({ l, call }: { l: LeagueDetail; call: Call }) {
                 <li key={p}>
                   <span>{name(p)}</span>
                   {l.canManage && (
-                    <button type="button" className="link small" onClick={() => save(l.squads.map((x) => (x.id === sq.id ? { ...x, players: x.players.filter((y) => y !== p) } : x)))}>
+                    <button type="button" className="btn small ghost" onClick={() => save(l.squads.map((x) => (x.id === sq.id ? { ...x, players: x.players.filter((y) => y !== p) } : x)))}>
                       Take off
                     </button>
                   )}
@@ -1627,7 +1627,7 @@ function Squads({ l, call }: { l: LeagueDetail; call: Call }) {
               <p className="small">
                 <button
                   type="button"
-                  className="link small danger"
+                  className="btn small ghost danger"
                   onClick={() => confirm(`Delete the team ${sq.name}? Its players stay in the league.`) && save(l.squads.filter((x) => x.id !== sq.id), `Deleted ${sq.name}`)}
                 >
                   Delete team
@@ -1678,7 +1678,7 @@ function Teams({ l, call }: { l: LeagueDetail; call: Call }) {
             <li key={t.join("+")}>
               <span>{t.map(name).join(" & ")}</span>
               {l.canManage && (
-                <button type="button" className="link small" onClick={() => save(l.teams.filter((x) => x !== t), "Team split up")}>
+                <button type="button" className="btn small ghost" onClick={() => save(l.teams.filter((x) => x !== t), "Team split up")}>
                   Split up
                 </button>
               )}
@@ -1726,7 +1726,7 @@ function Teams({ l, call }: { l: LeagueDetail; call: Call }) {
               </button>
               <button
                 type="button"
-                className="link small"
+                className="btn small ghost"
                 onClick={() => {
                   const ids = unpaired.map((r) => r.userId).sort(() => Math.random() - 0.5);
                   const pairs: string[][] = [];
@@ -1775,9 +1775,9 @@ function Players({ l, call }: { l: LeagueDetail; call: Call }) {
         <ul className="league-roster">
           {l.roster.map((r) => (
             <li key={r.userId}>
-              <Link to={`/u/${encodeURIComponent(r.userId)}`}>{r.name}</Link>
+              <Link className="btn small ghost" to={`/u/${encodeURIComponent(r.userId)}`}>{r.name}</Link>
               {l.canManage && (
-                <button type="button" className="link small danger" onClick={() => confirm(`Remove ${r.name} from ${l.name}?`) && call("DELETE", `/players/${encodeURIComponent(r.userId)}`)}>
+                <button type="button" className="btn small ghost danger" onClick={() => confirm(`Remove ${r.name} from ${l.name}?`) && call("DELETE", `/players/${encodeURIComponent(r.userId)}`)}>
                   Remove
                 </button>
               )}

@@ -264,20 +264,26 @@ export function TournamentsPage() {
       {list && <TournamentSections sections={sections} followed={followed} />}
       {list && sections.length > 0 && (
         <p className="muted small">
-          Following a player or bracket adds its tournament here on this device. <Link to="/find">Find more tournaments ›</Link>
+          Following a player or bracket adds its tournament here on this device.{" "}
+          <Link className="btn small ghost" to="/find">
+            Find more tournaments
+          </Link>
         </p>
       )}
       {user && !canCreate && (
         <p className="muted small">
-          Want to run a tournament? <Link to="/clubs/new">Start a club</Link>; it takes a minute, and you can invite your directors and staff.
+          Want to run a tournament? Start a club: it takes a minute, and you can invite your directors and staff.{" "}
+          <Link className="btn small ghost" to="/clubs/new">
+            Start a club
+          </Link>
         </p>
       )}
       {!user && list && (
         <p className="muted small">
-          <Link to="/login" state={{ from: location.pathname }}>
+          Sign in to see the tournaments you're registered for, enter scores, or run your own.{" "}
+          <Link className="btn small primary" to="/login" state={{ from: location.pathname }}>
             Sign in
-          </Link>{" "}
-          to see the tournaments you're registered for, enter scores, or run your own.
+          </Link>
         </p>
       )}
     </section>
@@ -390,17 +396,20 @@ export function NewTournamentPage() {
   if (!user)
     return (
       <p className="empty">
-        <Link to="/login" state={{ from: "/new" }}>
+        Sign in to create a tournament.{" "}
+        <Link className="btn small primary" to="/login" state={{ from: "/new" }}>
           Sign in
-        </Link>{" "}
-        to create a tournament.
+        </Link>
       </p>
     );
 
   if (!siteDirector && hosts.length === 0)
     return (
       <p className="empty">
-        Tournaments are run by clubs. <Link to="/clubs/new">Start a club</Link>, or ask a club admin to make you one of its directors.
+        Tournaments are run by clubs. Start a club, or ask a club admin to make you one of its directors.{" "}
+        <Link className="btn small ghost" to="/clubs/new">
+          Start a club
+        </Link>
       </p>
     );
   const host = hosts.find((c) => c.slug === pick);
@@ -460,10 +469,10 @@ export function SiteAccountPage() {
   if (!user)
     return (
       <p className="empty">
-        <Link to="/login" state={{ from: "/account" }}>
+        Sign in to see your account.{" "}
+        <Link className="btn small primary" to="/login" state={{ from: "/account" }}>
           Sign in
-        </Link>{" "}
-        to see your account.
+        </Link>
       </p>
     );
   const mine = list?.filter((t) => t.role) ?? [];
@@ -472,7 +481,9 @@ export function SiteAccountPage() {
       <h1>Account</h1>
       <div className="card form">
         <p>
-          <Link to="/u/me">See your player profile, medals and achievements ›</Link>
+          <Link className="btn small ghost" to="/u/me">
+            Your profile and medals
+          </Link>
         </p>
         <p>
           <strong>{user.name}</strong>
@@ -483,7 +494,9 @@ export function SiteAccountPage() {
         </p>
         {siteRole === "owner" && (
           <p>
-            <Link to="/admin">Manage users and roles ›</Link>
+            <Link className="btn small ghost" to="/admin">
+              Manage users and roles
+            </Link>
           </p>
         )}
         {mine.length > 0 ? (

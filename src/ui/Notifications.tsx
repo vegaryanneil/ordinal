@@ -169,16 +169,13 @@ export function MatchNotificationsCard() {
       )}
 
       {(confirmed || unconfirmed) && !addingPhone && (
-        <p className="small">
+        <p className="small row wrap">
           {confirmed && !smsOff && (
-            <>
-              <button type="button" className="link-button" onClick={() => setAddingPhone(true)}>
-                Change number
-              </button>
-              {" · "}
-            </>
+            <button type="button" className="btn small ghost" onClick={() => setAddingPhone(true)}>
+              Change number
+            </button>
           )}
-          <button type="button" className="link-button" disabled={busy} onClick={() => call("DELETE", "/api/notify/phone", {}, "Number removed. No more texts.")}>
+          <button type="button" className="btn small ghost" disabled={busy} onClick={() => call("DELETE", "/api/notify/phone", {}, "Number removed. No more texts.")}>
             Remove number
           </button>
         </p>

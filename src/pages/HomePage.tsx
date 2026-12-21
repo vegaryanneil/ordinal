@@ -35,7 +35,10 @@ export function HomePage() {
             </div>
           ) : (
             <p className="muted">
-              You have nothing scheduled right now. <Link to={`/players/${me}`}>See your brackets</Link>
+              You have nothing scheduled right now.{" "}
+              <Link className="btn small ghost" to={`/players/${me}`}>
+                See your brackets
+              </Link>
             </p>
           )}
         </div>
@@ -104,7 +107,10 @@ export function HomePage() {
 
       {following.length === 0 && !me && (
         <p className="muted small tip">
-          Tip: tap ☆ next to any player to follow them. They'll appear under <Link to="/following">Following</Link> with their court and next match.
+          Tip: tap ☆ next to any player to follow them. They'll appear under Following with their court and next match.{" "}
+          <Link className="btn small ghost" to="/following">
+            Following
+          </Link>
         </p>
       )}
     </section>

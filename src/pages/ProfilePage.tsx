@@ -142,7 +142,10 @@ function TournamentHistory({ list }: { list: ProfileTournament[] }) {
   if (!list.length)
     return (
       <p className="muted">
-        No tournaments yet. <Link to="/find">Find one to sign up for</Link>.
+        No tournaments yet.{" "}
+        <Link className="btn small ghost" to="/find">
+          Find one to sign up for
+        </Link>
       </p>
     );
   return (
@@ -231,7 +234,10 @@ function PrivacyCard({ profile, onChange }: { profile: PlayerProfile; onChange: 
         </p>
       ) : (
         <p className="muted small">
-          None yet. Follow a club on <Link to="/find">Find events</Link> to get an email when it opens registration.
+          None yet. Follow a club on Find events to get an email when it opens registration.{" "}
+          <Link className="btn small ghost" to="/find">
+            Find events
+          </Link>
         </p>
       )}
     </section>

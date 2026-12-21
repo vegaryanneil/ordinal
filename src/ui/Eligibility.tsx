@@ -149,7 +149,7 @@ export function EligibilityEditor({ value, teamSize, disabled, save }: { value: 
         {!disabled && (
           <button
             type="button"
-            className="link small"
+            className="btn small ghost"
             onClick={() => {
               setDraft(value);
               setEditing(true);

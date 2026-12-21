@@ -48,7 +48,7 @@ export function LoginPage() {
           <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         <p className="muted small auth-forgot">
-          <SiteLink to="/forgot" state={{ email }}>
+          <SiteLink className="btn small ghost" to="/forgot" state={{ email }}>
             Forgot your password?
           </SiteLink>
         </p>
@@ -56,9 +56,9 @@ export function LoginPage() {
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
-        <p className="muted small">
+        <p className="muted small auth-switch">
           New here?{" "}
-          <Link to="/signup" state={{ from: returnTo }}>
+          <Link className="btn small ghost" to="/signup" state={{ from: returnTo }}>
             Create an account
           </Link>
         </p>
@@ -188,9 +188,9 @@ export function SignupPage() {
         <button type="submit" className="btn primary" disabled={busy || !agreed}>
           {busy ? "Creating…" : "Create account"}
         </button>
-        <p className="muted small">
+        <p className="muted small auth-switch">
           Already have an account?{" "}
-          <Link to="/login" state={{ from: returnTo }}>
+          <Link className="btn small ghost" to="/login" state={{ from: returnTo }}>
             Sign in
           </Link>
         </p>
@@ -209,10 +209,10 @@ export function AccountPage() {
     return (
       <section className="auth">
         <p className="empty">
-          <Link to="/login" state={{ from: "/account" }}>
+          Sign in to see your account.{" "}
+          <Link className="btn small primary" to="/login" state={{ from: "/account" }}>
             Sign in
-          </Link>{" "}
-          to see your account.
+          </Link>
         </p>
       </section>
     );
@@ -233,7 +233,9 @@ export function AccountPage() {
           </p>
         )}
         <p className="muted small">
-          <SiteLink to="/account">All your tournaments</SiteLink>
+          <SiteLink className="btn small ghost" to="/account">
+            All your tournaments
+          </SiteLink>
         </p>
         {player ? (
           <p>
@@ -295,7 +297,10 @@ export function ForgotPasswordPage() {
           <p className="muted small">Nothing there after a few minutes? Check your spam folder, or try again.</p>
           {mail === "outbox" && (
             <p className="note subtle">
-              This site isn&apos;t sending real email yet. <SiteLink to="/dev/mail">Open the test inbox</SiteLink> to find the link.
+              This site isn&apos;t sending real email yet, so the link is in the test inbox.{" "}
+              <SiteLink className="btn small ghost" to="/dev/mail">
+                Open the test inbox
+              </SiteLink>
             </p>
           )}
           <SiteLink to="/login" className="btn">
@@ -325,7 +330,10 @@ export function ForgotPasswordPage() {
             {busy ? "Sending…" : "Send reset link"}
           </button>
           <p className="muted small">
-            Remembered it? <SiteLink to="/login">Sign in</SiteLink>
+            Remembered it?{" "}
+            <SiteLink className="btn small ghost" to="/login">
+              Sign in
+            </SiteLink>
           </p>
         </form>
       )}
@@ -369,7 +377,11 @@ export function ResetPasswordPage() {
         </label>
         {error && (
           <p className="note error">
-            {error} {/expired|already used/.test(error) && <SiteLink to="/forgot">Get a new link</SiteLink>}
+            {error} {/expired|already used/.test(error) && (
+              <SiteLink className="btn small ghost" to="/forgot">
+                Get a new link
+              </SiteLink>
+            )}
           </p>
         )}
         <button type="submit" className="btn primary" disabled={busy}>
@@ -441,7 +453,9 @@ export function ConfirmEmailNote({ action = "sign up for events" }: { action?: s
         {mail === "outbox" && (
           <>
             {" "}
-            (<SiteLink to="/dev/mail">test inbox</SiteLink>)
+            <SiteLink className="btn small ghost" to="/dev/mail">
+              Open the test inbox
+            </SiteLink>
           </>
         )}
       </p>
@@ -473,7 +487,9 @@ export function VerifyEmailBanner() {
         {mail === "outbox" && (
           <>
             {" "}
-            (<SiteLink to="/dev/mail">test inbox</SiteLink>)
+            <SiteLink className="btn small ghost" to="/dev/mail">
+              Open the test inbox
+            </SiteLink>
           </>
         )}
       </span>

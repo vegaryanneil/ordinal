@@ -494,7 +494,9 @@ export function DirectorGuidePage() {
         <h1>For tournament directors</h1>
         <p>This guide is for people who run tournaments, clubs or leagues on Ordinal.</p>
         <p>
-          <SiteLink to="/tournaments">Back to tournaments</SiteLink>
+          <SiteLink className="btn small ghost" to="/tournaments">
+            ‹ Back to tournaments
+          </SiteLink>
         </p>
       </section>
     );
@@ -520,7 +522,10 @@ export function DirectorGuidePage() {
           ))}
         </ol>
         <p className="muted small">
-          New to Ordinal? <SiteLink to={`/t/${DEMO_TOURNAMENT_ID}/director`}>Open the demo tournament&apos;s Director page</SiteLink> and try anything: it can be reset.
+          New to Ordinal? Try anything on the demo tournament&apos;s Director page: it can be reset.{" "}
+          <SiteLink className="btn small ghost" to={`/t/${DEMO_TOURNAMENT_ID}/director`}>
+            Open the demo Director page
+          </SiteLink>
         </p>
       </section>
 

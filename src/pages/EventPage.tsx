@@ -29,7 +29,12 @@ export function EventPage() {
     el?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [focusMatch, eventId]);
 
-  if (!event) return <EmptyState>That bracket doesn't exist. <Link to="/events">See all brackets</Link></EmptyState>;
+  if (!event) return <EmptyState>
+        <p>That bracket doesn't exist.</p>
+        <Link className="btn small ghost" to="/events">
+          See all brackets
+        </Link>
+      </EmptyState>;
 
   const stages = event.stageIds.map((id) => state.stages[id]);
   const tab = params.get("tab") ?? defaultTab(stages, resolver);

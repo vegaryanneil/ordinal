@@ -40,7 +40,16 @@ export function DirectorRegistrationPage() {
   }, [isDirector, reload]);
 
   if (!isDirector)
-    return <EmptyState>{me.user ? "Your account isn't a director for this tournament." : <>Directors need to <Link to="/login">sign in</Link>.</>}</EmptyState>;
+    return <EmptyState>{me.user ? (
+          "Your account isn't a director for this tournament."
+        ) : (
+          <>
+            <p>Directors need to sign in.</p>
+            <Link className="btn small primary" to="/login">
+              Sign in
+            </Link>
+          </>
+        )}</EmptyState>;
   if (!data) return <Loading label="Loading registration…" />;
 
   const call = async <T,>(method: string, path: string, body?: unknown): Promise<Res<T>> => {
@@ -648,7 +657,7 @@ function EntryRow({
                   <span className="ok small">✓ paid</span>
                 ) : (
                   !drawn && (
-                    <button type="button" className="link small" onClick={() => call("POST", path, { action: "markPaid", memberId: m.memberId })}>
+                    <button type="button" className="btn small ghost" onClick={() => call("POST", path, { action: "markPaid", memberId: m.memberId })}>
                       mark paid at desk
                     </button>
                   )

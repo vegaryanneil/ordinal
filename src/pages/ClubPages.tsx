@@ -74,16 +74,17 @@ function BrandFields({ value, onChange }: { value: { name: string; tagline: stri
 function SignInFirst({ what }: { what: string }) {
   const location = useLocation();
   return (
-    <p className="empty">
-      <Link to="/login" state={{ from: location.pathname }}>
-        Sign in
-      </Link>{" "}
-      or{" "}
-      <Link to="/signup" state={{ from: location.pathname }}>
-        create an account
-      </Link>{" "}
-      to {what}.
-    </p>
+    <div className="empty">
+      <p>Sign in or create an account to {what}.</p>
+      <div className="row wrap center">
+        <Link className="btn small primary" to="/login" state={{ from: location.pathname }}>
+          Sign in
+        </Link>
+        <Link className="btn small ghost" to="/signup" state={{ from: location.pathname }}>
+          Create an account
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -362,7 +363,10 @@ function InvitesCard({ club, onChange }: { club: ClubDetail; onChange: (i: ClubI
         <span className="muted small">{CLUB_ROLE_HELP[role]}</span>
         {mail === "outbox" && (
           <span className="muted small">
-            Test mode: invite emails go to the <Link to="/dev/mail">test inbox</Link>.
+            Test mode: invite emails go to the test inbox.{" "}
+            <Link className="btn small ghost" to="/dev/mail">
+              Open the test inbox
+            </Link>
           </span>
         )}
         {error && <p className="note error" role="alert">{error}</p>}

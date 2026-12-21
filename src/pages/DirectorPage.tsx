@@ -27,7 +27,16 @@ export function DirectorPage() {
   if (!isDirector)
     return (
       <EmptyState>
-        {me.user ? "Your account isn't a director for this tournament." : <>Directors need to <Link to="/login">sign in</Link>.</>}
+        {me.user ? (
+          "Your account isn't a director for this tournament."
+        ) : (
+          <>
+            <p>Directors need to sign in.</p>
+            <Link className="btn small primary" to="/login">
+              Sign in
+            </Link>
+          </>
+        )}
       </EmptyState>
     );
 
@@ -79,7 +88,9 @@ export function DirectorPage() {
       {!state.address && can("tournament.edit") && (
         <p className="note warn" role="status">
           This tournament has no address yet, so players searching by state or city won&apos;t find it.{" "}
-          <Link to="/director/settings">Add the address</Link>
+          <Link className="btn small ghost" to="/director/settings">
+            Add the address
+          </Link>
         </p>
       )}
 
@@ -87,10 +98,17 @@ export function DirectorPage() {
         <div className="card hero">
           <h2>Get {state.name} ready</h2>
           <p className="muted">
-            Add brackets directly with <strong>+ New bracket</strong> (type in the teams), or open{" "}
-            <Link to="/director/registration">registration</Link> so players sign up and pay, then draw brackets from the entries. Courts, name and
-            dates are in <Link to="/director/settings">Tournament settings</Link>.
+            Add brackets directly with <strong>+ New bracket</strong> (type in the teams), or open registration so players sign up and pay, then draw
+            brackets from the entries. Courts, name and dates are in Tournament settings.
           </p>
+          <div className="row wrap">
+            <Link className="btn small ghost" to="/director/registration">
+              Open registration
+            </Link>
+            <Link className="btn small ghost" to="/director/settings">
+              Tournament settings
+            </Link>
+          </div>
         </div>
       )}
 
@@ -234,7 +252,7 @@ export function DirectorPage() {
       <h2 className="section-title">{tid === DEMO_TOURNAMENT_ID ? "Demo tools" : "Testing tools"}</h2>
       <div className="row gap wrap">
         <button type="button" className="btn" onClick={() => run({ type: "simulateOnCourt" })}>
-          Finish all on-court matches (random scores)
+          Finish on-court matches at random
         </button>
         {tid === DEMO_TOURNAMENT_ID && can("tournament.delete") && (
           <button

@@ -4258,8 +4258,21 @@ h3.reg-group-title {
   padding: 0;
   margin: 8px 0 12px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 4px 16px;
+}
+/* A name button takes the room; its action button stays on the same line. */
+.league-roster li > .btn:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.league-roster li > .btn:not(:first-child) {
+  flex-shrink: 0;
 }
 .league-roster li {
   display: flex;
@@ -4286,6 +4299,10 @@ h3.reg-group-title {
   .league-score {
     grid-row: span 2;
     grid-column: 2;
+  }
+  .league-game > .btn {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }
 
@@ -5137,4 +5154,46 @@ td code {
 .squad-head {
   justify-content: space-between;
   align-items: baseline;
+}
+
+/* Buttons that sit at the end of a sentence (they used to be underlined links). */
+p > .btn,
+span > .btn,
+.note > .btn {
+  vertical-align: middle;
+  margin: 4px 0;
+}
+.btn {
+  text-decoration: none;
+}
+.empty > p {
+  margin: 0 0 12px;
+}
+.empty .row {
+  justify-content: center;
+}
+/* Buttons inside tables keep their words on one line; tables scroll sideways instead. */
+td .btn,
+th .btn {
+  white-space: nowrap;
+}
+.bracket-grid-table td .btn,
+.bracket-grid-table th .btn {
+  min-height: 32px;
+  padding: 4px 8px;
+}
+.sim-table {
+  min-width: 560px;
+}
+.sim-table td:first-child {
+  min-width: 120px;
+}
+/* "How ORS works" opens onto its own full-width line instead of a squeezed column. */
+.ors-card > .row,
+.ors-player-line {
+  flex-wrap: wrap;
+}
+.ors-explainer[open] {
+  flex-basis: 100%;
+  max-width: none;
 }

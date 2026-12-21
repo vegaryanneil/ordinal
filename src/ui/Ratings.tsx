@@ -274,11 +274,11 @@ function BirthDateRow({ value, onSaved }: { value: string | null; onSaved: (data
           divisions.{" "}
         </>
       ) : (
-        <span className="muted">Playing age-limited divisions (like 50+)? Add your date of birth. </span>
+        <span className="muted">Playing age-limited divisions (like 50+)? </span>
       )}
       <button
         type="button"
-        className="link-button"
+        className="btn small ghost"
         onClick={() => {
           setDraft(value ?? "");
           setEditing(true);
@@ -372,7 +372,7 @@ export function MyRatingsCard() {
           ) : (
             <span className="muted">Have a DUPR rating? Add it so ORS starts you at your level instead of 3.500. </span>
           )}
-          <button type="button" className="link-button" onClick={() => setEditing(true)}>
+          <button type="button" className="btn small ghost" onClick={() => setEditing(true)}>
             {hasDupr ? "Edit" : "Add your DUPR"}
           </button>
         </p>

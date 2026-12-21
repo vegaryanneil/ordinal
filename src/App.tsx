@@ -419,7 +419,9 @@ function TournamentRoot() {
                 )}
                 {status !== "loading" && (
                   <p>
-                    <SiteLink to="/find">Find a tournament</SiteLink>
+                    <SiteLink className="btn small ghost" to="/find">
+                      Find a tournament
+                    </SiteLink>
                   </p>
                 )}
               </div>
@@ -457,9 +459,12 @@ function LegacyRedirect() {
 }
 
 const notFound = (
-  <p className="empty">
-    Page not found. <Link to="/">Go home</Link>
-  </p>
+  <div className="empty">
+    <p>Page not found.</p>
+    <Link className="btn small ghost" to="/">
+      Go home
+    </Link>
+  </div>
 );
 
 const router = createBrowserRouter([
