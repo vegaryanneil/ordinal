@@ -1,3 +1,4 @@
+import { divisionGenderFromName } from "../src/shared/eligibility";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { createRequire } from "node:module";
@@ -439,6 +440,20 @@ function migrate(db: DB) {
   }
   // Set when the person deleted their account (the row stays, emptied, behind payment records and played results).
   if (!cols("users").has("deleted_at")) db.exec("ALTER TABLE users ADD COLUMN deleted_at INTEGER");
+  // 'male' | 'female' | null (prefer not to say). Checked against men's and women's divisions.
+  if (!cols("users").has("gender")) db.exec("ALTER TABLE users ADD COLUMN gender TEXT");
+  // Divisions made before divisions had a gender rule: read it from the name, once.
+  if (!db.prepare("SELECT 1 FROM app_kv WHERE key = 'division_gender_v1'").get()) {
+    const rows = db.prepare("SELECT id, name, eligibility_json FROM divisions").all() as { id: string; name: string; eligibility_json: string | null }[];
+    const save = db.prepare("UPDATE divisions SET eligibility_json = ? WHERE id = ?");
+    for (const r of rows) {
+      const gender = divisionGenderFromName(r.name);
+      const rules = r.eligibility_json ? JSON.parse(r.eligibility_json) : {};
+      if (!gender || rules.gender !== undefined) continue;
+      save.run(JSON.stringify({ skill: null, age: null, ...rules, gender }), r.id);
+    }
+    db.prepare("INSERT INTO app_kv (key, value) VALUES ('division_gender_v1', ?)").run(String(Date.now()));
+  }
   // Sign-up alerts are opt-in per device.
   if (!cols("push_subscriptions").has("signup_alerts")) db.exec("ALTER TABLE push_subscriptions ADD COLUMN signup_alerts INTEGER NOT NULL DEFAULT 0");
 }

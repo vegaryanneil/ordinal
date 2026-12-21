@@ -54,7 +54,7 @@ import { OutboxSms, type SmsSender } from "./sms";
 import { ratingsForTournament, ratingsForUser, RatingService, setDupr } from "./ratings";
 import type { PaymentProvider } from "./payments";
 import type { PushService } from "./push";
-import { addStandardDivisions, expireHolds, setBirthDate, signupAlerts, signupSnapshot } from "./registration";
+import { addStandardDivisions, expireHolds, setBirthDate, setGender, signupAlerts, signupSnapshot } from "./registration";
 import { mountMedia } from "./media";
 import { mountLeagues } from "./leagues";
 import { mountRegistration, mountStripeWebhook } from "./registrationRoutes";
@@ -372,7 +372,8 @@ export function createApp(db: DB, opts: AppOptions = {}) {
 
   // ---- Auth ----
   app.post("/api/auth/signup", async (req: Req, res) => {
-    const { email = "", name = "", password = "", claimCode, tournamentId, acceptTerms } = req.body ?? {};
+    const { email = "", name = "", password = "", claimCode, tournamentId, acceptTerms, gender } = req.body ?? {};
+    if (gender != null && gender !== "" && gender !== "male" && gender !== "female") return res.status(400).json({ ok: false, error: "Choose male, female or prefer not to say." });
     if (![email, name, password].every((v) => typeof v === "string")) return res.status(400).json({ ok: false, error: "Invalid request." });
     if (acceptTerms !== true) return res.status(400).json({ ok: false, error: "Tick the box to agree to the Terms of Service and Privacy Policy." });
     if (!signupLimiter.allow(req.ip ?? "")) return res.status(429).json({ ok: false, error: "Too many new accounts from this network. Try again in an hour." });
@@ -382,7 +383,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     if (/@courtside\.test$/i.test(email.trim())) return res.status(400).json({ ok: false, error: "That email domain is reserved for the demo. Use your own email." });
     if (findUserByEmail(db, email)) return res.status(409).json({ ok: false, error: "An account with that email already exists. Sign in instead." });
     const user = await createUser(db, email, name, password);
-    db.prepare("UPDATE users SET terms_version = ?, terms_accepted_at = ? WHERE id = ?").run(TERMS_VERSION, Date.now(), user.id);
+    db.prepare("UPDATE users SET terms_version = ?, terms_accepted_at = ?, gender = ? WHERE id = ?").run(TERMS_VERSION, Date.now(), gender || null, user.id);
     if (ownerEmails.length) applyOwnerEmails(db, ownerEmails);
     let claimError: string | null = null;
     if (typeof claimCode === "string" && claimCode.trim() && typeof tournamentId === "string") {
@@ -511,6 +512,17 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     try {
       setDupr(db, req.user.id, req.body);
       await ratings.refresh(); // a new starting point changes every rating after it
+      res.json({ ok: true, ...ratingsForUser(db, req.user.id) });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+
+  // Gender: only used to check men's and women's divisions. Null = prefer not to say.
+  app.put("/api/ratings/me/gender", (req: Req, res) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
+    try {
+      setGender(db, req.user.id, req.body?.gender);
       res.json({ ok: true, ...ratingsForUser(db, req.user.id) });
     } catch (e) {
       fail(res, e);

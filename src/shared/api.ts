@@ -215,6 +215,8 @@ export interface RatingsMe {
   dupr: { id: string | null; doubles: number | null; singles: number | null };
   /** "YYYY-MM-DD", self-reported; checked against divisions' age limits. */
   birthDate: string | null;
+  /** Null = prefer not to say. Checked against men's and women's divisions. */
+  gender: "male" | "female" | null;
   doubles: OrsSummary | null;
   singles: OrsSummary | null;
   history: OrsHistoryEntry[];

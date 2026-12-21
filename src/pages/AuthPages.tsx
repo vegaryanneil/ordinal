@@ -97,6 +97,7 @@ export function SignupPage() {
   // Came from a tournament page? Then a claim code can link this account to a player there.
   const tournamentId = /^\/t\/([^/?#]+)/.exec(returnTo)?.[1];
   const [form, setForm] = useState({ name: "", email: "", password: "", claimCode: "" });
+  const [gender, setGender] = useState<"male" | "female" | "">("");
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -110,7 +111,7 @@ export function SignupPage() {
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
-          const input = { ...form, acceptTerms: agreed };
+          const input = { ...form, gender, acceptTerms: agreed };
           const res = await signup(tournamentId ? { ...input, tournamentId: decodeURIComponent(tournamentId) } : { ...input, claimCode: "" });
           setBusy(false);
           if (!res.ok) return setError(res.error);
@@ -132,6 +133,18 @@ export function SignupPage() {
         <label>
           Password (at least 8 characters)
           <input type="password" autoComplete="new-password" minLength={8} required value={form.password} onChange={set("password")} />
+        </label>
+        <label>
+          Gender (optional)
+          <select value={gender} onChange={(e) => setGender(e.target.value as typeof gender)}>
+            <option value="">Prefer not to say</option>
+            <option value="male">Male</option>
+            <option value="female">Female</option>
+          </select>
+          <span className="muted small">
+            Used only to show which divisions you can enter: men&apos;s and mixed, or women&apos;s and mixed. Prefer not to say lets you enter any. You can change it
+            later on your Account page.
+          </span>
         </label>
         {tournamentId && <label>
           Player claim code (optional)
@@ -381,6 +394,42 @@ export function VerifyEmailPage() {
         </SiteLink>
       </div>
     </section>
+  );
+}
+
+/** Signed in, but must confirm their email before signing up for events (only when this site sends email). */
+export function useNeedsEmailConfirm() {
+  const { user, mail } = useSession();
+  return !!user && user.emailVerified === false && !!mail;
+}
+
+/** Shown where you'd sign up for an event: why you can't yet, and a button to resend the link. */
+export function ConfirmEmailNote({ action = "sign up for events" }: { action?: string }) {
+  const { user, mail, notify } = useSession();
+  const needs = useNeedsEmailConfirm();
+  const [busy, setBusy] = useState(false);
+  if (!needs || !user) return null;
+  const resend = async () => {
+    setBusy(true);
+    const { data } = await api<Res>("POST", "/api/auth/verify/send", {});
+    setBusy(false);
+    notify(data.ok ? `Sent a new link to ${user.email}` : data.error);
+  };
+  return (
+    <div className="card note confirm-email-note" role="status">
+      <p>
+        <strong>Confirm your email to {action}.</strong> We sent a link to {user.email}. Open it, then come back here.
+        {mail === "outbox" && (
+          <>
+            {" "}
+            (<SiteLink to="/dev/mail">test inbox</SiteLink>)
+          </>
+        )}
+      </p>
+      <button type="button" className="btn small" onClick={resend} disabled={busy}>
+        {busy ? "Sending…" : "Send the link again"}
+      </button>
+    </div>
   );
 }
 

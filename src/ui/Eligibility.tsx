@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { describeRules, hasRules, type Eligibility, type RatingSource } from "../shared/eligibility";
+import { useEffect, useState } from "react";
+import { describeRules, divisionGenderFromName, hasRules, type DivisionGender, type Eligibility, type RatingSource } from "../shared/eligibility";
 
 // Eligibility rules in the app: a short line for division cards, and the
 // director's editor (skill limits against ORS / DUPR, age limits).
@@ -15,7 +15,7 @@ export function EligibilityLine({ rules, className = "" }: { rules: Eligibility 
   );
 }
 
-type Form = { source: RatingSource; min: string; max: string; teamMax: string; allowUnrated: boolean; ageMin: string; ageMax: string };
+type Form = { source: RatingSource; min: string; max: string; teamMax: string; allowUnrated: boolean; ageMin: string; ageMax: string; gender: DivisionGender | "" };
 
 const toForm = (e: Eligibility | null | undefined): Form => ({
   source: e?.skill?.source ?? "either",
@@ -25,6 +25,7 @@ const toForm = (e: Eligibility | null | undefined): Form => ({
   allowUnrated: e?.skill?.allowUnrated ?? false,
   ageMin: e?.age?.min?.toString() ?? "",
   ageMax: e?.age?.max?.toString() ?? "",
+  gender: e?.gender ?? "",
 });
 
 const n = (s: string) => (s.trim() === "" ? null : Number(s));
@@ -36,22 +37,56 @@ export function fromForm(f: Form, teamSize: number): Eligibility | null {
   const out: Eligibility = {
     skill: skill.min !== null || skill.max !== null || skill.teamMax !== null ? skill : null,
     age: age.min !== null || age.max !== null ? age : null,
+    gender: f.gender || null,
   };
   return hasRules(out) ? out : null;
 }
 
 /** Skill and age limit fields. Controlled through `onChange` with the cleaned rules. */
-export function EligibilityFields({ value, teamSize, onChange }: { value: Eligibility | null | undefined; teamSize: number; onChange: (e: Eligibility | null) => void }) {
+export function EligibilityFields({
+  value,
+  teamSize,
+  onChange,
+  nameHint,
+}: {
+  value: Eligibility | null | undefined;
+  teamSize: number;
+  onChange: (e: Eligibility | null) => void;
+  /** A new division's name: until the director picks, "Who can enter" follows it ("Women's …" → Women's). */
+  nameHint?: string;
+}) {
   const [f, setF] = useState<Form>(() => toForm(value));
+  const [genderPicked, setGenderPicked] = useState(false);
   const set = (patch: Partial<Form>) => {
     const next = { ...f, ...patch };
     setF(next);
     onChange(fromForm(next, teamSize));
   };
+  const guessed = nameHint !== undefined && !genderPicked ? (divisionGenderFromName(nameHint) ?? "") : null;
+  useEffect(() => {
+    if (guessed !== null && guessed !== f.gender) set({ gender: guessed });
+  }, [guessed]);
   const skillSet = f.min !== "" || f.max !== "" || f.teamMax !== "";
   return (
     <fieldset className="elig-fields">
       <legend>Eligibility (optional)</legend>
+      <div className="row wrap">
+        <label>
+          Who can enter
+          <select
+            value={f.gender}
+            onChange={(e) => {
+              setGenderPicked(true);
+              set({ gender: e.target.value as Form["gender"] });
+            }}
+          >
+            <option value="">Anyone (open)</option>
+            <option value="men">Men&apos;s</option>
+            <option value="women">Women&apos;s</option>
+            <option value="mixed">Mixed</option>
+          </select>
+        </label>
+      </div>
       <div className="row wrap">
         <label>
           Rating checked
@@ -93,8 +128,9 @@ export function EligibilityFields({ value, teamSize, onChange }: { value: Eligib
         </label>
       </div>
       <p className="muted small">
-        Checked when a player registers or accepts a partner invite. DUPR is what players enter on their Account page (not verified with DUPR). Ages are on the
-        tournament&apos;s first day, from the date of birth players give.
+        Checked when a player registers or accepts a partner invite. Men&apos;s divisions take players who said they&apos;re male, and women&apos;s take players
+        who said they&apos;re female. Mixed takes both, and players who chose &ldquo;prefer not to say&rdquo; can enter any. DUPR is what players enter on their
+        Account page (not checked with DUPR). Ages are on the tournament&apos;s first day, from the date of birth players give.
       </p>
     </fieldset>
   );

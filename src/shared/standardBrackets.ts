@@ -57,6 +57,7 @@ export function standardBracket(event: StandardEvent, level: StandardLevel, age:
     eligibility: {
       skill: { source: "either", min: null, max: plus ? null : n + 0.249, allowUnrated: true },
       age: age.minAge ? { min: age.minAge, max: null } : null,
+      gender: event.id === "xd" ? "mixed" : event.id === "md" || event.id === "ms" ? "men" : "women",
     },
   };
 }

@@ -27,7 +27,7 @@ import { checkCallFrom, HttpError, linkedPlayerId, linkPlayer, mutateTournament,
 import { STANDARD_BRACKETS } from "../src/shared/standardBrackets";
 import { rankTeams, type SeedTeam } from "../src/shared/seeding";
 import { cleanPrize, payoutsFor, poolFrom, type PrizeConfig } from "../src/shared/prize";
-import { ageOn, checkEligibility, hasRules, playerProblem, teamProblem, todayIso, type Eligibility, type PlayerFacts } from "../src/shared/eligibility";
+import { ageOn, checkEligibility, divisionGenderFromName, GENDERS, hasRules, playerProblem, teamProblem, todayIso, type Eligibility, type Gender, type PlayerFacts } from "../src/shared/eligibility";
 
 // Registration rules
 // - A division has a team limit. A new entry is "active" if there's room,
@@ -192,7 +192,9 @@ export function createDivision(db: DB, tid: string, input: NewDivisionInput, now
   if (!isInt(i.feeCents, 0, 1_000_000)) throw new HttpError(400, "Fee must be between $0 and $10,000.");
   if (!isInt(i.maxTeams, 2, 256)) throw new HttpError(400, "Team limit must be 2–256.");
   const id = randomUUID();
-  const rules = cleanEligibility(i.eligibility, i.teamSize);
+  // No rules given at all (seeds, older clients): men's/women's/mixed from the name. The director's form always sends its choice.
+  const guessed = i.eligibility === undefined ? divisionGenderFromName(i.name) : null;
+  const rules = cleanEligibility(guessed ? { gender: guessed } : i.eligibility, i.teamSize);
   db.prepare(
     "INSERT INTO divisions (id, tournament_id, name, team_size, fee_cents, max_teams, starts_at, call_from, format_json, status, created_at, eligibility_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)",
   ).run(id, tid, i.name.trim(), i.teamSize, i.feeCents, i.maxTeams, typeof i.startsAt === "string" ? i.startsAt.slice(0, 40) : "",
@@ -284,8 +286,8 @@ function ageDate(db: DB, tid: string): string {
 
 /** A player's ratings (for the division's kind) and date of birth. */
 function factsFor(db: DB, userId: string, teamSize: number, tags = ratingTags(db)): PlayerFacts {
-  const u = db.prepare("SELECT name, dupr_doubles, dupr_singles, birth_date FROM users WHERE id = ?").get(userId) as
-    | { name: string; dupr_doubles: number | null; dupr_singles: number | null; birth_date: string | null }
+  const u = db.prepare("SELECT name, dupr_doubles, dupr_singles, birth_date, gender FROM users WHERE id = ?").get(userId) as
+    | { name: string; dupr_doubles: number | null; dupr_singles: number | null; birth_date: string | null; gender: Gender | null }
     | undefined;
   const kind = kindForTeamSize(teamSize);
   return {
@@ -293,6 +295,7 @@ function factsFor(db: DB, userId: string, teamSize: number, tags = ratingTags(db
     ors: tags.user(userId, kind)?.rating ?? null,
     dupr: (kind === "doubles" ? u?.dupr_doubles : u?.dupr_singles) ?? null,
     birthDate: u?.birth_date ?? null,
+    gender: u?.gender ?? null,
   };
 }
 
@@ -305,6 +308,17 @@ function enforceEligibility(db: DB, d: DivisionRow, userId: string, teammates: s
   if (problem) throw new HttpError(403, problem);
   const team = teamProblem(rules, [me, ...teammates.map((id) => factsFor(db, id, d.team_size))]);
   if (team) throw new HttpError(403, team);
+}
+
+/** Saves a player's gender, or clears it (null or "" = prefer not to say). */
+export function setGender(db: DB, userId: string, raw: unknown): Gender | null {
+  if (raw === null || raw === "" || raw === undefined) {
+    db.prepare("UPDATE users SET gender = NULL WHERE id = ?").run(userId);
+    return null;
+  }
+  if (!GENDERS.includes(raw as Gender)) throw new HttpError(400, "Choose male, female or prefer not to say.");
+  db.prepare("UPDATE users SET gender = ? WHERE id = ?").run(raw as Gender, userId);
+  return raw as Gender;
 }
 
 /** Saves (or clears) a player's date of birth. */

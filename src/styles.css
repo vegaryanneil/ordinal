@@ -4557,3 +4557,23 @@ h3.reg-group-title {
 .find-card-divs p {
   margin: 0;
 }
+.gender-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 8px 0;
+}
+.gender-row label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.gender-row select {
+  width: auto;
+}
+.confirm-email-note p {
+  margin: 0 0 8px;
+}

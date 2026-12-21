@@ -11,6 +11,7 @@ import { hasRules, playerProblem, todayIso } from "../shared/eligibility";
 import { EligibilityLine } from "../ui/Eligibility";
 import { api, useStore } from "../store";
 import { useSession } from "../session";
+import { ConfirmEmailNote, useNeedsEmailConfirm } from "./AuthPages";
 import { EmptyState, FollowEventButton } from "../ui/components";
 
 /** Registration API for the tournament on screen. */
@@ -57,6 +58,7 @@ export function RegisterPage() {
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const { overview, mine, error, reload } = useRegistration(!!me.user);
+  const needsConfirm = useNeedsEmailConfirm();
   const [paying, setPaying] = useState(false);
   const [fitOnly, setFitOnly] = useState(false);
   // Your ratings and date of birth, to explain eligibility before you try (the server checks again).
@@ -71,7 +73,7 @@ export function RegisterPage() {
     const kind = d.teamSize === 2 ? "doubles" : "singles";
     return playerProblem(
       d.eligibility,
-      { name: me.user.name, ors: myFacts[kind]?.rating ?? null, dupr: myFacts.dupr[kind], birthDate: myFacts.birthDate },
+      { name: me.user.name, ors: myFacts[kind]?.rating ?? null, dupr: myFacts.dupr[kind], birthDate: myFacts.birthDate, gender: myFacts.gender },
       state.startDate ?? todayIso(),
       true,
     );
@@ -218,11 +220,13 @@ export function RegisterPage() {
         </p>
       )}
 
+      {settings.open && <ConfirmEmailNote />}
+
       <h2 className="section-title">Divisions</h2>
       {overview.divisions.length === 0 && <EmptyState>No divisions yet.</EmptyState>}
       {overview.divisions.length > 0 && me.user && (
         <label className="check-row reg-fit-only">
-          <input type="checkbox" checked={fitOnly} onChange={(e) => setFitOnly(e.target.checked)} /> Only divisions I can enter (by my rating and age)
+          <input type="checkbox" checked={fitOnly} onChange={(e) => setFitOnly(e.target.checked)} /> Only divisions I can enter (by my rating, age and gender)
         </label>
       )}
       {groups.map((g) => {
@@ -233,7 +237,7 @@ export function RegisterPage() {
                 key={d.id}
                 division={d}
                 currency={settings.currency}
-                canRegister={settings.open && !!me.user && !mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
+                canRegister={settings.open && !!me.user && !needsConfirm && !mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
                 registered={!!mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn")}
                 problem={problemFor(d)}
                 onRegistered={reload}
@@ -604,6 +608,7 @@ function DivisionCard({
 // ---- Partner invite ---------------------------------------------------------
 
 export function InvitePage() {
+  const needsConfirm = useNeedsEmailConfirm();
   const { token = "" } = useParams();
   // Site-wide page (the link doesn't say which tournament); the invite does.
   const { user, notify } = useSession();
@@ -658,9 +663,10 @@ export function InvitePage() {
           </p>
         )}
         {info.waitlisted && <p className="note">This team is on the waitlist. You won't be charged unless it gets a spot.</p>}
+        <ConfirmEmailNote action="join this team" />
         {user ? (
           <div className="row">
-            <button type="button" className="btn primary" onClick={() => respond("accept")}>
+            <button type="button" className="btn primary" onClick={() => respond("accept")} disabled={needsConfirm}>
               Accept as {user.name}
             </button>
             <button type="button" className="btn ghost" onClick={() => respond("decline")}>

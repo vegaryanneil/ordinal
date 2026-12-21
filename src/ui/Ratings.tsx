@@ -204,6 +204,40 @@ function WhyDetails({ w, change, doubles }: { w: MatchExplanation; change: numbe
   );
 }
 
+/** Gender: only used to check men's and women's divisions. Null = prefer not to say. */
+function GenderRow({ value, onSaved }: { value: RatingsMe["gender"]; onSaved: (data: RatingsMe) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (gender: string) => {
+    setBusy(true);
+    const { data } = await api<(RatingsMe & { ok: true }) | { ok: false; error: string }>("PUT", "/api/ratings/me/gender", { gender: gender || null });
+    setBusy(false);
+    if (!data.ok) return setError(data.error);
+    setError(null);
+    onSaved(data);
+  };
+  return (
+    <div className="gender-row small">
+      <label>
+        Gender
+        <select value={value ?? ""} disabled={busy} onChange={(e) => save(e.target.value)}>
+          <option value="">Prefer not to say</option>
+          <option value="male">Male</option>
+          <option value="female">Female</option>
+        </select>
+      </label>
+      <span className="muted">
+        {value === "male"
+          ? "You can enter men's and mixed divisions."
+          : value === "female"
+            ? "You can enter women's and mixed divisions."
+            : "You can enter any division."}
+      </span>
+      {error && <p className="note error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 /** Date of birth: only used to check divisions' age limits. */
 function BirthDateRow({ value, onSaved }: { value: string | null; onSaved: (data: RatingsMe) => void }) {
   const [editing, setEditing] = useState(false);
@@ -349,6 +383,7 @@ export function MyRatingsCard() {
       )}
 
       <BirthDateRow value={me.birthDate} onSaved={load} />
+      <GenderRow value={me.gender} onSaved={load} />
 
       {me.history.length > 0 && (
         <details className="ors-history" open>

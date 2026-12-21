@@ -10,6 +10,32 @@
 //
 // Age: each player's age on the first day of the tournament (or today, if the
 // tournament has no start date) must be within [min, max].
+//
+// Gender: a men's division takes players who said they're male, a women's
+// division players who said they're female; mixed and open divisions take
+// anyone. Players who chose "prefer not to say" (or never chose) can enter any.
+
+/** What a player said at sign-up or on their Account page. Null = prefer not to say. */
+export type Gender = "male" | "female";
+export const GENDERS: Gender[] = ["male", "female"];
+export const GENDER_LABELS: Record<Gender, string> = { male: "Male", female: "Female" };
+
+/** Who a division is for. Open (no rule) = anyone. */
+export type DivisionGender = "men" | "women" | "mixed";
+export const DIVISION_GENDER_LABELS: Record<DivisionGender, string> = { men: "Men's", women: "Women's", mixed: "Mixed" };
+
+/** Reads who a division is for from its name ("Women's Doubles 3.5" → women), for divisions made before the rule existed. */
+export function divisionGenderFromName(name: string): DivisionGender | null {
+  const n = name.toLowerCase();
+  if (/\bmixed\b/.test(n)) return "mixed";
+  if (/\bwom[ae]n'?s?\b|\bladies\b|\bgirls'?\b/.test(n)) return "women";
+  if (/\bm[ae]n'?s?\b|\bboys'?\b/.test(n)) return "men";
+  return null;
+}
+
+/** Can someone who said `g` enter a division for `dg`? */
+export const genderFits = (dg: DivisionGender | null | undefined, g: Gender | null | undefined) =>
+  !dg || dg === "mixed" || !g || (dg === "men" ? g === "male" : g === "female");
 
 export type RatingSource = "ors" | "dupr" | "either";
 
@@ -31,6 +57,8 @@ export interface AgeRule {
 export interface Eligibility {
   skill?: SkillRule | null;
   age?: AgeRule | null;
+  /** Men's, women's or mixed; none = open to anyone. */
+  gender?: DivisionGender | null;
 }
 
 /** What we know about one player when checking. */
@@ -42,6 +70,8 @@ export interface PlayerFacts {
   dupr: number | null;
   /** "YYYY-MM-DD" */
   birthDate: string | null;
+  /** Null = prefer not to say. */
+  gender?: Gender | null;
 }
 
 export const SOURCE_LABELS: Record<RatingSource, string> = { ors: "ORS", dupr: "DUPR", either: "ORS or DUPR" };
@@ -69,7 +99,7 @@ export const todayIso = (now = Date.now()) => {
 };
 
 /** Is there any rule at all? */
-export const hasRules = (e: Eligibility | null | undefined): e is Eligibility => !!(e && (isSkillSet(e.skill) || isAgeSet(e.age)));
+export const hasRules = (e: Eligibility | null | undefined): e is Eligibility => !!(e && (isSkillSet(e.skill) || isAgeSet(e.age) || !!e.gender));
 const isSkillSet = (s: SkillRule | null | undefined): s is SkillRule => !!s && (s.min != null || s.max != null || s.teamMax != null);
 const isAgeSet = (a: AgeRule | null | undefined): a is AgeRule => !!a && (a.min != null || a.max != null);
 
@@ -80,6 +110,12 @@ const isAgeSet = (a: AgeRule | null | undefined): a is AgeRule => !!a && (a.min 
 export function playerProblem(rules: Eligibility | null | undefined, p: PlayerFacts, asOf: string, you = false): string | null {
   if (!hasRules(rules)) return null;
   const who = you ? "Your" : `${p.name}'s`;
+  if (!genderFits(rules.gender, p.gender)) {
+    const forWho = rules.gender === "men" ? "men" : "women";
+    return you
+      ? `This division is for ${forWho}. Your account says you're ${p.gender === "male" ? "male" : "female"}, so you can enter ${p.gender === "male" ? "men's" : "women's"} and mixed divisions.`
+      : `This division is for ${forWho}, and ${p.name}'s account says they're ${p.gender === "male" ? "male" : "female"}.`;
+  }
   const skill = rules.skill;
   if (isSkillSet(skill) && (skill.min != null || skill.max != null)) {
     const r = ratingFor(skill, p);
@@ -120,6 +156,9 @@ export function teamProblem(rules: Eligibility | null | undefined, players: Play
 export function describeRules(rules: Eligibility | null | undefined): string[] {
   if (!hasRules(rules)) return [];
   const out: string[] = [];
+  if (rules.gender === "men") out.push("Men only");
+  else if (rules.gender === "women") out.push("Women only");
+  else if (rules.gender === "mixed") out.push("Mixed: men and women");
   const s = rules.skill;
   if (isSkillSet(s)) {
     const src = SOURCE_LABELS[s.source];
@@ -142,7 +181,9 @@ export function describeRules(rules: Eligibility | null | undefined): string[] {
 export function checkEligibility(raw: unknown, teamSize: number): Eligibility | null {
   if (raw === null || raw === undefined) return null;
   if (typeof raw !== "object") throw new Error("Invalid eligibility rules.");
-  const i = raw as { skill?: Partial<SkillRule> | null; age?: Partial<AgeRule> | null };
+  const i = raw as { skill?: Partial<SkillRule> | null; age?: Partial<AgeRule> | null; gender?: unknown };
+  if (i.gender != null && i.gender !== "" && !["men", "women", "mixed"].includes(i.gender as string)) throw new Error("Choose men's, women's, mixed or open.");
+  const gender = i.gender ? (i.gender as DivisionGender) : null;
   const num = (v: unknown, lo: number, hi: number, label: string): number | null => {
     if (v === null || v === undefined || v === "") return null;
     const n = Number(v);
@@ -166,5 +207,5 @@ export function checkEligibility(raw: unknown, teamSize: number): Eligibility | 
     if (min !== null && max !== null && min > max) throw new Error("The minimum age is above the maximum.");
     if (min !== null || max !== null) age = { min: min === null ? null : Math.floor(min), max: max === null ? null : Math.floor(max) };
   }
-  return skill || age ? { skill, age } : null;
+  return skill || age || gender ? { skill, age, ...(gender ? { gender } : {}) } : null;
 }

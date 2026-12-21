@@ -292,7 +292,7 @@ function NewDivisionForm({ onCreate, onCancel }: { onCreate: (d: NewDivisionInpu
           </select>
         </label>
       </div>
-      <EligibilityFields value={null} teamSize={teamSize} onChange={setEligibility} />
+      <EligibilityFields value={null} teamSize={teamSize} onChange={setEligibility} nameHint={name} />
       <p className="muted small">
         The bracket is built from confirmed teams when you draw it. Its matches aren't called to courts before the start time, so you can draw
         tomorrow's divisions today.

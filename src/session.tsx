@@ -33,6 +33,8 @@ export interface SignupInput {
   tournamentId?: string;
   /** Ticked "I agree to the Terms and Privacy Policy". */
   acceptTerms?: boolean;
+  /** "" = prefer not to say. */
+  gender?: "male" | "female" | "";
 }
 
 interface Session {

@@ -119,6 +119,16 @@ export function mountRegistration(
     );
   };
   const R = "/api/tournaments/:tid/registration";
+  /**
+   * Signing up for an event (or joining a partner's team) needs a confirmed email,
+   * so receipts, invites and waitlist offers reach a real inbox. Only when this
+   * server can send email; otherwise nobody could ever confirm.
+   */
+  const needVerified = (req: Request) => {
+    const u = needUser(req);
+    if (mail && !u.emailVerified) throw new HttpError(403, "Confirm your email address before you sign up. Check your inbox for the link, or send a new one.");
+    return u;
+  };
 
   // After every registration change:
   // - sign-up alerts: compare active entries before and after (register, partner
@@ -145,8 +155,8 @@ export function mountRegistration(
   app.post(
     `${R}/register`,
     handle((req) => {
-      checkInviteQuota(needUser(req), req.body?.partnerEmail);
-      const out = reg.register(db, tidOf(req), needUser(req), req.body ?? {});
+      checkInviteQuota(needVerified(req), req.body?.partnerEmail);
+      const out = reg.register(db, tidOf(req), needVerified(req), req.body ?? {});
       emailInvite(req, req.body?.partnerEmail, out.inviteUrl);
       return { ...out, invitedByEmail: !!mail && !!out.inviteUrl };
     }),
@@ -182,7 +192,7 @@ export function mountRegistration(
     "/api/invites/:token",
     handle((req) => {
       if (req.body?.action === "decline") return reg.declineInvite(db, idOf(req, "token"));
-      return reg.acceptInvite(db, needUser(req), idOf(req, "token"));
+      return reg.acceptInvite(db, needVerified(req), idOf(req, "token"));
     }),
   );
 

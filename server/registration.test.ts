@@ -83,6 +83,7 @@ beforeAll(async () => {
   createTournament(db, emptyTournament({ id: TID, name: "Reg Test", venue: "", dates: "", courts: 4 }));
   for (const u of users) {
     const user = await createUser(db, `${u}@example.test`, u[0].toUpperCase() + u.slice(1), PW);
+    db.prepare("UPDATE users SET email_verified_at = 1 WHERE id = ?").run(user.id); // signing up for events needs a confirmed email
     if (u === "td") addDirector(db, TID, user.id);
   }
   provider = new FakeProvider();
@@ -725,5 +726,40 @@ describe("moneyball divisions", () => {
     expect(await prizeOf()).toMatchObject({ splits: [100] });
     await td.req("PATCH", td.R(`/divisions/${divId}`), { prize: null });
     expect(await prizeOf()).toBeNull();
+  });
+});
+
+describe("who can sign up", () => {
+  it("needs a confirmed email when the site sends email", async () => {
+    const u = await createUser(db, "fresh@example.test", "Fresh", PW);
+    const fresh = await Client.as("fresh@example.test");
+    const r = await fresh.req("POST", fresh.R("/register"), { divisionId: divId });
+    expect(r.status).toBe(403);
+    expect(r.json.error).toMatch(/Confirm your email/);
+    // Nor join a team by invite link
+    const out = await ann.req("POST", ann.R("/register"), { divisionId: divId, partnerEmail: "fresh@example.test" });
+    const token = (out.json.inviteUrl as string).split("/").pop();
+    expect((await fresh.req("POST", `/api/invites/${token}`, {})).json.error).toMatch(/Confirm your email/);
+    db.prepare("UPDATE users SET email_verified_at = 1 WHERE id = ?").run(u.id);
+    expect((await fresh.req("POST", `/api/invites/${token}`, {})).json.ok).toBe(true);
+  });
+
+  it("men's and women's divisions follow the gender players chose; mixed and prefer-not-to-say fit anything", async () => {
+    const add = async (name: string) => (await td.req("POST", td.R("/divisions"), { name, teamSize: 1, feeCents: 0, maxTeams: 8, startsAt: "", format: fmt, eligibility: { gender: name.startsWith("Women") ? "women" : name.startsWith("Men") ? "men" : "mixed" } })).json.id as string;
+    const [men, women, mixed] = [await add("Men's Singles"), await add("Women's Singles"), await add("Mixed Singles")];
+    expect((await ann.req("PUT", "/api/ratings/me/gender", { gender: "female" })).json.gender).toBe("female");
+    expect((await ben.req("PUT", "/api/ratings/me/gender", { gender: "male" })).json.gender).toBe("male");
+    expect((await cat.req("PUT", "/api/ratings/me/gender", { gender: null })).json.gender).toBeNull();
+    expect((await dan.req("PUT", "/api/ratings/me/gender", { gender: "other" })).json.error).toMatch(/male, female or prefer not to say/);
+
+    const reg = (c: Client, divisionId: string) => c.req("POST", c.R("/register"), { divisionId });
+    expect((await reg(ann, men)).json.error).toMatch(/for men/);
+    expect((await reg(ann, women)).json.ok).toBe(true);
+    expect((await reg(ann, mixed)).json.ok).toBe(true);
+    expect((await reg(ben, women)).json.error).toMatch(/for women/);
+    expect((await reg(ben, men)).json.ok).toBe(true);
+    expect((await reg(cat, men)).json.ok).toBe(true);
+    expect((await reg(cat, women)).json.ok).toBe(true);
+    await Promise.all([ann, ben].map((c) => c.req("PUT", "/api/ratings/me/gender", { gender: null })));
   });
 });
