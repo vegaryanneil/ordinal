@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link as SiteLink } from "react-router-dom";
 import { api, useSession } from "../session";
 import { DEMO_TOURNAMENT_ID, type LandingTournament } from "../shared/api";
+import { DIRECTOR_FEATURES, HOST_STEPS, PLAYER_FEATURES } from "../shared/seo";
 import { DisplayMenu } from "../ui/display";
 import { Wordmark } from "../ui/Logo";
 import { jumpTo, onJumpClick } from "../ui/jump";
@@ -96,27 +97,7 @@ function CourtCallPreview() {
   );
 }
 
-const PLAYER_FEATURES = [
-  { icon: "📣", title: "Know when you're up", body: "Get a push alert or text the moment your match is called, with the court number. No more hovering by the desk." },
-  { icon: "📊", title: "Live brackets and scores", body: "Follow every bracket, court and score as it happens. Star your friends to see where they're playing next." },
-  { icon: "🤝", title: "Sign up with your partner", body: "Register and pay online, then invite your partner by email. If a division is full, join the waitlist and we'll offer you the next spot." },
-  { icon: "🏅", title: "A profile that travels with you", body: "See your ratings, wins and medals from every event in one place. Unlock awards as you play, all the way to the Triple Crown." },
-];
-
-const DIRECTOR_FEATURES = [
-  { title: "Any format", body: "Pools into playoffs, single or double elimination, round robin. Seed by rating, then drag to adjust." },
-  { title: "Courts that run themselves", body: "Matches go to the next open court on their own, and players get called. You can keep each bracket on the courts you pick." },
-  { title: "Registration and payments", body: "Set team limits and skill and age rules for each division. Players invite partners and join waitlists. Card payments go to your club." },
-  { title: "See the day before it starts", body: "The schedule simulator shows when each bracket should finish. Add a court or move a start time before anyone shows up." },
-  { title: "Check-in and the desk", body: "One-tap check-in, scores confirmed by both teams, and a live court board for the big screen." },
-  { title: "Numbers you can hand off", body: "See money, sign-ups and payouts on one dashboard. Download spreadsheets for your treasurer." },
-];
-
-const STEPS = [
-  { title: "Start a club", body: "Free, takes a minute. Invite co-directors and desk staff." },
-  { title: "Open registration", body: "Add divisions and limits, then share one link with players." },
-  { title: "Run the day", body: "Draw brackets, hit start, and let the courts call themselves." },
-];
+const STEPS = HOST_STEPS;
 
 export function LandingPage() {
   const { user } = useSession();

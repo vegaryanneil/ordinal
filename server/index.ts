@@ -1,8 +1,9 @@
 import { createServer } from "node:http";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import express from "express";
 import { createApp } from "./app";
+import { mountSeo } from "./seo";
 import { openDb } from "./db";
 import { mailerFromEnv } from "./mail";
 import { smsFromEnv } from "./sms";
@@ -59,8 +60,10 @@ const { app, hub, runTick } = createApp(db, {
 // In production the server also serves the built web app.
 const dist = resolve("dist");
 if (PROD && existsSync(dist)) {
-  app.use(express.static(dist));
-  app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(resolve(dist, "index.html")));
+  // index: false so "/" gets the filled-in page from mountSeo, not the bare file.
+  app.use(express.static(dist, { index: false }));
+  const indexHtml = readFileSync(resolve(dist, "index.html"), "utf8");
+  mountSeo(app, { publicUrl: process.env.PUBLIC_URL, indexHtml: () => indexHtml });
 }
 
 const server = createServer(app);

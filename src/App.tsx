@@ -10,6 +10,7 @@ import { Link, Navigate, NavLink, TidContext, useLocation, useNavigate, useTid }
 import { SessionProvider, useSession } from "./session";
 import { StoreProvider, useStore } from "./store";
 import { DEMO_TOURNAMENT_ID } from "./shared/api";
+import { pageMeta } from "./shared/seo";
 
 // Directors only, so it loads as its own file rather than in everyone's app bundle.
 const DirectorGuidePage = lazy(() => import("./pages/DirectorGuidePage").then((m) => ({ default: m.DirectorGuidePage })));
@@ -198,6 +199,9 @@ function ScrollTabs({ children }: { children: React.ReactNode }) {
 
 function TournamentLayout() {
   const { state, viewer, me } = useStore();
+  useEffect(() => {
+    if (state.name) document.title = `${state.name} · Ordinal`;
+  }, [state.name]);
   const club = me.club;
   return (
     <div className="app">
@@ -318,6 +322,10 @@ function SiteMenu({ owner, guide }: { owner: boolean; guide: boolean }) {
 function SiteLayout() {
   const { user, siteRole, runsEvents } = useSession();
   const location = useRRLocation();
+  // Keep the tab title right as you move around (the server sets it for the first page).
+  useEffect(() => {
+    document.title = pageMeta(location.pathname).title;
+  }, [location.pathname]);
   return (
     <div className="app">
       <header className="topbar">
