@@ -120,8 +120,7 @@ export class Hub {
   socketsPerIp = 300;
   private perIp = new Map<string, number>();
   private clientIp(req: IncomingMessage) {
-    const fwd = this.trustProxy ? String(req.headers["x-forwarded-for"] ?? "").split(",").pop()?.trim() : "";
-    return fwd || req.socket.remoteAddress || "";
+    return visitorIp(req, this.trustProxy);
   }
   /** Who may watch live updates (set by createApp: signed in or a guest). */
   allow?: (req: IncomingMessage) => boolean;
@@ -225,6 +224,22 @@ export function securityHeaders(https: boolean): Record<string, string> {
     "Cross-Origin-Opener-Policy": "same-origin",
     ...(https ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" } : {}),
   };
+}
+
+/**
+ * The visitor's address. Behind Fly, every request arrives from Fly's edge
+ * proxy, and X-Forwarded-For's last entry is that proxy too, so the edge's
+ * Fly-Client-IP header (which Fly sets itself, replacing any a visitor sends)
+ * is the one to read. Off Fly, or without a proxy, the socket address is used.
+ */
+export function visitorIp(req: IncomingMessage, trustProxy: boolean): string {
+  if (trustProxy) {
+    const fly = String(req.headers["fly-client-ip"] ?? "").trim();
+    if (/^[0-9a-f.:]{3,45}$/i.test(fly)) return fly;
+    const fwd = String(req.headers["x-forwarded-for"] ?? "").split(",").pop()?.trim();
+    if (fwd) return fwd;
+  }
+  return req.socket.remoteAddress ?? "";
 }
 
 /**
@@ -337,6 +352,12 @@ export function createApp(db: DB, opts: AppOptions = {}) {
 
   app.disable("x-powered-by");
   if (opts.trustProxy) app.set("trust proxy", 1); // exactly one proxy hop; don't trust client-supplied chains
+  // Per-network limits and the security log need the visitor's own address, not Fly's proxy.
+  app.use((req, _res, next) => {
+    const ip = visitorIp(req, !!opts.trustProxy);
+    Object.defineProperty(req, "ip", { value: ip, configurable: true });
+    next();
+  });
   app.use((_req, res, next) => {
     for (const [k, v] of Object.entries(securityHeaders(!!opts.secureCookies))) res.setHeader(k, v);
     next();

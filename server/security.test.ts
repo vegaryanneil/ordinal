@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { emptyTournament } from "../src/engine/tournament";
-import { createApp, securityHeaders } from "./app";
+import { createApp, securityHeaders, visitorIp } from "./app";
 import { AttemptLimiter, createSession, createUser, findUserByEmail } from "./auth";
 import { openDb, type DB } from "./db";
 import { OutboxMailer } from "./mail";
@@ -194,6 +194,32 @@ describe("one address for the site", () => {
       expect((await get("old.fly.dev", "/api/auth/logout", "POST")).status).not.toBe(301);
     } finally {
       srv.close();
+    }
+  });
+});
+
+describe("visitor addresses behind Fly", () => {
+  const fake = (headers: Record<string, string>) => ({ headers, socket: { remoteAddress: "10.0.0.9" } }) as never;
+
+  it("reads Fly-Client-IP behind the proxy, and ignores proxy headers otherwise", () => {
+    expect(visitorIp(fake({ "fly-client-ip": "65.184.209.7", "x-forwarded-for": "65.184.209.7, 66.241.124.1" }), true)).toBe("65.184.209.7");
+    expect(visitorIp(fake({ "x-forwarded-for": "1.2.3.4, 66.241.124.1" }), true)).toBe("66.241.124.1");
+    expect(visitorIp(fake({ "fly-client-ip": "not an address <script>" }), true)).toBe("10.0.0.9");
+    expect(visitorIp(fake({ "fly-client-ip": "65.184.209.7" }), false)).toBe("10.0.0.9"); // not behind a proxy: a visitor can't pick their address
+  });
+
+  it("gives each visitor their own sign-in limit instead of sharing the proxy's", async () => {
+    const { app } = createApp(openDb(":memory:"), { requireAccount: false, trustProxy: true, limits: { loginsPerIp: 2 } });
+    const s = createServer(app);
+    await new Promise<void>((r) => s.listen(0, r));
+    const url = `http://localhost:${(s.address() as AddressInfo).port}/api/auth/login`;
+    const login = (ip: string, i: number) =>
+      fetch(url, { method: "POST", headers: { "content-type": "application/json", "fly-client-ip": ip }, body: JSON.stringify({ email: `v${i}@example.test`, password: "nope-nope-1" }) }).then((r) => r.status);
+    try {
+      expect([await login("203.0.113.1", 1), await login("203.0.113.1", 2), await login("203.0.113.1", 3)]).toEqual([401, 401, 429]);
+      expect(await login("203.0.113.2", 4)).toBe(401); // a different visitor isn't locked out
+    } finally {
+      s.close();
     }
   });
 });
