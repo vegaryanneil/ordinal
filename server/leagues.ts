@@ -17,12 +17,19 @@ import {
   type ActiveLeague,
   checkScore,
   LEAGUE_LIMITS,
+  cleanDays,
   nightDates,
   nightLabel,
+  normalizeTime,
+  scheduleLabel,
+  WEEKDAYS,
+  weekdayOf,
+  weekOf,
   scheduleNight,
   standings,
   type LeagueDetail,
   type LeagueInvite,
+  type Squad,
   type LeagueNight,
   type LeagueRound,
   type LeagueStatus,
@@ -33,6 +40,26 @@ import {
 import { canCreateInSomeClub, clubForNewTournament, clubRoleOf } from "./clubs";
 import { tx, type DB } from "./db";
 import { emails, sendQuietly, type Mailer } from "./mail";
+import {
+  checkFormat,
+  DEFAULT_FORMAT,
+  FORMATS,
+  addDreambreakers,
+  DREAMBREAKER_TO,
+  ladderNight,
+  ladderOrder,
+  matchResults,
+  squadStandings,
+  teamNight,
+  minPlayers,
+  parseFormat,
+  rankStandings,
+  riverFirstRound,
+  riverNextRound,
+  scheduleUnits,
+  teamStandings,
+  type LeagueFormat,
+} from "../src/shared/leagueFormats";
 import { HttpError, siteRoleOf } from "./tournaments";
 
 export const MAX_LEAGUES_PER_USER = 20;
@@ -44,6 +71,9 @@ interface LeagueRow {
   city: string;
   state: string;
   schedule: string;
+  days: string;
+  time: string;
+  period: string;
   starts_on: string;
   weeks: number;
   courts: number;
@@ -55,6 +85,9 @@ interface LeagueRow {
   created_by: string;
   created_at: number;
   invite_code: string;
+  format_json: string;
+  teams_json: string;
+  squads_json: string;
 }
 
 interface NightRow {
@@ -108,6 +141,32 @@ export function migrateLeagues(db: DB) {
   for (const { id } of db.prepare("SELECT id FROM leagues WHERE invite_code IS NULL").all() as { id: string }[])
     db.prepare("UPDATE leagues SET invite_code = ? WHERE id = ?").run(newCode(), id);
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS leagues_invite_code ON leagues (invite_code)");
+  // Formats: every league before them was a rotating-partner round robin.
+  if (!cols.includes("format_json")) {
+    db.exec("ALTER TABLE leagues ADD COLUMN format_json TEXT NOT NULL DEFAULT ''");
+    db.exec("ALTER TABLE leagues ADD COLUMN teams_json TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!cols.includes("squads_json")) db.exec("ALTER TABLE leagues ADD COLUMN squads_json TEXT NOT NULL DEFAULT '[]'");
+  // Day and time used to be one free-text box. Leagues from then play on the weekday
+  // of their first night, at the time written in the box if there was one.
+  if (!cols.includes("days")) {
+    db.exec("ALTER TABLE leagues ADD COLUMN days TEXT NOT NULL DEFAULT ''");
+    db.exec("ALTER TABLE leagues ADD COLUMN time TEXT NOT NULL DEFAULT ''");
+    db.exec("ALTER TABLE leagues ADD COLUMN period TEXT NOT NULL DEFAULT ''");
+    for (const l of db.prepare("SELECT id, schedule, starts_on FROM leagues").all() as { id: string; schedule: string; starts_on: string }[]) {
+      const m = /(\d{1,2}:\d{2})\s*([ap])\.?m/i.exec(l.schedule);
+      const time = m ? normalizeTime(m[1]) : null;
+      const period = m ? (m[2].toLowerCase() === "a" ? "AM" : "PM") : "";
+      const days = [weekdayOf(l.starts_on)];
+      db.prepare("UPDATE leagues SET days = ?, time = ?, period = ?, schedule = ? WHERE id = ?").run(
+        days.join(","),
+        time ?? "",
+        time ? period : "",
+        scheduleLabel(days, time ?? "", time ? period : ""),
+        l.id,
+      );
+    }
+  }
 }
 
 /** Long enough that a share link can't be guessed. */
@@ -171,6 +230,10 @@ function summary(db: DB, l: LeagueRow, userId: string | undefined, today: string
     city: l.city,
     state: l.state,
     schedule: l.schedule,
+    days: daysOf(l),
+    time: l.time,
+    period: l.period === "AM" || l.period === "PM" ? l.period : "",
+    format: formatOf(l),
     startsOn: l.starts_on,
     weeks: l.weeks,
     players,
@@ -195,9 +258,10 @@ export function listLeagues(db: DB, user: PublicUser | null | undefined, now = D
       const inSeason = live || (row.starts_on <= today && s.nextNight !== null);
       if (!inSeason) return null;
       const current = db
-        .prepare("SELECT week FROM league_nights WHERE league_id = ? AND (status = 'live' OR (status != 'done' AND date >= ?)) ORDER BY status = 'live' DESC, week LIMIT 1")
-        .get(row.id, today) as { week: number } | undefined;
-      return { id: mine ? row.id : null, name: row.name, city: row.city, state: row.state, schedule: row.schedule, week: current?.week ?? row.weeks, weeks: row.weeks, players: s.players, live };
+        .prepare("SELECT date FROM league_nights WHERE league_id = ? AND (status = 'live' OR (status != 'done' AND date >= ?)) ORDER BY status = 'live' DESC, week LIMIT 1")
+        .get(row.id, today) as { date: string } | undefined;
+      const week = current ? Math.min(row.weeks, Math.max(1, weekOf(row.starts_on, current.date))) : row.weeks;
+      return { id: mine ? row.id : null, name: row.name, city: row.city, state: row.state, schedule: row.schedule, week, weeks: row.weeks, players: s.players, live, format: FORMATS[formatOf(row).kind].name };
     })
     .filter((a): a is ActiveLeague => a !== null)
     .sort((a, b) => Number(b.live) - Number(a.live) || b.players - a.players)
@@ -220,6 +284,7 @@ export function invitePreview(db: DB, code: string, user: PublicUser | null | un
     city: l.city,
     state: l.state,
     schedule: l.schedule,
+    format: formatOf(l),
     startsOn: l.starts_on,
     weeks: l.weeks,
     players: s.players,
@@ -241,9 +306,17 @@ export function leagueDetail(db: DB, id: string, user: PublicUser | null | undef
   const nights = nightsOf(db, id);
   const names: Record<string, string> = Object.fromEntries(roster.map((r) => [r.userId, r.name]));
   for (const n of nights) for (const r of n.rounds) for (const g of r.games) for (const p of [...g.a, ...g.b]) names[p] ??= userName(db, p);
+  const format = formatOf(l);
+  const teams = teamsOf(l);
+  const squads = squadsOf(l);
+  const ladder = format.kind === "ladder" ? ladderOrder(joinOrder(db, id), nights).filter((p) => roster.some((r) => r.userId === p)) : null;
+  const rows = standings(nights, names);
   return {
     ...summary(db, l, user?.id, todayIso(now)),
     inviteCode: canManage(db, l, user?.id) ? l.invite_code : null,
+    teams,
+    squads,
+    ladder,
     courts: l.courts,
     roundsPerNight: l.rounds_per_night,
     gamesTo: l.games_to,
@@ -251,7 +324,10 @@ export function leagueDetail(db: DB, id: string, user: PublicUser | null | undef
     roster,
     names,
     nights,
-    standings: standings(nights, names),
+    standings:
+      format.kind === "team"
+        ? squadStandings(nights, squads, format)
+        : rankStandings(format.kind === "fixed" ? teamStandings(rows, teams, names) : rows, format, ladder ?? undefined),
   };
 }
 
@@ -268,16 +344,80 @@ const int = (v: unknown, label: string, [min, max]: readonly [number, number]) =
   return v;
 };
 
+const formatOf = (l: Pick<LeagueRow, "format_json">): LeagueFormat => {
+  try {
+    return parseFormat(l.format_json ? JSON.parse(l.format_json) : DEFAULT_FORMAT);
+  } catch {
+    return DEFAULT_FORMAT;
+  }
+};
+const teamsOf = (l: Pick<LeagueRow, "teams_json">): string[][] => {
+  try {
+    const t = JSON.parse(l.teams_json || "[]");
+    return Array.isArray(t) ? t.filter((x) => Array.isArray(x) && x.length === 2 && x.every((y) => typeof y === "string")) : [];
+  } catch {
+    return [];
+  }
+};
+const squadsOf = (l: Pick<LeagueRow, "squads_json">): Squad[] => {
+  try {
+    const t = JSON.parse(l.squads_json || "[]");
+    return Array.isArray(t) ? t.filter((s) => s && typeof s.id === "string" && typeof s.name === "string" && Array.isArray(s.players)) : [];
+  } catch {
+    return [];
+  }
+};
+const joinOrder = (db: DB, id: string) =>
+  (db.prepare("SELECT user_id FROM league_players WHERE league_id = ? ORDER BY joined_at, rowid").all(id) as { user_id: string }[]).map((r) => r.user_id);
+
+/** Wraps a format check's message as a 400. */
+function formatInput(raw: unknown): LeagueFormat {
+  try {
+    return checkFormat(raw);
+  } catch (e) {
+    throw new HttpError(400, e instanceof Error ? e.message : "Pick a league format.");
+  }
+}
+
+const daysOf = (l: Pick<LeagueRow, "days" | "starts_on">) => {
+  const d = cleanDays(l.days.split(",").filter(Boolean).map(Number));
+  return d.length ? d : [weekdayOf(l.starts_on)];
+};
+
+function checkDays(v: unknown): number[] {
+  const d = cleanDays(v);
+  if (!d.length) throw new HttpError(400, "Pick at least one day the league plays.");
+  return d;
+}
+function checkTime(time: unknown, period: unknown): { time: string; period: "AM" | "PM" } {
+  const t = typeof time === "string" ? normalizeTime(time) : null;
+  if (!t) throw new HttpError(400, "Enter the start time as HH:MM on a 12-hour clock, like 06:30.");
+  if (period !== "AM" && period !== "PM") throw new HttpError(400, "Pick AM or PM for the start time.");
+  return { time: t, period };
+}
+/** The first night has to land on one of the league's days. */
+function checkStart(startsOn: string, days: number[]) {
+  if (!days.includes(weekdayOf(startsOn)))
+    throw new HttpError(
+      400,
+      `The first night is a ${WEEKDAYS[weekdayOf(startsOn)]}, but the league plays on ${days.map((d) => WEEKDAYS[d]).join(", ")}. Pick a first night on one of those days.`,
+    );
+}
+
 function checkLeagueInput(raw: unknown): NewLeagueInput {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const startsOn = text(r.startsOn, "Start date", 10, true);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startsOn) || Number.isNaN(Date.parse(startsOn))) throw new HttpError(400, "Pick the date of the first night.");
+  const days = checkDays(r.days);
+  checkStart(startsOn, days);
   return {
     name: text(r.name, "League name", 80, true),
     venue: text(r.venue, "Venue", 80),
     city: text(r.city, "City", 60),
     state: text(r.state, "State", 30),
-    schedule: text(r.schedule, "Day and time", 60),
+    days,
+    ...checkTime(r.time, r.period),
+    format: r.format === undefined ? DEFAULT_FORMAT : formatInput(r.format),
     startsOn,
     weeks: int(r.weeks, "Weeks", LEAGUE_LIMITS.weeks),
     courts: int(r.courts, "Courts", LEAGUE_LIMITS.courts),
@@ -304,15 +444,18 @@ export function createLeague(db: DB, user: PublicUser, raw: unknown, now = Date.
   const id = `${slug || "league"}-${randomBytes(3).toString("hex")}`;
   tx(db, () => {
     db.prepare(
-      `INSERT INTO leagues (id, name, venue, city, state, schedule, starts_on, weeks, courts, rounds_per_night, games_to, max_players, status, club_id, created_by, created_at, invite_code)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
+      `INSERT INTO leagues (id, name, venue, city, state, schedule, days, time, period, starts_on, weeks, courts, rounds_per_night, games_to, max_players, status, club_id, created_by, created_at, invite_code, format_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.name,
       input.venue,
       input.city,
       input.state,
-      input.schedule,
+      scheduleLabel(input.days, input.time, input.period),
+      input.days.join(","),
+      input.time,
+      input.period,
       input.startsOn,
       input.weeks,
       input.courts,
@@ -323,8 +466,9 @@ export function createLeague(db: DB, user: PublicUser, raw: unknown, now = Date.
       user.id,
       now,
       newCode(),
+      JSON.stringify(input.format),
     );
-    nightDates(input.startsOn, input.weeks).forEach((date, i) => db.prepare("INSERT INTO league_nights (league_id, week, date) VALUES (?, ?, ?)").run(id, i + 1, date));
+    nightDates(input.startsOn, input.weeks, input.days).forEach((date, i) => db.prepare("INSERT INTO league_nights (league_id, week, date) VALUES (?, ?, ?)").run(id, i + 1, date));
   });
   return { id };
 }
@@ -345,7 +489,8 @@ export function updateLeague(db: DB, id: string, user: PublicUser, raw: unknown)
   if (has("venue")) next.venue = text(r.venue, "Venue", 80);
   if (has("city")) next.city = text(r.city, "City", 60);
   if (has("state")) next.state = text(r.state, "State", 30);
-  if (has("schedule")) next.schedule = text(r.schedule, "Day and time", 60);
+  if (has("days")) next.days = checkDays(r.days).join(",");
+  if (has("time") || has("period")) Object.assign(next, checkTime(r.time ?? l.time, r.period ?? l.period));
   if (has("status")) {
     if (r.status !== "open" && r.status !== "closed") throw new HttpError(400, "Status must be open or closed.");
     next.status = r.status;
@@ -354,6 +499,9 @@ export function updateLeague(db: DB, id: string, user: PublicUser, raw: unknown)
     next.starts_on = text(r.startsOn, "First night", 10, true);
     if (!dateOk(next.starts_on)) throw new HttpError(400, "Pick the date of the first night.");
   }
+  const days = daysOf(next);
+  if (next.starts_on !== l.starts_on || next.days !== l.days) checkStart(next.starts_on, days);
+  next.schedule = scheduleLabel(days, next.time, next.period);
   if (has("weeks")) next.weeks = int(r.weeks, "Weeks", LEAGUE_LIMITS.weeks);
   if (has("courts")) next.courts = int(r.courts, "Courts", LEAGUE_LIMITS.courts);
   if (has("roundsPerNight")) next.rounds_per_night = int(r.roundsPerNight, "Rounds per night", LEAGUE_LIMITS.roundsPerNight);
@@ -363,26 +511,36 @@ export function updateLeague(db: DB, id: string, user: PublicUser, raw: unknown)
     if (next.max_players < n) throw new HttpError(400, `${n} players have already joined, so the limit can't be lower than ${n}.`);
   }
   const nights = nightsOf(db, id);
+  const scored = nights.some((n) => hasScores(n.rounds));
+  const was = formatOf(l);
+  if (has("format")) {
+    const f = formatInput(r.format);
+    if (f.kind !== was.kind && nights.some((n) => n.status !== "planned"))
+      throw new HttpError(400, "Nights have already been played in this format, so it can't change this season.");
+    if (scored && (f.scoring !== was.scoring || f.winBy !== was.winBy)) throw new HttpError(400, "Scores are already in, so the scoring rules can't change this season.");
+    next.format_json = JSON.stringify(f);
+  }
   if (has("gamesTo")) {
     next.games_to = int(r.gamesTo, "Games to", LEAGUE_LIMITS.gamesTo);
     if (next.games_to !== l.games_to && nights.some((n) => hasScores(n.rounds))) throw new HttpError(400, "Scores are already in, so the game length can't change this season.");
   }
+  const reschedule = next.starts_on !== l.starts_on || next.weeks !== l.weeks || next.days !== l.days;
+  const dates = nightDates(next.starts_on, next.weeks, days);
   const lastStarted = Math.max(0, ...nights.filter((n) => n.status !== "planned").map((n) => n.week));
-  if (next.weeks < lastStarted) throw new HttpError(400, `Week ${lastStarted} has already been played, so the season can't be shorter than ${lastStarted} weeks.`);
-  const reschedule = next.starts_on !== l.starts_on || next.weeks !== l.weeks;
+  if (reschedule && dates.length < lastStarted)
+    throw new HttpError(400, `${lastStarted} nights have already been played, so the new schedule needs at least ${lastStarted} nights (it has ${dates.length}).`);
   tx(db, () => {
     db.prepare(
-      "UPDATE leagues SET name = ?, venue = ?, city = ?, state = ?, schedule = ?, status = ?, starts_on = ?, weeks = ?, courts = ?, rounds_per_night = ?, games_to = ?, max_players = ? WHERE id = ?",
-    ).run(next.name, next.venue, next.city, next.state, next.schedule, next.status, next.starts_on, next.weeks, next.courts, next.rounds_per_night, next.games_to, next.max_players, id);
+      "UPDATE leagues SET name = ?, venue = ?, city = ?, state = ?, schedule = ?, days = ?, time = ?, period = ?, status = ?, starts_on = ?, weeks = ?, courts = ?, rounds_per_night = ?, games_to = ?, max_players = ?, format_json = ? WHERE id = ?",
+    ).run(next.name, next.venue, next.city, next.state, next.schedule, next.days, next.time, next.period, next.status, next.starts_on, next.weeks, next.courts, next.rounds_per_night, next.games_to, next.max_players, next.format_json, id);
     if (!reschedule) return;
-    const dates = nightDates(next.starts_on, next.weeks);
     const byWeek = new Map(nights.map((n) => [n.week, n]));
     dates.forEach((date, i) => {
       const n = byWeek.get(i + 1);
       if (!n) db.prepare("INSERT INTO league_nights (league_id, week, date) VALUES (?, ?, ?)").run(id, i + 1, date);
       else if (n.status === "planned") db.prepare("UPDATE league_nights SET date = ? WHERE league_id = ? AND week = ?").run(date, id, i + 1);
     });
-    db.prepare("DELETE FROM league_nights WHERE league_id = ? AND week > ? AND status = 'planned'").run(id, next.weeks);
+    db.prepare("DELETE FROM league_nights WHERE league_id = ? AND week > ? AND status = 'planned'").run(id, dates.length);
   });
 }
 
@@ -440,14 +598,97 @@ function welcomeEmail(db: DB, l: LeagueRow, userId: string, url: string, addedBy
     where: [l.venue, [l.city, l.state].filter(Boolean).join(", ")].filter(Boolean).join(", "),
     firstNight: first ? nightLabel(first.date) : null,
     weeks: l.weeks,
+    format: FORMATS[formatOf(l).kind].name,
     url,
   });
 }
 
 /** Leaving keeps your past games (and standings); you just won't be checked in again. */
+/** Someone leaving breaks up their fixed-partner team. */
+function dropFromTeams(db: DB, l: LeagueRow, userId: string) {
+  const teams = teamsOf(l).filter((t) => !t.includes(userId));
+  const squads = squadsOf(l).map((s) => ({ ...s, players: s.players.filter((p) => p !== userId) }));
+  db.prepare("UPDATE leagues SET teams_json = ?, squads_json = ? WHERE id = ?").run(JSON.stringify(teams), JSON.stringify(squads), l.id);
+}
+
+export const MAX_SQUAD = 12;
+
+/** Team leagues: the organizer names the teams and puts players on them. */
+export function setSquads(db: DB, id: string, user: PublicUser, raw: unknown) {
+  const l = league(db, id);
+  mustManage(db, l, user);
+  const roster = new Set(joinOrder(db, id));
+  if (!Array.isArray(raw)) throw new HttpError(400, "Send the list of teams.");
+  if (raw.length > 64) throw new HttpError(400, "A league can have up to 64 teams.");
+  const seen = new Set<string>();
+  const names = new Set<string>();
+  const squads: Squad[] = raw.map((s) => {
+    const r = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
+    const name = text(r.name, "Team name", 40, true);
+    if (names.has(name.toLowerCase())) throw new HttpError(400, `Two teams are called ${name}. Give each team its own name.`);
+    names.add(name.toLowerCase());
+    const players = Array.isArray(r.players) ? r.players : [];
+    if (players.length > MAX_SQUAD) throw new HttpError(400, `A team can have up to ${MAX_SQUAD} players.`);
+    for (const p of players) {
+      if (typeof p !== "string" || !roster.has(p)) throw new HttpError(400, "Teams can only have players from the league's roster.");
+      if (seen.has(p)) throw new HttpError(400, `${userName(db, p)} is on two teams. A player can only be on one team.`);
+      seen.add(p);
+    }
+    const sid = typeof r.id === "string" && /^[\w-]{1,40}$/.test(r.id) ? r.id : `t-${randomBytes(4).toString("hex")}`;
+    return { id: sid, name, players: players as string[] };
+  });
+  // Teams that have played keep their id, so their results stay with them.
+  db.prepare("UPDATE leagues SET squads_json = ? WHERE id = ?").run(JSON.stringify(squads), id);
+}
+
+/** Team leagues: the organizer changes who plays a game, before it's scored. */
+export function setLineup(db: DB, id: string, week: number, round: number, game: number, user: PublicUser, raw: unknown) {
+  const l = league(db, id);
+  mustManage(db, l, user);
+  const n = night(db, id, week);
+  const g = n.rounds[round]?.games[game];
+  if (!g?.match) throw new HttpError(404, "That game isn't part of a team match.");
+  if (g.score) throw new HttpError(400, "This game has a score. Clear it before changing who played.");
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const squads = squadsOf(l);
+  const size = g.match.slot === "singles" ? 1 : g.match.slot === "dreambreaker" ? null : 2;
+  const side = (v: unknown, teamId: string) => {
+    const team = squads.find((s) => s.id === teamId);
+    if (!Array.isArray(v) || !v.every((p) => typeof p === "string" && team?.players.includes(p) && n.present.includes(p)))
+      throw new HttpError(400, `Pick checked-in players from ${team?.name ?? "the team"}.`);
+    const ids = [...new Set(v as string[])];
+    if (size !== null && ids.length !== size) throw new HttpError(400, `${size === 1 ? "Singles is one player" : "Doubles is two players"} a side.`);
+    if (size === null && (ids.length < 1 || ids.length > 4)) throw new HttpError(400, "A DreamBreaker side is 1 to 4 players.");
+    return ids;
+  };
+  g.a = side(r.a, g.match.a);
+  g.b = side(r.b, g.match.b);
+  saveNight(db, id, n);
+}
+
 export function leaveLeague(db: DB, id: string, user: PublicUser) {
-  league(db, id);
+  const l = league(db, id);
   db.prepare("DELETE FROM league_players WHERE league_id = ? AND user_id = ?").run(id, user.id);
+  dropFromTeams(db, l, user.id);
+}
+
+/** Fixed partners: the organizer sets the pairs. Each player is on one team at most. */
+export function setTeams(db: DB, id: string, user: PublicUser, raw: unknown) {
+  const l = league(db, id);
+  mustManage(db, l, user);
+  const roster = new Set(joinOrder(db, id));
+  if (!Array.isArray(raw)) throw new HttpError(400, "Send the teams as pairs of players.");
+  const seen = new Set<string>();
+  const teams = raw.map((t) => {
+    if (!Array.isArray(t) || t.length !== 2 || !t.every((p) => typeof p === "string" && roster.has(p))) throw new HttpError(400, "Each team is two players from the roster.");
+    if (t[0] === t[1]) throw new HttpError(400, "A team needs two different players.");
+    for (const p of t) {
+      if (seen.has(p)) throw new HttpError(400, "A player can only be on one team.");
+      seen.add(p);
+    }
+    return [t[0], t[1]] as string[];
+  });
+  db.prepare("UPDATE leagues SET teams_json = ? WHERE id = ?").run(JSON.stringify(teams), id);
 }
 
 export function addPlayer(db: DB, id: string, user: PublicUser, email: unknown, now = Date.now()) {
@@ -464,6 +705,7 @@ export function removePlayer(db: DB, id: string, user: PublicUser, userId: strin
   const l = league(db, id);
   mustManage(db, l, user);
   db.prepare("DELETE FROM league_players WHERE league_id = ? AND user_id = ?").run(id, userId);
+  dropFromTeams(db, l, userId);
 }
 
 function night(db: DB, id: string, week: number): LeagueNight {
@@ -492,9 +734,22 @@ export function startNight(db: DB, id: string, week: number, user: PublicUser, p
   const roster = new Set((db.prepare("SELECT user_id FROM league_players WHERE league_id = ?").all(id) as { user_id: string }[]).map((r) => r.user_id));
   if (!Array.isArray(present) || !present.every((p) => typeof p === "string" && roster.has(p))) throw new HttpError(400, "Check in players from the league's roster.");
   const here = [...new Set(present as string[])];
+  const f = formatOf(l);
+  if (f.kind !== "team" && here.length < minPlayers(f.kind)) throw new HttpError(400, `Check in at least ${minPlayers(f.kind)} players.`);
   let rounds: LeagueRound[];
   try {
-    rounds = scheduleNight(here, l.courts, l.rounds_per_night, rand);
+    if (f.kind === "singles") rounds = scheduleUnits(here.map((p) => [p]), l.courts, l.rounds_per_night, rand);
+    else if (f.kind === "team") rounds = teamNight(squadsOf(l), here, f.match, l.courts, nightsOf(db, id).filter((x) => x.week !== week));
+    else if (f.kind === "fixed") {
+      const teams = teamsOf(l);
+      const lone = here.filter((p) => !teams.some((t) => t.includes(p) && t.every((x) => here.includes(x))));
+      if (lone.length) throw new Error(`${lone.map((p) => userName(db, p)).join(", ")} ${lone.length === 1 ? "isn't" : "aren't"} checked in with a partner. Check in whole teams, or pair players on the Players tab.`);
+      rounds = scheduleUnits(teams.filter((t) => t.every((x) => here.includes(x))), l.courts, l.rounds_per_night, rand);
+    } else if (f.kind === "river") rounds = [riverFirstRound(here, l.courts, rand)];
+    else if (f.kind === "ladder") {
+      const order = ladderOrder(joinOrder(db, id), nightsOf(db, id)).filter((p) => here.includes(p));
+      rounds = ladderNight(order, l.courts);
+    } else rounds = scheduleNight(here, l.courts, l.rounds_per_night, rand);
   } catch (e) {
     throw new HttpError(400, e instanceof Error ? e.message : "Couldn't build the rounds.");
   }
@@ -509,10 +764,34 @@ export function setScore(db: DB, id: string, week: number, round: number, game: 
   if (!g) throw new HttpError(404, "That game isn't on the schedule.");
   if (!canManage(db, l, user.id) && ![...g.a, ...g.b].includes(user.id)) throw new HttpError(403, "Only the players in this game or the organizers can enter its score.");
   if (n.status === "done" && !canManage(db, l, user.id)) throw new HttpError(400, "This night is finished. Ask an organizer to fix a score.");
+  const f = formatOf(l);
+  // Up and down the river: later rounds were built from this one's results.
+  if (f.kind === "river" && round < n.rounds.length - 1) {
+    if (n.rounds.slice(round + 1).some((r) => r.games.some((x) => x.score)))
+      throw new HttpError(400, "Later rounds already have scores, and this result decided who moved where. Ask the organizer to fix it.");
+  }
   try {
-    g.score = checkScore(score, l.games_to);
+    g.score = g.match?.slot === "dreambreaker" ? checkScore(score, DREAMBREAKER_TO, 2) : checkScore(score, l.games_to, f.winBy);
   } catch (e) {
     throw new HttpError(400, e instanceof Error ? e.message : "Invalid score.");
+  }
+  if (f.kind === "team" && f.match.dreambreaker) {
+    // A fixed score can untie a match: drop its DreamBreaker if nobody has scored it yet.
+    const results = matchResults({ rounds: n.rounds.map((r) => ({ ...r, games: r.games.filter((x) => x.match?.slot !== "dreambreaker") })) });
+    for (const r of n.rounds)
+      r.games = r.games.filter((x) => {
+        if (x.match?.slot !== "dreambreaker" || x.score) return true;
+        const m = results.find((y) => y.a === x.match!.a && y.b === x.match!.b && y.court === x.court);
+        return !!m && m.done && m.games[0] === m.games[1];
+      });
+    n.rounds = n.rounds.filter((r) => r.games.length);
+    addDreambreakers(n, squadsOf(l));
+  }
+  if (f.kind === "river") {
+    // Rebuild what comes after this round from the (new) results.
+    n.rounds = n.rounds.slice(0, round + 1);
+    const last = n.rounds[n.rounds.length - 1];
+    if (n.rounds.length < l.rounds_per_night && last.games.every((x) => x.score)) n.rounds.push(riverNextRound(last, n.rounds.slice(0, -1)));
   }
   saveNight(db, id, n);
 }
@@ -566,6 +845,12 @@ export function mountLeagues(app: Express, db: DB, opts: { fail: (res: Response,
   app.patch("/api/leagues/:id", run((req) => updateLeague(db, id(req), req.user!, req.body)));
   app.delete("/api/leagues/:id", run((req) => deleteLeague(db, id(req), req.user!)));
   app.post("/api/leagues/:id/invite/reset", run((req) => resetInvite(db, id(req), req.user!)));
+  app.put("/api/leagues/:id/squads", run((req) => setSquads(db, id(req), req.user!, req.body?.squads)));
+  app.put(
+    "/api/leagues/:id/nights/:week/rounds/:round/games/:game/lineup",
+    run((req) => setLineup(db, id(req), week(req), Number(req.params.round), Number(req.params.game), req.user!, req.body)),
+  );
+  app.put("/api/leagues/:id/teams", run((req) => setTeams(db, id(req), req.user!, req.body?.teams)));
   app.put("/api/leagues/:id/nights/:week/date", run((req) => moveNight(db, id(req), week(req), req.user!, req.body?.date)));
   app.post("/api/leagues/:id/leave", run((req) => leaveLeague(db, id(req), req.user!)));
   app.post(

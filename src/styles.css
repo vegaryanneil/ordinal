@@ -4848,3 +4848,293 @@ td code {
   align-items: flex-end;
   margin-bottom: 12px;
 }
+
+/* League day picker and start time */
+.form fieldset.league-days,
+.form fieldset.league-time {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.form fieldset.league-days legend,
+.form fieldset.league-time legend {
+  font-weight: 500;
+  padding: 0;
+  margin-bottom: 4px;
+}
+.form fieldset.league-days p,
+.form fieldset.league-time p {
+  margin: 0;
+}
+.day-picker {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.form label.day-chip.day-chip,
+.form label.ampm-opt.ampm-opt {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  background: var(--surface, transparent);
+}
+.form label.day-chip > input,
+.form label.ampm-opt > input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+.form label.day-chip:has(input:focus-visible),
+.form label.ampm-opt:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.form label.day-chip.on,
+.form label.ampm-opt.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.time-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.time-row input {
+  width: 7.5em;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.05rem;
+  text-align: center;
+}
+.time-row input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.ampm {
+  display: flex;
+  gap: 6px;
+}
+.form label.ampm-opt {
+  min-width: 56px;
+}
+.field-error {
+  color: var(--danger);
+  margin: 0;
+}
+@media (max-width: 420px) {
+  .day-picker {
+    gap: 4px;
+  }
+  .form label.day-chip {
+    padding: 0 2px;
+    font-size: 0.85rem;
+  }
+}
+
+/* League format picker and scoring */
+.form fieldset.league-format,
+.form fieldset.league-scoring {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.form fieldset.league-format legend,
+.form fieldset.league-scoring legend {
+  font-weight: 500;
+  padding: 0;
+  margin-bottom: 4px;
+}
+.form fieldset.league-format p,
+.form fieldset.league-scoring p {
+  margin: 0;
+}
+.format-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+}
+.form label.format-card.format-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-weight: 400;
+}
+.form label.format-card > input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+.form label.format-card:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.form label.format-card.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent) inset;
+  background: var(--accent-soft);
+}
+.form label.format-card.disabled,
+.form label.ampm-opt.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.seg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.seg-label {
+  font-weight: 500;
+}
+.seg-choices .ampm-opt {
+  padding: 0 12px;
+}
+.league-how {
+  margin-bottom: 16px;
+}
+.league-how summary {
+  cursor: pointer;
+}
+.league-how ul {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.pill-format {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.league-teams {
+  margin-bottom: 20px;
+}
+.league-teams select {
+  min-width: 10em;
+}
+
+/* Team leagues */
+.form fieldset.league-match {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.form fieldset.league-match legend {
+  font-weight: 500;
+  padding: 0;
+  margin-bottom: 4px;
+}
+.form fieldset.league-match p {
+  margin: 0;
+}
+.match-slots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.match-slots li {
+  display: grid;
+  grid-template-columns: 4.5em 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.team-matches {
+  display: grid;
+  gap: 14px;
+}
+.team-match-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 1.05rem;
+}
+.team-match-head .won {
+  color: var(--live);
+}
+.team-match-score {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 1.2rem;
+}
+.team-match-head .muted {
+  margin-left: auto;
+}
+.team-match-status {
+  margin: 4px 0 10px;
+}
+.lineup-link {
+  margin: 0 0 6px;
+}
+.lineup-editor {
+  margin: 4px 0 12px;
+  display: grid;
+  gap: 12px;
+}
+.lineup-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.lineup-side {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.lineup-side legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.squad-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.squad {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.squad p {
+  margin: 0;
+}
+.squad-head {
+  justify-content: space-between;
+  align-items: baseline;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkScore, nightDates, rng, scheduleNight, standings, type LeagueNight } from "./league";
+import { checkScore, nightDates, normalizeTime, rng, scheduleLabel, scheduleNight, standings, weekOf, type LeagueNight } from "./league";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}`);
 
@@ -81,5 +81,13 @@ describe("scores and dates", () => {
 
   it("lists a night for each week", () => {
     expect(nightDates("2026-12-29", 3)).toEqual(["2026-12-29", "2027-01-05", "2027-01-12"]);
+    // Mondays and Wednesdays from Mon Dec 28, 2026, for 2 weeks
+    expect(nightDates("2026-12-28", 2, [1, 3])).toEqual(["2026-12-28", "2026-12-30", "2027-01-04", "2027-01-06"]);
+    expect(weekOf("2026-12-28", "2027-01-06")).toBe(2);
+    expect(normalizeTime("6:30")).toBe("06:30");
+    expect(normalizeTime("12:00")).toBe("12:00");
+    expect(normalizeTime("13:00")).toBeNull();
+    expect(scheduleLabel([0, 1, 2, 3, 4, 5, 6], "07:00", "AM")).toBe("Every day · 07:00 AM");
+    expect(scheduleLabel([6, 1], "", "")).toBe("Mondays & Saturdays");
   });
 });

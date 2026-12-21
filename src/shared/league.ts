@@ -4,6 +4,8 @@
 // possible, with sit-outs shared fairly. Every game a player wins counts
 // toward the season standings.
 
+import type { LeagueFormat, MatchSlot } from "./leagueFormats";
+
 export type LeagueStatus = "open" | "closed";
 export type NightStatus = "planned" | "live" | "done";
 
@@ -13,6 +15,8 @@ export interface LeagueGame {
   b: string[];
   /** Points for side a and side b; null = not played yet. */
   score: [number, number] | null;
+  /** Team leagues: which teams' match this game belongs to, and which game of the match it is. */
+  match?: { a: string; b: string; slot: MatchSlot };
 }
 
 export interface LeagueRound {
@@ -30,6 +34,13 @@ export interface LeagueNight {
   rounds: LeagueRound[];
 }
 
+/** A team in a team league. */
+export interface Squad {
+  id: string;
+  name: string;
+  players: string[];
+}
+
 export interface StandingRow {
   userId: string;
   name: string;
@@ -39,6 +50,9 @@ export interface StandingRow {
   losses: number;
   pointsFor: number;
   pointsAgainst: number;
+  /** Team leagues: wins/losses count matches, and these count the games inside them. */
+  gamesWon?: number;
+  gamesLost?: number;
 }
 
 export interface LeagueSummary {
@@ -47,8 +61,14 @@ export interface LeagueSummary {
   venue: string;
   city: string;
   state: string;
-  /** "Tuesdays 6:30 PM" */
+  /** "Tuesdays & Thursdays · 06:30 PM", built from days, time and period. */
   schedule: string;
+  /** Days it plays, 0 = Sunday … 6 = Saturday. */
+  days: number[];
+  /** "06:30" (12-hour clock), or "" for an old league that never set one. */
+  time: string;
+  period: Period | "";
+  format: LeagueFormat;
   startsOn: string;
   weeks: number;
   players: number;
@@ -75,6 +95,8 @@ export interface ActiveLeague {
   players: number;
   /** A night is being played right now. */
   live: boolean;
+  /** The format's name, e.g. "Ladder". */
+  format: string;
 }
 
 /** What an invite link shows before you join: no roster. */
@@ -85,6 +107,7 @@ export interface LeagueInvite {
   city: string;
   state: string;
   schedule: string;
+  format: LeagueFormat;
   startsOn: string;
   weeks: number;
   players: number;
@@ -99,6 +122,12 @@ export interface LeagueInvite {
 export interface LeagueDetail extends LeagueSummary {
   /** The join code for the share link (/leagues/join/<code>); organizers only. */
   inviteCode: string | null;
+  /** Fixed partners: the pairs, each two user ids. */
+  teams: string[][];
+  /** Team leagues: the named teams and their players. */
+  squads: Squad[];
+  /** Ladder leagues: everyone in ladder order, top first. */
+  ladder: string[] | null;
   courts: number;
   roundsPerNight: number;
   gamesTo: number;
@@ -116,7 +145,11 @@ export interface NewLeagueInput {
   venue: string;
   city: string;
   state: string;
-  schedule: string;
+  days: number[];
+  /** HH:MM on a 12-hour clock. */
+  time: string;
+  period: Period;
+  format: LeagueFormat;
   startsOn: string;
   weeks: number;
   courts: number;
@@ -213,13 +246,19 @@ export function scheduleNight(players: string[], courts: number, rounds: number,
 }
 
 /** Throws a readable message if this isn't a finished game's score. */
-export function checkScore(score: unknown, gamesTo: number): [number, number] | null {
+export function checkScore(score: unknown, gamesTo: number, winBy?: 1 | 2): [number, number] | null {
   if (score === null) return null;
   if (!Array.isArray(score) || score.length !== 2 || !score.every((n) => Number.isInteger(n) && n >= 0 && n <= 99))
     throw new Error("Enter both scores as whole numbers.");
   const [a, b] = score as [number, number];
   if (a === b) throw new Error("A game can't end in a tie.");
-  if (Math.max(a, b) < gamesTo) throw new Error(`Games go to ${gamesTo}. Enter the final score.`);
+  const [hi, lo] = a > b ? [a, b] : [b, a];
+  if (hi < gamesTo) throw new Error(`Games go to ${gamesTo}. Enter the final score.`);
+  if (winBy === 1 && hi !== gamesTo) throw new Error(`Games end at ${gamesTo} in this league (no win by 2). Check the score.`);
+  if (winBy === 2) {
+    if (hi - lo < 2) throw new Error(`Games are won by 2. ${hi}–${lo} isn't a finished game.`);
+    if (hi > gamesTo && hi - lo !== 2) throw new Error(`Past ${gamesTo}, a game ends as soon as one side is 2 ahead. Check the score.`);
+  }
   return [a, b];
 }
 
@@ -258,10 +297,59 @@ export function standings(nights: LeagueNight[], names: Record<string, string>):
   );
 }
 
-/** Dates of each week's night, starting on `startsOn`. */
-export function nightDates(startsOn: string, weeks: number): string[] {
+export type Period = "AM" | "PM";
+
+/** Index = day number (0 = Sunday). */
+export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+/** The order days are shown in: Monday first. */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
+
+const dayOf = (date: string) => {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+};
+export const weekdayOf = dayOf;
+
+/** Days sorted Monday-first, without repeats or junk. */
+export function cleanDays(days: unknown): number[] {
+  if (!Array.isArray(days)) return [];
+  const set = new Set(days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6));
+  return WEEK_ORDER.filter((d) => set.has(d));
+}
+
+/** "6:30" or "06:30" → "06:30"; null unless it's a real time on a 12-hour clock. */
+export function normalizeTime(s: string): string | null {
+  const m = /^\s*(\d{1,2}):([0-5]\d)\s*$/.exec(s);
+  if (!m) return null;
+  const h = Number(m[1]);
+  if (h < 1 || h > 12) return null;
+  return `${String(h).padStart(2, "0")}:${m[2]}`;
+}
+
+/** "Tuesdays & Thursdays · 06:30 PM" */
+export function scheduleLabel(days: number[], time: string, period: string): string {
+  const d = cleanDays(days);
+  const names = d.map((x) => `${WEEKDAYS[x]}s`);
+  const when = d.length === 7 ? "Every day" : names.length > 1 ? `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}` : (names[0] ?? "");
+  return [when, time && period ? `${time} ${period}` : ""].filter(Boolean).join(" · ");
+}
+
+/**
+ * Every night of the season: each chosen day, for `weeks` weeks from `startsOn`
+ * (which should itself be one of the days). With no days, one night a week.
+ */
+export function nightDates(startsOn: string, weeks: number, days: number[] = []): string[] {
   const [y, m, d] = startsOn.split("-").map(Number);
-  return Array.from({ length: weeks }, (_, i) => new Date(Date.UTC(y, m - 1, d + 7 * i)).toISOString().slice(0, 10));
+  const at = (i: number) => new Date(Date.UTC(y, m - 1, d + i)).toISOString().slice(0, 10);
+  if (!days.length) return Array.from({ length: weeks }, (_, i) => at(7 * i));
+  const out: string[] = [];
+  for (let i = 0; i < weeks * 7; i++) if (days.includes(dayOf(at(i)))) out.push(at(i));
+  return out;
+}
+
+/** Which week of the season a night falls in (1-based). */
+export function weekOf(startsOn: string, date: string): number {
+  return Math.floor((Date.parse(date) - Date.parse(startsOn)) / (7 * 86_400_000)) + 1;
 }
 
 /** "Tue, Jan 6" for a YYYY-MM-DD date. */

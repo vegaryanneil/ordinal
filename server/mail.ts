@@ -134,7 +134,7 @@ ${l.lines.map(p).join("\n")}${rows}${button}
 export const emails = {
   leagueJoined: (
     to: string,
-    j: { name: string; league: string; addedBy: string | null; when: string; where: string; firstNight: string | null; weeks: number; url: string },
+    j: { name: string; league: string; addedBy: string | null; when: string; where: string; firstNight: string | null; weeks: number; format?: string; url: string },
   ) =>
     layout({
       to,
@@ -148,6 +148,7 @@ export const emails = {
         ...(j.firstNight ? [["Next night", j.firstNight] as [string, string]] : []),
         ...(j.when ? [["When", j.when] as [string, string]] : []),
         ...(j.where ? [["Where", j.where] as [string, string]] : []),
+        ...(j.format ? [["Format", j.format] as [string, string]] : []),
         ["Season", `${j.weeks} week${j.weeks === 1 ? "" : "s"}`],
       ],
       button: { label: "Open the league", url: j.url },

@@ -50,7 +50,7 @@ beforeAll(async () => {
 });
 afterAll(() => server.close());
 
-const input = { name: "Tuesday Night Mixer", venue: "Rec Center", city: "Austin", state: "TX", schedule: "Tuesdays 6:30 PM", startsOn: "2099-01-06", weeks: 4, courts: 2, roundsPerNight: 3, gamesTo: 11, maxPlayers: 8 };
+const input = { name: "Tuesday Night Mixer", venue: "Rec Center", city: "Austin", state: "TX", days: [2], time: "6:30", period: "PM", startsOn: "2099-01-06", weeks: 4, courts: 2, roundsPerNight: 3, gamesTo: 11, maxPlayers: 8 };
 let LID = "";
 let CODE = "";
 const get = async (who = "org"): Promise<LeagueDetail> => (await c[who].req("GET", `/api/leagues/${LID}`)).json.league;
@@ -59,6 +59,11 @@ describe("leagues", () => {
   it("only organizers can create one, with a night for every week", async () => {
     expect((await c.ann.req("POST", "/api/leagues", input)).json.error).toMatch(/Start a club first/);
     expect((await c.org.req("POST", "/api/leagues", { ...input, weeks: 0 })).json.error).toBe("Weeks must be 1–26.");
+    // Day and time are picked, not typed: at least one day, HH:MM, and AM or PM.
+    expect((await c.org.req("POST", "/api/leagues", { ...input, days: [] })).json.error).toMatch(/at least one day/);
+    for (const time of ["6:30pm", "13:00", "0:30", "6", "06:3"]) expect((await c.org.req("POST", "/api/leagues", { ...input, time })).json.error).toMatch(/HH:MM/);
+    expect((await c.org.req("POST", "/api/leagues", { ...input, period: undefined })).json.error).toMatch(/AM or PM/);
+    expect((await c.org.req("POST", "/api/leagues", { ...input, days: [4] })).json.error).toMatch(/first night is a Tuesday.*Thursday/);
     const r = await c.org.req("POST", "/api/leagues", input);
     expect(r.json.ok, r.json.error).toBe(true);
     LID = r.json.id;
@@ -66,6 +71,7 @@ describe("leagues", () => {
     expect(l.canManage).toBe(true);
     expect(l.nights.map((n) => n.date)).toEqual(["2099-01-06", "2099-01-13", "2099-01-20", "2099-01-27"]);
     expect(l.nextNight).toBe("2099-01-06");
+    expect(l).toMatchObject({ days: [2], time: "06:30", period: "PM", schedule: "Tuesdays · 06:30 PM" });
     expect(l.inviteCode).toMatch(/^[\w-]{16}$/);
     CODE = l.inviteCode!;
   });
@@ -152,23 +158,41 @@ describe("leagues", () => {
       venue: "Eastside Courts",
       city: "Round Rock",
       state: "TX",
-      schedule: "Tuesdays 7:00 PM",
+      time: "07:00",
       startsOn: "2099-02-03",
       weeks: 5,
       courts: 3,
     });
     expect(r.json.ok, r.json.error).toBe(true);
     const l = await get();
-    expect(l).toMatchObject({ name: "Tuesday Night Mixer II", venue: "Eastside Courts", city: "Round Rock", schedule: "Tuesdays 7:00 PM", weeks: 5, courts: 3 });
+    expect(l).toMatchObject({ name: "Tuesday Night Mixer II", venue: "Eastside Courts", city: "Round Rock", schedule: "Tuesdays · 07:00 PM", weeks: 5, courts: 3 });
     expect(l.nights.map((n) => n.date)).toEqual(["2099-01-06", "2099-02-10", "2099-02-17", "2099-02-24", "2099-03-03"]);
     // Guard rails: the season can't drop a played week; limits can't go under the roster; game length is fixed once scored.
     expect((await c.org.req("PATCH", `/api/leagues/${LID}`, { weeks: 0 })).json.error).toBe("Weeks must be 1–26.");
+    expect((await c.org.req("PATCH", `/api/leagues/${LID}`, { time: "7 pm" })).json.error).toMatch(/HH:MM/);
+    expect((await c.org.req("PATCH", `/api/leagues/${LID}`, { period: "pm" })).json.error).toMatch(/AM or PM/);
     expect((await c.org.req("PATCH", `/api/leagues/${LID}`, { maxPlayers: 4 })).json.error).toMatch(/can't be lower than 8/);
     expect((await c.org.req("PATCH", `/api/leagues/${LID}`, { gamesTo: 15 })).json.error).toMatch(/Scores are already in/);
     expect((await c.org.req("PATCH", `/api/leagues/${LID}`, { name: "" })).json.error).toBe("League name is required.");
     // Shorter season drops only the unplayed weeks at the end.
     expect((await c.org.req("PATCH", `/api/leagues/${LID}`, { weeks: 2 })).json.ok).toBe(true);
     expect((await get()).nights.map((n) => n.week)).toEqual([1, 2]);
+  });
+
+  it("plays several days a week: a night on each day", async () => {
+    // Tue Feb 3 2099 start, Tuesdays and Thursdays, 2 weeks → 4 nights.
+    const r = await c.org.req("POST", "/api/leagues", { ...input, name: "Twice a Week", days: [4, 2], time: "09:15", period: "AM", startsOn: "2099-02-03", weeks: 2 });
+    expect(r.json.ok, r.json.error).toBe(true);
+    let l = (await c.org.req("GET", `/api/leagues/${r.json.id}`)).json.league as LeagueDetail;
+    expect(l.days).toEqual([2, 4]);
+    expect(l.schedule).toBe("Tuesdays & Thursdays · 09:15 AM");
+    expect(l.nights.map((n) => n.date)).toEqual(["2099-02-03", "2099-02-05", "2099-02-10", "2099-02-12"]);
+    // Adding Saturday adds nights; the AM/PM and time change on their own.
+    expect((await c.org.req("PATCH", `/api/leagues/${r.json.id}`, { days: [2, 4, 6], period: "PM" })).json.ok).toBe(true);
+    l = (await c.org.req("GET", `/api/leagues/${r.json.id}`)).json.league;
+    expect(l.nights).toHaveLength(6);
+    expect(l.schedule).toBe("Tuesdays, Thursdays & Saturdays · 09:15 PM");
+    expect((await c.org.req("DELETE", `/api/leagues/${r.json.id}`)).json.ok).toBe(true);
   });
 
   it("moves a single night, but not one already played", async () => {
@@ -190,7 +214,7 @@ describe("leagues", () => {
     // A league that started last week, run by org; ann isn't in it.
     const today = new Date().toISOString().slice(0, 10);
     const lastWeek = new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10);
-    const r = await c.org.req("POST", "/api/leagues", { ...input, name: "Season Now", startsOn: lastWeek, weeks: 6 });
+    const r = await c.org.req("POST", "/api/leagues", { ...input, name: "Season Now", startsOn: lastWeek, days: [new Date(lastWeek).getUTCDay()], weeks: 6 });
     const code = (await c.org.req("GET", `/api/leagues/${r.json.id}`)).json.league.inviteCode;
     await c.ben.req("POST", `/api/leagues/invite/${code}/join`);
     const asAnn = (await c.ann.req("GET", "/api/leagues")).json.active as { id: string | null; name: string; week: number; players: number }[];
@@ -216,5 +240,163 @@ describe("leagues", () => {
     expect((await c.ann.req("DELETE", `/api/leagues/${LID}`)).status).toBe(403);
     expect((await c.org.req("DELETE", `/api/leagues/${LID}`)).json.ok).toBe(true);
     expect((await c.org.req("GET", `/api/leagues/${LID}`)).status).toBe(404);
+  });
+});
+
+describe("league formats", () => {
+  const eight = () => ["ann", "ben", "cat", "dan", "eve", "fay", "gus", "hal"];
+  /** A league in `format`, with the eight players joined. */
+  async function make(format: object, extra: object = {}) {
+    const r = await c.org.req("POST", "/api/leagues", { ...input, name: `Fmt ${(format as { kind: string }).kind} ${Math.random().toString(36).slice(2, 6)}`, format, ...extra });
+    expect(r.json.ok, r.json.error).toBe(true);
+    const code = (await c.org.req("GET", `/api/leagues/${r.json.id}`)).json.league.inviteCode;
+    for (const n of eight()) expect((await c[n].req("POST", `/api/leagues/invite/${code}/join`)).json.ok).toBe(true);
+    return r.json.id as string;
+  }
+  const load = async (id: string): Promise<LeagueDetail> => (await c.org.req("GET", `/api/leagues/${id}`)).json.league;
+  const winAll = async (id: string, week: number, round: number) => {
+    const n = (await load(id)).nights.find((x) => x.week === week)!;
+    for (let gi = 0; gi < n.rounds[round].games.length; gi++) {
+      const r = await c.org.req("PUT", `/api/leagues/${id}/nights/${week}/rounds/${round}/games/${gi}`, { score: [11, 7] });
+      expect(r.json.ok, r.json.error).toBe(true);
+    }
+  };
+
+  it("rejects an unknown format and keeps scoring rules per league", async () => {
+    expect((await c.org.req("POST", "/api/leagues", { ...input, format: { kind: "bracket", scoring: "rally", winBy: 2 } })).json.error).toMatch(/format/);
+    const id = await make({ kind: "rotating", scoring: "rally", winBy: 1, rankBy: "winPct" }, { gamesTo: 15, maxPlayers: 8 });
+    expect((await load(id)).format).toMatchObject({ kind: "rotating", scoring: "rally", winBy: 1, rankBy: "winPct" });
+    await c.org.req("POST", `/api/leagues/${id}/nights/1/start`, { present: eight().map((n) => ids[n]) });
+    const bad = await c.org.req("PUT", `/api/leagues/${id}/nights/1/rounds/0/games/0`, { score: [17, 15] });
+    expect(bad.json.error).toMatch(/end at 15/);
+    expect((await c.org.req("PUT", `/api/leagues/${id}/nights/1/rounds/0/games/0`, { score: [15, 14] })).json.ok).toBe(true);
+    // Once nights are played, the format is locked; the standings ranking can still change.
+    expect((await c.org.req("PATCH", `/api/leagues/${id}`, { format: { kind: "ladder", scoring: "rally", winBy: 1 } })).json.error).toMatch(/can't change/);
+    expect((await c.org.req("PATCH", `/api/leagues/${id}`, { format: { kind: "rotating", scoring: "sideout", winBy: 1 } })).json.error).toMatch(/scoring rules/);
+    expect((await c.org.req("PATCH", `/api/leagues/${id}`, { format: { kind: "rotating", scoring: "rally", winBy: 1, rankBy: "wins" } })).json.ok).toBe(true);
+  });
+
+  it("fixed partners: the organizer pairs teams and teams play teams", async () => {
+    const id = await make({ kind: "fixed", scoring: "sideout", winBy: 2 });
+    const teams = [["ann", "ben"], ["cat", "dan"], ["eve", "fay"], ["gus", "hal"]].map((t) => t.map((n) => ids[n]));
+    expect((await c.ann.req("PUT", `/api/leagues/${id}/teams`, { teams })).status).toBe(403);
+    expect((await c.org.req("PUT", `/api/leagues/${id}/teams`, { teams: [[ids.ann, ids.ben], [ids.ben, ids.cat]] })).json.error).toMatch(/one team/);
+    expect((await c.org.req("PUT", `/api/leagues/${id}/teams`, { teams })).json.ok).toBe(true);
+    // Someone checked in without their partner can't play.
+    expect((await c.org.req("POST", `/api/leagues/${id}/nights/1/start`, { present: [ids.ann, ids.cat, ids.dan, ids.eve, ids.fay] })).json.error).toMatch(/Ann isn't checked in with a partner/);
+    expect((await c.org.req("POST", `/api/leagues/${id}/nights/1/start`, { present: teams.flat() })).json.ok).toBe(true);
+    const l = await load(id);
+    for (const g of l.nights[0].rounds.flatMap((r) => r.games)) {
+      expect(teams).toContainEqual(g.a);
+      expect(teams).toContainEqual(g.b);
+    }
+    await winAll(id, 1, 0);
+    const st = (await load(id)).standings;
+    expect(st).toHaveLength(4);
+    expect(st[0].name).toMatch(/ & /);
+    // Leaving breaks up the team.
+    await c.hal.req("POST", `/api/leagues/${id}/leave`);
+    expect((await load(id)).teams).toHaveLength(3);
+  });
+
+  it("singles: one player a side", async () => {
+    const id = await make({ kind: "singles", scoring: "sideout", winBy: 2 });
+    expect((await c.org.req("POST", `/api/leagues/${id}/nights/1/start`, { present: eight().map((n) => ids[n]) })).json.ok).toBe(true);
+    const r0 = (await load(id)).nights[0].rounds[0];
+    expect(r0.games).toHaveLength(2); // 2 courts
+    expect(r0.games.every((g) => g.a.length === 1 && g.b.length === 1)).toBe(true);
+    expect(r0.byes).toHaveLength(4);
+  });
+
+  it("up and down the river: the next round appears when the last score is in", async () => {
+    const id = await make({ kind: "river", scoring: "sideout", winBy: 2 });
+    expect((await c.org.req("POST", `/api/leagues/${id}/nights/1/start`, { present: eight().map((n) => ids[n]) })).json.ok).toBe(true);
+    let n = (await load(id)).nights[0];
+    expect(n.rounds).toHaveLength(1);
+    const r1 = n.rounds[0];
+    await winAll(id, 1, 0);
+    n = (await load(id)).nights[0];
+    expect(n.rounds).toHaveLength(2);
+    const court1 = n.rounds[1].games.find((g) => g.court === 1)!;
+    const winners1 = r1.games.find((g) => g.court === 1)!.a;
+    const winners2 = r1.games.find((g) => g.court === 2)!.a;
+    expect([...court1.a, ...court1.b].sort()).toEqual([...winners1, ...winners2].sort());
+    // Fixing round 1 before round 2 has scores rebuilds round 2; once round 2 has scores, players can't.
+    expect((await c.org.req("PUT", `/api/leagues/${id}/nights/1/rounds/0/games/0`, { score: [7, 11] })).json.ok).toBe(true);
+    await winAll(id, 1, 1);
+    const player = names.find((x) => [...r1.games[1].a, ...r1.games[1].b].includes(ids[x]))!;
+    expect((await c[player].req("PUT", `/api/leagues/${id}/nights/1/rounds/0/games/1`, { score: [7, 11] })).json.error).toMatch(/Later rounds/);
+    await winAll(id, 1, 2);
+    expect((await load(id)).nights[0].rounds).toHaveLength(3); // rounds per night is 3: no fourth
+  });
+
+  it("team league: named teams play matches, lineups can change, ties go to a DreamBreaker", async () => {
+    const id = await make({ kind: "team", scoring: "rally", winBy: 2, match: { slots: ["open", "open"], dreambreaker: true } }, { gamesTo: 15 });
+    const P = (xs: string[]) => xs.map((n) => ids[n]);
+    expect((await c.ann.req("PUT", `/api/leagues/${id}/squads`, { squads: [] })).status).toBe(403);
+    expect((await c.org.req("PUT", `/api/leagues/${id}/squads`, { squads: [{ name: "A", players: P(["ann"]) }, { name: "B", players: P(["ann"]) }] })).json.error).toMatch(/on two teams/);
+    expect((await c.org.req("PUT", `/api/leagues/${id}/squads`, { squads: [{ name: "Hawks", players: [] }, { name: "hawks", players: [] }] })).json.error).toMatch(/own name/);
+    const r = await c.org.req("PUT", `/api/leagues/${id}/squads`, {
+      squads: [
+        { name: "Hawks", players: P(["ann", "ben", "cat", "dan"]) },
+        { name: "Owls", players: P(["eve", "fay", "gus", "hal"]) },
+      ],
+    });
+    expect(r.json.ok, r.json.error).toBe(true);
+    let l = await load(id);
+    const [hawks, owls] = l.squads;
+    expect(hawks.id).toMatch(/^t-/);
+    expect((await c.org.req("POST", `/api/leagues/${id}/nights/1/start`, { present: P(eight()) })).json.ok).toBe(true);
+    l = await load(id);
+    let n = l.nights[0];
+    expect(n.rounds).toHaveLength(2);
+    expect(n.rounds[0].games[0].match).toMatchObject({ slot: "open" });
+    // Organizers change who plays before it's scored; players from the other team are refused.
+    const g0 = n.rounds[0].games[0];
+    const homeIsHawks = g0.match!.a === hawks.id;
+    const home = homeIsHawks ? P(["cat", "dan"]) : P(["gus", "hal"]);
+    const away = homeIsHawks ? P(["eve", "fay"]) : P(["ann", "ben"]);
+    expect((await c.org.req("PUT", `/api/leagues/${id}/nights/1/rounds/0/games/0/lineup`, { a: away, b: away })).json.error).toMatch(/Pick checked-in players/);
+    expect((await c.org.req("PUT", `/api/leagues/${id}/nights/1/rounds/0/games/0/lineup`, { a: home, b: away })).json.ok).toBe(true);
+    expect((await c.ann.req("PUT", `/api/leagues/${id}/nights/1/rounds/0/games/0/lineup`, { a: home, b: away })).status).toBe(403);
+    // One game each: tied, so a DreamBreaker (rally to 21) appears.
+    expect((await c.org.req("PUT", `/api/leagues/${id}/nights/1/rounds/0/games/0`, { score: [15, 9] })).json.ok).toBe(true);
+    expect((await c.org.req("PUT", `/api/leagues/${id}/nights/1/rounds/1/games/0`, { score: [9, 15] })).json.ok).toBe(true);
+    n = (await load(id)).nights[0];
+    expect(n.rounds).toHaveLength(3);
+    expect(n.rounds[2].games[0].match!.slot).toBe("dreambreaker");
+    expect((await c.org.req("PUT", `/api/leagues/${id}/nights/1/rounds/2/games/0`, { score: [15, 9] })).json.error).toMatch(/go to 21/);
+    // Fixing a score so the match isn't tied takes the unplayed DreamBreaker away again.
+    expect((await c.org.req("PUT", `/api/leagues/${id}/nights/1/rounds/1/games/0`, { score: [15, 9] })).json.ok).toBe(true);
+    expect((await load(id)).nights[0].rounds).toHaveLength(2);
+    expect((await c.org.req("PUT", `/api/leagues/${id}/nights/1/rounds/1/games/0`, { score: [9, 15] })).json.ok).toBe(true);
+    expect((await c.org.req("PUT", `/api/leagues/${id}/nights/1/rounds/2/games/0`, { score: [21, 18] })).json.ok).toBe(true);
+    l = await load(id);
+    expect(l.standings[0]).toMatchObject({ userId: l.nights[0].rounds[0].games[0].match!.a, wins: 1, losses: 0, gamesWon: 2, gamesLost: 1 });
+    expect(l.standings.map((x) => x.name).sort()).toEqual(["Hawks", "Owls"]);
+    // Leaving takes you off your team.
+    await c.hal.req("POST", `/api/leagues/${id}/leave`);
+    expect((await load(id)).squads.find((s) => s.id === owls.id)!.players).not.toContain(ids.hal);
+  });
+
+  it("ladder: courts by ladder position, and the ladder moves after the night", async () => {
+    const id = await make({ kind: "ladder", scoring: "sideout", winBy: 2 });
+    let l = await load(id);
+    expect(l.ladder).toEqual(eight().map((n) => ids[n])); // join order to start
+    expect((await c.org.req("POST", `/api/leagues/${id}/nights/1/start`, { present: eight().slice(0, 7).map((n) => ids[n]) })).json.error).toMatch(/4 or 5/);
+    expect((await c.org.req("POST", `/api/leagues/${id}/nights/1/start`, { present: eight().map((n) => ids[n]) })).json.ok).toBe(true);
+    l = await load(id);
+    const night = l.nights[0];
+    expect(night.rounds).toHaveLength(3);
+    const top = new Set(night.rounds.flatMap((r) => r.games.filter((g) => g.court === 1).flatMap((g) => [...g.a, ...g.b])));
+    expect(top).toEqual(new Set(["ann", "ben", "cat", "dan"].map((n) => ids[n])));
+    for (let r = 0; r < 3; r++) await winAll(id, 1, r);
+    expect((await c.org.req("PUT", `/api/leagues/${id}/nights/1/status`, { status: "done" })).json.ok).toBe(true);
+    l = await load(id);
+    // One player from Court 2 moved up, one from Court 1 moved down.
+    const after = l.ladder!;
+    expect(new Set(after.slice(0, 4))).not.toEqual(top);
+    expect(after).toHaveLength(8);
+    expect(l.standings.map((r) => r.userId)).toEqual(after);
   });
 });
