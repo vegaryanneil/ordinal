@@ -330,6 +330,16 @@ describe("league formats", () => {
     expect((await load(id)).nights[0].rounds).toHaveLength(3); // rounds per night is 3: no fourth
   });
 
+  it("winners stay, losers split: winners keep their court and partner", async () => {
+    const id = await make({ kind: "split", scoring: "rally", winBy: 2 });
+    expect((await c.org.req("POST", `/api/leagues/${id}/nights/1/start`, { present: eight().map((n) => ids[n]) })).json.ok).toBe(true);
+    const r1 = (await load(id)).nights[0].rounds[0];
+    await winAll(id, 1, 0);
+    const r2 = (await load(id)).nights[0].rounds[1];
+    for (const c of [1, 2]) expect(r2.games.find((g) => g.court === c)!.a).toEqual(r1.games.find((g) => g.court === c)!.a);
+    expect((await load(id)).format.kind).toBe("split");
+  });
+
   it("team league: named teams play matches, lineups can change, ties go to a DreamBreaker", async () => {
     const id = await make({ kind: "team", scoring: "rally", winBy: 2, match: { slots: ["open", "open"], dreambreaker: true } }, { gamesTo: 15 });
     const P = (xs: string[]) => xs.map((n) => ids[n]);

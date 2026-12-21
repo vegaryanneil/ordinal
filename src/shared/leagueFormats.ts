@@ -5,6 +5,9 @@
 //  fixed     Fixed partners: pairs stay together all season and play other pairs.
 //  river     Up and down the river (also called King of the Court): winners move
 //            up a court, losers move down, partners split every round.
+//  split     Winners stay, losers split: a variation of the river. Winners keep
+//            their court and their partner; the losing pair splits, one moving up
+//            a court and one moving down, to team up with someone new.
 //  ladder    Ladder league: players are ranked all season. Each night they're
 //            grouped onto courts by rank, play everyone on their court, and the
 //            top player on each court moves up a court while the bottom moves down.
@@ -18,7 +21,10 @@
 
 import type { LeagueGame, LeagueNight, LeagueRound, Squad, StandingRow } from "./league";
 
-export type FormatKind = "rotating" | "fixed" | "river" | "ladder" | "singles" | "team";
+export type FormatKind = "rotating" | "fixed" | "river" | "split" | "ladder" | "singles" | "team";
+
+/** Formats whose next round is built from the last round's results (river and its variation). */
+export const isRiverKind = (k: FormatKind) => k === "river" || k === "split";
 
 /** One game of a team match. */
 export type SlotKind = "wd" | "md" | "mx" | "open" | "singles";
@@ -102,6 +108,17 @@ export const FORMATS: Record<FormatKind, { name: string; also?: string; summary:
       "The next round is built as soon as every score is in. Whoever wins on Court 1 in the last round is King or Queen of the Court.",
     ],
   },
+  split: {
+    name: "Winners stay, losers split",
+    summary: "A twist on up and down the river: winners keep their court and partner. Losers split up, one moving up a court and one down.",
+    how: [
+      "Round 1 is drawn at random. Court 1 is the top court.",
+      "After each round, the winning pair stays on its court and stays together.",
+      "The losing pair splits up: one partner moves up a court and the other moves down. On Court 1, the loser who can't move up stays; on the bottom court, the one who can't move down stays.",
+      "On each court, the two players who just arrived team up against the pair that won there. Ordinal picks who goes up and who goes down so new partners get together as much as possible.",
+      "The next round is built as soon as every score is in. Whoever wins on Court 1 in the last round is King or Queen of the Court.",
+    ],
+  },
   ladder: {
     name: "Ladder",
     also: "Box league, court ladder",
@@ -137,7 +154,7 @@ export const FORMATS: Record<FormatKind, { name: string; also?: string; summary:
   },
 };
 
-export const FORMAT_ORDER: FormatKind[] = ["rotating", "fixed", "river", "ladder", "singles", "team"];
+export const FORMAT_ORDER: FormatKind[] = ["rotating", "fixed", "river", "split", "ladder", "singles", "team"];
 
 /** "Women's doubles, Men's doubles, 2 × Mixed doubles + DreamBreaker" */
 export function matchLabel(m: MatchSetup): string {
@@ -332,6 +349,63 @@ export function riverNextRound(prev: LeagueRound, earlier: LeagueRound[]): Leagu
       const [a, b] = freshestSplit(four, partners);
       return { court: i + 1, a, b, score: null };
     }),
+    byes: sitting,
+  };
+}
+
+/**
+ * The next "winners stay, losers split" round from a finished one.
+ *
+ * On each court the winners stay, still partners. The losers split: one moves
+ * up a court and one moves down (on Court 1 the one going "up" stays; on the
+ * bottom court the one going "down" stays; with one court both stay). Each
+ * court's two arrivals partner up against its winners. Who goes up is chosen,
+ * court by court, so the new partnerships repeat as little as possible.
+ *
+ * Players who sat out take the places of the bottom court's losers, who sit
+ * out instead (so one of them may move up a court). Whoever has waited
+ * longest comes in first.
+ */
+export function splitNextRound(prev: LeagueRound, earlier: LeagueRound[]): LeagueRound {
+  const games = [...prev.games].sort((x, y) => x.court - y.court);
+  if (games.some((g) => !g.score)) throw new Error("Enter every score from this round first.");
+  const n = games.length;
+  const winners = games.map((g) => (g.score![0] > g.score![1] ? g.a : g.b));
+  const losers = games.map((g) => [...(g.score![0] > g.score![1] ? g.b : g.a)]);
+  const history = [...earlier, prev];
+
+  // Sit-outs swap with the bottom court's losers, fewest sit-outs first.
+  let sitting: string[] = [];
+  if (prev.byes.length) {
+    const sat = (p: string) => history.filter((r) => r.byes.includes(p)).length;
+    const k = Math.min(prev.byes.length, 2);
+    const bottom = losers[n - 1].sort((x, y) => sat(x) - sat(y));
+    const out = bottom.splice(0, k);
+    bottom.push(...prev.byes.slice(0, k));
+    sitting = [...prev.byes.slice(k), ...out];
+  }
+
+  const partners = partnerCounts(history);
+  const cost = (pair: string[]) => partners.get(pairKey(pair[0], pair[1])) ?? 0;
+  // up[i] is which of court i's losers moves up (0 or 1); the other moves down.
+  const arrivals = (up: number[]) =>
+    games.map((_, j) => {
+      if (n === 1) return losers[0];
+      const fromAbove = j === 0 ? losers[0][up[0]] : losers[j - 1][1 - up[j - 1]];
+      const fromBelow = j === n - 1 ? losers[n - 1][1 - up[n - 1]] : losers[j + 1][up[j + 1]];
+      return [fromAbove, fromBelow];
+    });
+  let best = arrivals(games.map(() => 0));
+  let bestCost = best.reduce((t, pair) => t + cost(pair), 0);
+  // Courts are few (a league has at most a couple dozen), but cap the search anyway.
+  const tries = n === 1 ? 0 : Math.min(1 << n, 1 << 14);
+  for (let mask = 1; mask < tries; mask++) {
+    const pick = arrivals(games.map((_, i) => (mask >> i) & 1));
+    const c = pick.reduce((t, pair) => t + cost(pair), 0);
+    if (c < bestCost) [best, bestCost] = [pick, c];
+  }
+  return {
+    games: games.map((_, j) => ({ court: j + 1, a: [...winners[j]], b: best[j], score: null })),
     byes: sitting,
   };
 }

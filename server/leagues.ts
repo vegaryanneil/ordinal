@@ -56,6 +56,8 @@ import {
   rankStandings,
   riverFirstRound,
   riverNextRound,
+  splitNextRound,
+  isRiverKind,
   scheduleUnits,
   teamStandings,
   type LeagueFormat,
@@ -745,7 +747,7 @@ export function startNight(db: DB, id: string, week: number, user: PublicUser, p
       const lone = here.filter((p) => !teams.some((t) => t.includes(p) && t.every((x) => here.includes(x))));
       if (lone.length) throw new Error(`${lone.map((p) => userName(db, p)).join(", ")} ${lone.length === 1 ? "isn't" : "aren't"} checked in with a partner. Check in whole teams, or pair players on the Players tab.`);
       rounds = scheduleUnits(teams.filter((t) => t.every((x) => here.includes(x))), l.courts, l.rounds_per_night, rand);
-    } else if (f.kind === "river") rounds = [riverFirstRound(here, l.courts, rand)];
+    } else if (isRiverKind(f.kind)) rounds = [riverFirstRound(here, l.courts, rand)];
     else if (f.kind === "ladder") {
       const order = ladderOrder(joinOrder(db, id), nightsOf(db, id)).filter((p) => here.includes(p));
       rounds = ladderNight(order, l.courts);
@@ -766,7 +768,7 @@ export function setScore(db: DB, id: string, week: number, round: number, game: 
   if (n.status === "done" && !canManage(db, l, user.id)) throw new HttpError(400, "This night is finished. Ask an organizer to fix a score.");
   const f = formatOf(l);
   // Up and down the river: later rounds were built from this one's results.
-  if (f.kind === "river" && round < n.rounds.length - 1) {
+  if (isRiverKind(f.kind) && round < n.rounds.length - 1) {
     if (n.rounds.slice(round + 1).some((r) => r.games.some((x) => x.score)))
       throw new HttpError(400, "Later rounds already have scores, and this result decided who moved where. Ask the organizer to fix it.");
   }
@@ -787,11 +789,12 @@ export function setScore(db: DB, id: string, week: number, round: number, game: 
     n.rounds = n.rounds.filter((r) => r.games.length);
     addDreambreakers(n, squadsOf(l));
   }
-  if (f.kind === "river") {
+  if (isRiverKind(f.kind)) {
     // Rebuild what comes after this round from the (new) results.
     n.rounds = n.rounds.slice(0, round + 1);
     const last = n.rounds[n.rounds.length - 1];
-    if (n.rounds.length < l.rounds_per_night && last.games.every((x) => x.score)) n.rounds.push(riverNextRound(last, n.rounds.slice(0, -1)));
+    const next = f.kind === "split" ? splitNextRound : riverNextRound;
+    if (n.rounds.length < l.rounds_per_night && last.games.every((x) => x.score)) n.rounds.push(next(last, n.rounds.slice(0, -1)));
   }
   saveNight(db, id, n);
 }

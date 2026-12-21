@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkScore, rng, type LeagueNight, type LeagueRound, type StandingRow } from "./league";
-import { addDreambreakers, autoLineup, checkFormat, DEFAULT_FORMAT, DEFAULT_MATCH, ladderGroups, matchLabel, matchResults, squadStandings, teamNight, ladderNight, ladderOrder, rankStandings, riverFirstRound, riverNextRound, scheduleUnits } from "./leagueFormats";
+import { addDreambreakers, autoLineup, checkFormat, DEFAULT_FORMAT, DEFAULT_MATCH, ladderGroups, matchLabel, matchResults, squadStandings, teamNight, ladderNight, ladderOrder, rankStandings, riverFirstRound, riverNextRound, scheduleUnits, splitNextRound } from "./leagueFormats";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}`);
 const pairKey = (x: string, y: string) => (x < y ? `${x}|${y}` : `${y}|${x}`);
@@ -82,6 +82,64 @@ describe("up and down the river", () => {
   it("waits for every score", () => {
     const r1 = riverFirstRound(ids(8), 2, rng(5));
     expect(() => riverNextRound(r1, [])).toThrow(/every score/);
+  });
+});
+
+describe("winners stay, losers split", () => {
+  const score = (r: LeagueRound, winners: "a" | "b") => ({ ...r, games: r.games.map((g) => ({ ...g, score: (winners === "a" ? [11, 5] : [5, 11]) as [number, number] })) });
+  const court = (r: LeagueRound, c: number) => r.games.find((g) => g.court === c)!;
+
+  it("keeps winners together on their court and splits losers one up, one down", () => {
+    const r1 = score(riverFirstRound(ids(12), 3, rng(3)), "a");
+    const r2 = splitNextRound(r1, []);
+    for (const c of [1, 2, 3]) expect(court(r2, c).a).toEqual(court(r1, c).a); // winners stay, still partners
+    const lost = (c: number) => court(r1, c).b;
+    // Court 1 gets one of its own losers (who can't go up) and one of Court 2's (moving up).
+    expect(court(r2, 1).b.filter((p) => lost(1).includes(p))).toHaveLength(1);
+    expect(court(r2, 1).b.filter((p) => lost(2).includes(p))).toHaveLength(1);
+    // Court 2 gets one loser down from Court 1 and one up from Court 3.
+    expect(court(r2, 2).b.filter((p) => lost(1).includes(p))).toHaveLength(1);
+    expect(court(r2, 2).b.filter((p) => lost(3).includes(p))).toHaveLength(1);
+    // Court 3 gets one loser down from Court 2 and keeps one of its own.
+    expect(court(r2, 3).b.filter((p) => lost(2).includes(p))).toHaveLength(1);
+    expect(court(r2, 3).b.filter((p) => lost(3).includes(p))).toHaveLength(1);
+    // Every losing pair was split up, and everyone plays.
+    for (const c of [1, 2, 3]) expect(lost(c).every((p) => court(r2, c).b.includes(p))).toBe(false);
+    expect(r2.games.flatMap((g) => [...g.a, ...g.b]).sort()).toEqual(ids(12).sort());
+  });
+
+  it("picks who goes up so new partners don't repeat when they can avoid it", () => {
+    let r = score(riverFirstRound(ids(12), 3, rng(7)), "b");
+    const rounds: LeagueRound[] = [];
+    for (let i = 0; i < 4; i++) {
+      const next = score(splitNextRound(r, rounds), i % 2 ? "a" : "b");
+      rounds.push(r);
+      r = next;
+    }
+    // Arrivals are new pairs each round where possible: no losing-side pair repeats round to round.
+    const all = [...rounds, r];
+    for (let i = 1; i < all.length; i++) {
+      const before = new Set(all[i - 1].games.flatMap((g) => [pairKey(g.a[0], g.a[1]), pairKey(g.b[0], g.b[1])]));
+      const winnersNow = new Set(all[i].games.map((g) => pairKey(g.a[0], g.a[1])));
+      for (const g of all[i].games) if (!winnersNow.has(pairKey(g.b[0], g.b[1]))) expect(before.has(pairKey(g.b[0], g.b[1]))).toBe(false);
+    }
+  });
+
+  it("swaps sit-outs in for the bottom court's losers", () => {
+    const r1 = score(riverFirstRound(ids(10), 2, rng(4)), "a");
+    expect(r1.byes).toHaveLength(2);
+    const r2 = splitNextRound(r1, []);
+    expect(r2.byes.sort()).toEqual([...court(r1, 2).b].sort());
+    for (const p of r1.byes) expect(r2.games.flatMap((g) => [...g.a, ...g.b])).toContain(p);
+    expect(court(r2, 2).a).toEqual(court(r1, 2).a);
+  });
+
+  it("works on one court, and waits for every score", () => {
+    const r1 = score(riverFirstRound(ids(4), 1, rng(2)), "b");
+    const r2 = splitNextRound(r1, []);
+    expect(r2.games[0].a).toEqual(r1.games[0].b);
+    expect([...r2.games[0].b].sort()).toEqual([...r1.games[0].a].sort());
+    expect(() => splitNextRound(riverFirstRound(ids(8), 2, rng(5)), [])).toThrow(/every score/);
   });
 });
 

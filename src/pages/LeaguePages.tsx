@@ -28,6 +28,7 @@ import {
   DEFAULT_FORMAT,
   DREAMBREAKER_TO,
   FORMAT_ORDER,
+  isRiverKind,
   FORMATS,
   MATCH_PRESETS,
   matchLabel,
@@ -1034,7 +1035,7 @@ function NightBody({ l, n, me, call }: { l: LeagueDetail; n: LeagueNight; me?: s
       <p className="muted small">
         {n.present.length} players checked in. {l.canManage ? "" : "Players in a game can enter its score."}
       </p>
-      {l.format.kind === "river" && <RiverStatus l={l} n={n} name={name} />}
+      {isRiverKind(l.format.kind) && <RiverStatus l={l} n={n} name={name} />}
       {l.format.kind === "team" && <TeamMatches l={l} n={n} me={me} call={call} path={path} />}
       {l.format.kind !== "team" && n.rounds.map((r, ri) => (
         <div key={ri} className="league-round">
@@ -1271,7 +1272,11 @@ function RiverStatus({ l, n, name }: { l: LeagueDetail; n: LeagueNight; name: (i
   }
   return (
     <p className="note small">
-      Round {n.rounds.length} of {l.roundsPerNight}. Winners move up a court and losers move down; the next round appears as soon as every score in this one is in.
+      Round {n.rounds.length} of {l.roundsPerNight}.{" "}
+      {l.format.kind === "split"
+        ? "Winners stay on their court together; losers split, one moving up a court and one moving down."
+        : "Winners move up a court and losers move down."}{" "}
+      The next round appears as soon as every score in this one is in.
     </p>
   );
 }
@@ -1340,7 +1345,7 @@ function CheckIn({ l, initial, start, onCancel }: { l: LeagueDetail; initial: st
       : kind === "team"
         ? l.roster.filter((r) => !l.squads.some((sq) => sq.players.includes(r.userId)))
         : [];
-  const rounds = kind === "team" ? "Start night: build the matches" : kind === "ladder" ? "Start night" : kind === "river" ? `Start night: round 1 of ${l.roundsPerNight}` : `Start night: ${l.roundsPerNight} rounds`;
+  const rounds = kind === "team" ? "Start night: build the matches" : kind === "ladder" ? "Start night" : isRiverKind(kind) ? `Start night: round 1 of ${l.roundsPerNight}` : `Start night: ${l.roundsPerNight} rounds`;
 
   return (
     <div className="league-checkin">
