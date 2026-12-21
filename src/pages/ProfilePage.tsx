@@ -1,6 +1,6 @@
 import { Loading } from "../ui/Loading";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "../nav";
+import { Link, useLocation, useParams } from "../nav";
 import { api, useSession } from "../session";
 import type { Achievement, AchievementGroup } from "../shared/achievements";
 import type { PlayerProfile, ProfileTournament } from "../shared/api";
@@ -241,6 +241,9 @@ function PrivacyCard({ profile, onChange }: { profile: PlayerProfile; onChange: 
 export function ProfilePage() {
   const { id = "" } = useParams();
   const { user } = useSession();
+  // Opened from a tournament's header? Then Account goes back to that tournament's account page (claim codes, your role there).
+  const from = (useLocation().state as { accountPath?: string } | null)?.accountPath;
+  const accountPath = from && /^\/(t\/[^/]+\/)?account$/.test(from) ? from : "/account";
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -287,9 +290,14 @@ export function ProfilePage() {
           </div>
         </div>
         {profile.isMe && (
-          <Link to="/find" className="btn primary small profile-hero-action">
-            Find a tournament
-          </Link>
+          <div className="row wrap profile-hero-action">
+            <Link to="/find" className="btn primary small">
+              Find a tournament
+            </Link>
+            <Link to={accountPath} className="btn small">
+              Account settings
+            </Link>
+          </div>
         )}
       </header>
 

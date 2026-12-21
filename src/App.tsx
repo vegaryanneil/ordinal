@@ -6,7 +6,7 @@ import { cityState } from "./shared/address";
 import { pickRating } from "./ui/Ratings";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserRouter, Link as SiteLink, Outlet, RouterProvider, ScrollRestoration, useLocation as useRRLocation, useParams } from "react-router-dom";
-import { Link, Navigate, NavLink, TidContext, useLocation, useNavigate } from "./nav";
+import { Link, Navigate, NavLink, TidContext, useLocation, useNavigate, useTid } from "./nav";
 import { SessionProvider, useSession } from "./session";
 import { StoreProvider, useStore } from "./store";
 import { DEMO_TOURNAMENT_ID } from "./shared/api";
@@ -117,6 +117,7 @@ function GlobalSearch() {
 
 function AccountMenu() {
   const { me, connected } = useStore();
+  const tid = useTid();
   const location = useLocation();
   return (
     <div className="account">
@@ -128,10 +129,11 @@ function AccountMenu() {
       />
       <DisplayMenu />
       {me.user ? (
-        <Link to="/account" className="btn small ghost">
+        // Your name opens your player profile; its Account button comes back to this tournament's account page (claim codes, your role here).
+        <SiteLink to="/u/me" state={{ accountPath: tid ? `/t/${encodeURIComponent(tid)}/account` : "/account" }} className="btn small ghost" title="Your player profile">
           {me.user.name.split(" ")[0]}
           {me.role && me.role !== "player" ? ` · ${me.role === "co_director" ? "Co-Director" : ROLE_LABELS[me.role]}` : ""}
-        </Link>
+        </SiteLink>
       ) : (
         <Link to="/login" state={{ from: location.pathname + location.search }} className="btn small primary">
           Sign in
@@ -347,7 +349,7 @@ function SiteLayout() {
             </nav>
             <DisplayMenu />
             {user ? (
-              <SiteLink to="/account" className="btn small ghost site-user">
+              <SiteLink to="/u/me" className="btn small ghost site-user" title="Your player profile">
                 {user.name.split(" ")[0]}
               </SiteLink>
             ) : user === null && !["/login", "/signup", "/forgot"].includes(location.pathname) ? (
