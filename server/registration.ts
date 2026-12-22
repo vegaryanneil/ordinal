@@ -24,6 +24,7 @@ import { tx, type DB } from "./db";
 import { formatPhone, normalizePhone } from "./sms";
 import type { PaymentProvider } from "./payments";
 import { feeForOrder, feesKept, payoutTarget } from "./payouts";
+import { inLeague, leagueFeePaid, leagueOfOrder } from "./leagueOrders";
 import { checkCallFrom, HttpError, linkedPlayerId, linkPlayer, mutateTournament, type Applied } from "./tournaments";
 import { STANDARD_BRACKETS } from "../src/shared/standardBrackets";
 import { rankTeams, type SeedTeam } from "../src/shared/seeding";
@@ -111,10 +112,10 @@ interface OrderRow {
   destination_account: string | null;
   platform_fee_cents: number;
 }
-interface ItemRow {
+export interface ItemRow {
   id: string;
   order_id: string;
-  kind: "entry_fee" | "division_fee";
+  kind: "entry_fee" | "division_fee" | "league_fee";
   member_id: string | null;
   description: string;
   amount_cents: number;
@@ -987,6 +988,7 @@ export async function markOrderPaid(db: DB, orderId: string, paymentRef: string 
   const order = getOrder(db, orderId);
   if (!order || order.status === "paid") return false;
   const dupes: ItemRow[] = [];
+  const league = leagueOfOrder(order.tournament_id);
   tx(db, () => {
     db.prepare("UPDATE orders SET status = 'paid', paid_at = ?, payment_ref = COALESCE(?, payment_ref) WHERE id = ?").run(now, paymentRef, orderId);
     const items = db.prepare("SELECT * FROM order_items WHERE order_id = ?").all(orderId) as unknown as ItemRow[];
@@ -1000,18 +1002,22 @@ export async function markOrderPaid(db: DB, orderId: string, paymentRef: string 
       // Refund anything already paid, or for an entry that was withdrawn (e.g.
       // the hold expired) while the player was on the payment page.
       const entryGone =
-        i.kind === "entry_fee"
+        league !== null
+          ? !inLeague(db, league, order.user_id)
+          : i.kind === "entry_fee"
           ? !stillEntered
           : !!i.member_id &&
             !!db.prepare("SELECT 1 FROM entry_members m JOIN entries e ON e.id = m.entry_id WHERE m.id = ? AND e.state = 'withdrawn'").get(i.member_id);
       const already =
-        i.kind === "entry_fee"
+        league !== null
+          ? leagueFeePaid(db, league, order.user_id)
+          : i.kind === "entry_fee"
           ? entryFeePaid(db, order.tournament_id, order.user_id)
           : !!i.member_id && paidDivisionFee(db, i.member_id) > 0;
       if (already || entryGone) dupes.push(i);
       else db.prepare("UPDATE order_items SET status = 'paid' WHERE id = ?").run(i.id);
     }
-    refreshConfirmations(db, order.tournament_id);
+    if (league === null) refreshConfirmations(db, order.tournament_id);
   });
   for (const i of dupes) {
     const res = await (provider ?? new NoopRefunds()).refund(paymentRef ?? order.payment_ref, i.amount_cents, { connected: !!order.destination_account });
@@ -1026,7 +1032,12 @@ export function receiptData(db: DB, orderId: string) {
   if (!o || o.status !== "paid") return null;
   const u = db.prepare("SELECT name, email FROM users WHERE id = ?").get(o.user_id) as { name: string; email: string } | undefined;
   if (!u) return null;
-  const t = db.prepare("SELECT json_extract(state_json, '$.name') AS name FROM tournaments WHERE id = ?").get(o.tournament_id) as { name: string } | undefined;
+  const league = leagueOfOrder(o.tournament_id);
+  const t = (
+    league !== null
+      ? db.prepare("SELECT name FROM leagues WHERE id = ?").get(league)
+      : db.prepare("SELECT json_extract(state_json, '$.name') AS name FROM tournaments WHERE id = ?").get(o.tournament_id)
+  ) as { name: string } | undefined;
   const items = db.prepare("SELECT description, amount_cents, status FROM order_items WHERE order_id = ? ORDER BY rowid").all(orderId) as {
     description: string;
     amount_cents: number;
@@ -1036,11 +1047,11 @@ export function receiptData(db: DB, orderId: string) {
     to: u.email,
     name: u.name,
     tournamentId: o.tournament_id,
-    tournament: t?.name ?? "your tournament",
+    tournament: t?.name ?? (league !== null ? "your league" : "your tournament"),
     orderId: o.id,
     paidAt: o.paid_at ?? Date.now(),
     currency: o.currency,
-    method: o.provider === "manual" ? "Paid at the desk" : o.provider === "test" ? "Test payment" : "Card",
+    method: o.provider === "manual" ? (league !== null ? "Paid to the organizer" : "Paid at the desk") : o.provider === "test" ? "Test payment" : "Card",
     items: items.map((i) => ({ description: i.description, amountCents: i.amount_cents, refunded: i.status === "refunded" })),
   };
 }
@@ -1089,7 +1100,7 @@ export async function recordManualPayment(db: DB, tid: string, memberId: string)
 }
 
 /** Refunds one paid item through the provider that took the money. */
-async function refundItem(db: DB, item: ItemRow, provider: PaymentProvider | null): Promise<string | null> {
+export async function refundItem(db: DB, item: ItemRow, provider: PaymentProvider | null): Promise<string | null> {
   const order = getOrder(db, item.order_id)!;
   let res: { ok: true } | { ok: false; error: string };
   if (order.provider === "manual") res = { ok: true }; // cash: director hands it back

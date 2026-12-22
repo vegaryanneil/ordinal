@@ -747,7 +747,7 @@ export function TestPayPage() {
   const { orderId = "" } = useParams();
   const navigate = useNavigate();
   const [order, setOrder] = useState<{
-    tournamentId: string;
+    returnTo: string;
     status: string;
     amountCents: number;
     currency: string;
@@ -770,8 +770,7 @@ export function TestPayPage() {
     const { data } = await api<Res>("POST", `/api/payments/test/${encodeURIComponent(orderId)}`, { action });
     setBusy(false);
     if (!data.ok) return setError(data.error);
-    const register = `/t/${encodeURIComponent(order.tournamentId)}/register`;
-    navigate(action === "pay" ? `${register}?paid=${orderId}` : `${register}?canceled=${orderId}`, { replace: true });
+    navigate(`${order.returnTo}?${action === "pay" ? "paid" : "canceled"}=${orderId}`, { replace: true });
   };
 
   return (

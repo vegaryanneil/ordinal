@@ -1,3 +1,5 @@
+import { refundsOpen } from "./leagueFees";
+import { leagueFeePaid } from "./leagueOrders";
 import { timingOf, todayIso } from "../src/shared/dates";
 import type { AccountDeletionCheck } from "../src/shared/api";
 import { tx, type DB } from "./db";
@@ -59,6 +61,11 @@ export function deletionBlockers(db: DB, userId: string, today = todayIso()): st
   // Leagues they organize that are still running.
   const leagues = db.prepare("SELECT name FROM leagues WHERE created_by = ? AND status <> 'closed'").all(userId) as { name: string }[];
   for (const l of leagues) out.push(`You organize ${l.name}. Close the league first.`);
+
+  // Leagues they've paid for that haven't started: leaving refunds the fee.
+  const paidLeagues = db.prepare("SELECT l.id, l.name FROM league_players p JOIN leagues l ON l.id = p.league_id WHERE p.user_id = ?").all(userId) as { id: string; name: string }[];
+  for (const l of paidLeagues)
+    if (leagueFeePaid(db, l.id, userId) && refundsOpen(db, l.id, today)) out.push(`You paid for ${l.name}, which hasn't started. Leave the league first to get your fee back.`);
 
   // Upcoming registrations: withdrawing settles refunds and frees the spot (or tells a partner).
   const entries = db

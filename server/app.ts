@@ -60,7 +60,7 @@ import type { PushService } from "./push";
 import { addStandardDivisions, expireHolds, setBirthDate, setGender, signupAlerts, signupSnapshot } from "./registration";
 import { mountMedia } from "./media";
 import { mountLeagues } from "./leagues";
-import { mountRegistration, mountStripeWebhook } from "./registrationRoutes";
+import { mountRegistration, mountStripeWebhook, sendReceipt } from "./registrationRoutes";
 import { sendOffers } from "./waitlistOffers";
 import { discoverEvents, listClubs, setFollowClub } from "./discovery";
 import { buildProfile, profileForPlayer, setProfilePublic } from "./profiles";
@@ -987,7 +987,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   );
 
   mountMedia(app, db, hub, { uploadsPerUser: opts.limits?.uploadsPerUser });
-  mountLeagues(app, db, { fail, mail, publicUrl: opts.publicUrl, onChange: () => ratings.schedule() });
+  mountLeagues(app, db, { fail, mail, publicUrl: opts.publicUrl, onChange: () => ratings.schedule(), payments, platformFeeCents: feeCents, receipt: (orderId, base) => sendReceipt(db, mail, orderId, base) });
   ratings.schedule(); // league games, now that their tables are ready
   mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail, sms, platformFeeCents: feeCents, partnerEmailsPerUser: opts.limits?.partnerEmailsPerUser });
 

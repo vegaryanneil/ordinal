@@ -79,6 +79,34 @@ export interface LeagueSummary {
   joined: boolean;
   /** League games change players' ORS. On unless an organizer turns it off. */
   countsForOrs: boolean;
+  /** Season fee per player, in cents. 0 = free. */
+  feeCents: number;
+}
+
+/** due = still to pay; waived = the organizer lets them play free. */
+export type LeagueFeeStatus = "due" | "paid" | "waived";
+
+/** The fee, as the player looking at the league sees it. */
+export interface LeagueFeeView {
+  /** null = nothing to pay (a free league, or not on the roster). */
+  mine: LeagueFeeStatus | null;
+  /** Paying by card: ready, waiting on the club's payout setup, or off for the whole site. */
+  online: "ready" | "setup" | "off";
+  club: string | null;
+  /** Leaving now gives the fee back. */
+  refundOnLeave: boolean;
+}
+
+/** Who has paid; organizers only. */
+export interface LeagueFeeAdmin {
+  players: Record<string, { status: LeagueFeeStatus; paidCents: number; method: "card" | "organizer" | null }>;
+  /** Paid, then left without a refund. */
+  departed: { userId: string; name: string; paidCents: number; method: "card" | "organizer" }[];
+  /** Paid and not refunded. */
+  collectedCents: number;
+  refundedCents: number;
+  /** Ordinal's share of card payments to a club. */
+  ordinalFeesCents: number;
 }
 
 /**
@@ -117,6 +145,8 @@ export interface LeagueInvite {
   status: LeagueStatus;
   nextNight: string | null;
   joined: boolean;
+  /** Season fee per player, in cents. 0 = free. */
+  feeCents: number;
   /** Runs the league: no need to join, just open it. */
   canManage: boolean;
 }
@@ -140,6 +170,9 @@ export interface LeagueDetail extends LeagueSummary {
   names: Record<string, string>;
   nights: LeagueNight[];
   standings: StandingRow[];
+  fee: LeagueFeeView;
+  /** null unless the viewer runs the league. */
+  fees: LeagueFeeAdmin | null;
 }
 
 export interface NewLeagueInput {
@@ -161,9 +194,14 @@ export interface NewLeagueInput {
   club?: string;
   /** On when left out. */
   countsForOrs?: boolean;
+  /** Season fee per player, in cents. Free when left out. */
+  feeCents?: number;
 }
 
 export const LEAGUE_LIMITS = { weeks: [1, 26], courts: [1, 40], roundsPerNight: [1, 15], gamesTo: [5, 21], maxPlayers: [4, 200] } as const;
+
+/** A season fee is free (0) or $1 to $1,000. */
+export const LEAGUE_FEE = { min: 100, max: 100_000 } as const;
 
 /** Small seeded random generator, so a night's schedule can be reproduced in tests. */
 export function rng(seed: number): () => number {

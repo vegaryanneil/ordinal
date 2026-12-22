@@ -16,6 +16,7 @@ import type { PublicUser } from "../src/shared/api";
 import {
   type ActiveLeague,
   checkScore,
+  LEAGUE_FEE,
   LEAGUE_LIMITS,
   cleanDays,
   nightDates,
@@ -63,6 +64,8 @@ import {
   type LeagueFormat,
 } from "../src/shared/leagueFormats";
 import { HttpError, siteRoleOf } from "./tournaments";
+import { checkoutLeague, deleteBlocker, feeAdmin, feeStatus, feeView, markLeaguePaid, refundLeagueFee, refundsOpen, setWaived, settleDeparture } from "./leagueFees";
+import type { PaymentProvider } from "./payments";
 
 export const MAX_LEAGUES_PER_USER = 20;
 
@@ -91,6 +94,7 @@ interface LeagueRow {
   teams_json: string;
   squads_json: string;
   counts_for_ors: number;
+  fee_cents: number;
 }
 
 interface NightRow {
@@ -152,6 +156,11 @@ export function migrateLeagues(db: DB) {
   if (!cols.includes("squads_json")) db.exec("ALTER TABLE leagues ADD COLUMN squads_json TEXT NOT NULL DEFAULT '[]'");
   // League games count toward ORS unless an organizer turns it off.
   if (!cols.includes("counts_for_ors")) db.exec("ALTER TABLE leagues ADD COLUMN counts_for_ors INTEGER NOT NULL DEFAULT 1");
+  // Season fee per player (0 = free), and players the organizer lets in free.
+  if (!cols.includes("fee_cents")) {
+    db.exec("ALTER TABLE leagues ADD COLUMN fee_cents INTEGER NOT NULL DEFAULT 0");
+    db.exec("ALTER TABLE league_players ADD COLUMN fee_waived INTEGER NOT NULL DEFAULT 0");
+  }
   // Day and time used to be one free-text box. Leagues from then play on the weekday
   // of their first night, at the time written in the box if there was one.
   if (!cols.includes("days")) {
@@ -247,6 +256,7 @@ function summary(db: DB, l: LeagueRow, userId: string | undefined, today: string
     nextNight: next?.date ?? null,
     joined: isMember(db, l.id, userId),
     countsForOrs: !!l.counts_for_ors,
+    feeCents: l.fee_cents,
   };
 }
 
@@ -298,11 +308,12 @@ export function invitePreview(db: DB, code: string, user: PublicUser | null | un
     status: l.status,
     nextNight: s.nextNight,
     joined: s.joined,
+    feeCents: l.fee_cents,
     canManage: canManage(db, l, user?.id),
   };
 }
 
-export function leagueDetail(db: DB, id: string, user: PublicUser | null | undefined, now = Date.now()): LeagueDetail {
+export function leagueDetail(db: DB, id: string, user: PublicUser | null | undefined, now = Date.now(), provider: PaymentProvider | null = null): LeagueDetail {
   const l = league(db, id);
   mustSee(db, l, user?.id);
   const roster = (db.prepare("SELECT user_id FROM league_players WHERE league_id = ? ORDER BY joined_at, rowid").all(id) as { user_id: string }[]).map((r) => ({
@@ -330,6 +341,8 @@ export function leagueDetail(db: DB, id: string, user: PublicUser | null | undef
     roster,
     names,
     nights,
+    fee: feeView(db, l, user?.id, provider, todayIso(now)),
+    fees: canManage(db, l, user?.id) ? feeAdmin(db, l) : null,
     standings:
       format.kind === "team"
         ? squadStandings(nights, squads, format)
@@ -347,6 +360,14 @@ const text = (v: unknown, label: string, max: number, required = false) => {
 };
 const int = (v: unknown, label: string, [min, max]: readonly [number, number]) => {
   if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) throw new HttpError(400, `${label} must be ${min}–${max}.`);
+  return v;
+};
+
+/** 0 is free; anything else has to be a sensible price. */
+const feeInput = (v: unknown) => {
+  if (v === 0) return 0;
+  if (typeof v !== "number" || !Number.isInteger(v) || v < LEAGUE_FEE.min || v > LEAGUE_FEE.max)
+    throw new HttpError(400, `The season fee must be $${LEAGUE_FEE.min / 100} to $${(LEAGUE_FEE.max / 100).toLocaleString("en-US")}, or 0 for a free league.`);
   return v;
 };
 
@@ -431,6 +452,7 @@ function checkLeagueInput(raw: unknown): NewLeagueInput {
     gamesTo: int(r.gamesTo, "Games to", LEAGUE_LIMITS.gamesTo),
     maxPlayers: int(r.maxPlayers, "Player limit", LEAGUE_LIMITS.maxPlayers),
     countsForOrs: r.countsForOrs !== false,
+    feeCents: r.feeCents === undefined ? 0 : feeInput(r.feeCents),
   };
 }
 
@@ -451,8 +473,8 @@ export function createLeague(db: DB, user: PublicUser, raw: unknown, now = Date.
   const id = `${slug || "league"}-${randomBytes(3).toString("hex")}`;
   tx(db, () => {
     db.prepare(
-      `INSERT INTO leagues (id, name, venue, city, state, schedule, days, time, period, starts_on, weeks, courts, rounds_per_night, games_to, max_players, status, club_id, created_by, created_at, invite_code, format_json, counts_for_ors)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO leagues (id, name, venue, city, state, schedule, days, time, period, starts_on, weeks, courts, rounds_per_night, games_to, max_players, status, club_id, created_by, created_at, invite_code, format_json, counts_for_ors, fee_cents)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.name,
@@ -475,6 +497,7 @@ export function createLeague(db: DB, user: PublicUser, raw: unknown, now = Date.
       newCode(),
       JSON.stringify(input.format),
       input.countsForOrs ? 1 : 0,
+      input.feeCents ?? 0,
     );
     nightDates(input.startsOn, input.weeks, input.days).forEach((date, i) => db.prepare("INSERT INTO league_nights (league_id, week, date) VALUES (?, ?, ?)").run(id, i + 1, date));
   });
@@ -500,6 +523,7 @@ export function updateLeague(db: DB, id: string, user: PublicUser, raw: unknown)
   if (has("days")) next.days = checkDays(r.days).join(",");
   if (has("time") || has("period")) Object.assign(next, checkTime(r.time ?? l.time, r.period ?? l.period));
   if (has("countsForOrs")) next.counts_for_ors = r.countsForOrs === false ? 0 : 1;
+  if (has("feeCents")) next.fee_cents = feeInput(r.feeCents);
   if (has("status")) {
     if (r.status !== "open" && r.status !== "closed") throw new HttpError(400, "Status must be open or closed.");
     next.status = r.status;
@@ -540,8 +564,8 @@ export function updateLeague(db: DB, id: string, user: PublicUser, raw: unknown)
     throw new HttpError(400, `${lastStarted} nights have already been played, so the new schedule needs at least ${lastStarted} nights (it has ${dates.length}).`);
   tx(db, () => {
     db.prepare(
-      "UPDATE leagues SET name = ?, venue = ?, city = ?, state = ?, schedule = ?, days = ?, time = ?, period = ?, status = ?, starts_on = ?, weeks = ?, courts = ?, rounds_per_night = ?, games_to = ?, max_players = ?, format_json = ?, counts_for_ors = ? WHERE id = ?",
-    ).run(next.name, next.venue, next.city, next.state, next.schedule, next.days, next.time, next.period, next.status, next.starts_on, next.weeks, next.courts, next.rounds_per_night, next.games_to, next.max_players, next.format_json, next.counts_for_ors, id);
+      "UPDATE leagues SET name = ?, venue = ?, city = ?, state = ?, schedule = ?, days = ?, time = ?, period = ?, status = ?, starts_on = ?, weeks = ?, courts = ?, rounds_per_night = ?, games_to = ?, max_players = ?, format_json = ?, counts_for_ors = ?, fee_cents = ? WHERE id = ?",
+    ).run(next.name, next.venue, next.city, next.state, next.schedule, next.days, next.time, next.period, next.status, next.starts_on, next.weeks, next.courts, next.rounds_per_night, next.games_to, next.max_players, next.format_json, next.counts_for_ors, next.fee_cents, id);
     if (!reschedule) return;
     const byWeek = new Map(nights.map((n) => [n.week, n]));
     dates.forEach((date, i) => {
@@ -576,6 +600,8 @@ export function resetInvite(db: DB, id: string, user: PublicUser) {
 export function deleteLeague(db: DB, id: string, user: PublicUser) {
   const l = league(db, id);
   mustManage(db, l, user);
+  const blocker = deleteBlocker(db, id, todayIso());
+  if (blocker) throw new HttpError(409, blocker);
   db.prepare("DELETE FROM leagues WHERE id = ?").run(id);
 }
 
@@ -608,6 +634,7 @@ function welcomeEmail(db: DB, l: LeagueRow, userId: string, url: string, addedBy
     firstNight: first ? nightLabel(first.date) : null,
     weeks: l.weeks,
     format: FORMATS[formatOf(l).kind].name,
+    feeCents: feeStatus(db, l, userId) === "due" ? l.fee_cents : 0,
     url,
   });
 }
@@ -675,10 +702,14 @@ export function setLineup(db: DB, id: string, week: number, round: number, game:
   saveNight(db, id, n);
 }
 
-export function leaveLeague(db: DB, id: string, user: PublicUser) {
+/** Takes them off the roster; the fee comes back if the first night hasn't started. */
+export async function leaveLeague(db: DB, id: string, user: PublicUser, provider: PaymentProvider | null = null) {
   const l = league(db, id);
+  if (!isMember(db, id, user.id)) return { refundedCents: 0, error: null };
+  const refund = refundsOpen(db, id, todayIso());
   db.prepare("DELETE FROM league_players WHERE league_id = ? AND user_id = ?").run(id, user.id);
   dropFromTeams(db, l, user.id);
+  return settleDeparture(db, id, user.id, refund, provider);
 }
 
 /** Fixed partners: the organizer sets the pairs. Each player is on one team at most. */
@@ -710,11 +741,25 @@ export function addPlayer(db: DB, id: string, user: PublicUser, email: unknown, 
   return { name: userName(db, u.id), userId: u.id, league: l };
 }
 
-export function removePlayer(db: DB, id: string, user: PublicUser, userId: string) {
+export async function removePlayer(db: DB, id: string, user: PublicUser, userId: string, refund = false, provider: PaymentProvider | null = null) {
   const l = league(db, id);
   mustManage(db, l, user);
   db.prepare("DELETE FROM league_players WHERE league_id = ? AND user_id = ?").run(id, userId);
   dropFromTeams(db, l, userId);
+  return settleDeparture(db, id, userId, refund, provider);
+}
+
+/** The organizer settles one player's fee: took cash, lets them play free, or gives it back. */
+export async function settleFee(db: DB, id: string, user: PublicUser, userId: string, action: unknown, provider: PaymentProvider | null) {
+  const l = league(db, id);
+  mustManage(db, l, user);
+  if (action === "markPaid") return { orderId: await markLeaguePaid(db, l, userId) };
+  if (action === "waive" || action === "unwaive") return void setWaived(db, l, userId, action === "waive");
+  if (action !== "refund") throw new HttpError(400, "Unknown action.");
+  const out = await refundLeagueFee(db, id, userId, provider);
+  if (out.error) throw new HttpError(502, `The refund didn't go through: ${out.error}`);
+  if (!out.refundedCents) throw new HttpError(400, "There's no payment to refund for that player.");
+  return { refundedCents: out.refundedCents };
 }
 
 function night(db: DB, id: string, week: number): LeagueNight {
@@ -864,15 +909,25 @@ export function leagueGamesForRatings(db: DB): LeagueRatedGame[] {
 export function mountLeagues(
   app: Express,
   db: DB,
-  opts: { fail: (res: Response, e: unknown) => void; mail?: Mailer | null; publicUrl?: string; onChange?: () => void },
+  opts: {
+    fail: (res: Response, e: unknown) => void;
+    mail?: Mailer | null;
+    publicUrl?: string;
+    onChange?: () => void;
+    payments?: PaymentProvider | null;
+    platformFeeCents?: number;
+    /** Emails the receipt for a paid order. */
+    receipt?: (orderId: string, baseUrl: string) => void;
+  },
 ) {
   const site = (req: Req) => opts.publicUrl ?? `${req.protocol}://${req.headers.host}`;
   const leagueUrl = (req: Req, l: LeagueRow) => `${site(req)}/leagues/${encodeURIComponent(l.id)}`;
+  const provider = opts.payments ?? null;
   migrateLeagues(db);
-  const run = (fn: (req: Req) => unknown, needUser = true) => (req: Req, res: Response) => {
+  const run = (fn: (req: Req) => unknown, needUser = true) => async (req: Req, res: Response) => {
     if (needUser && !req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
     try {
-      res.json({ ok: true, ...((fn(req) as object) ?? {}) });
+      res.json({ ok: true, ...(((await fn(req)) as object) ?? {}) });
       if (req.method !== "GET") opts.onChange?.(); // scores or the ORS setting may have changed
     } catch (e) {
       opts.fail(res, e);
@@ -893,7 +948,7 @@ export function mountLeagues(
       return { id: l.id };
     }),
   );
-  app.get("/api/leagues/:id", run((req) => ({ league: leagueDetail(db, id(req), req.user) }), false));
+  app.get("/api/leagues/:id", run((req) => ({ league: leagueDetail(db, id(req), req.user, Date.now(), provider) }), false));
   app.patch("/api/leagues/:id", run((req) => updateLeague(db, id(req), req.user!, req.body)));
   app.delete("/api/leagues/:id", run((req) => deleteLeague(db, id(req), req.user!)));
   app.post("/api/leagues/:id/invite/reset", run((req) => resetInvite(db, id(req), req.user!)));
@@ -904,7 +959,7 @@ export function mountLeagues(
   );
   app.put("/api/leagues/:id/teams", run((req) => setTeams(db, id(req), req.user!, req.body?.teams)));
   app.put("/api/leagues/:id/nights/:week/date", run((req) => moveNight(db, id(req), week(req), req.user!, req.body?.date)));
-  app.post("/api/leagues/:id/leave", run((req) => leaveLeague(db, id(req), req.user!)));
+  app.post("/api/leagues/:id/leave", run((req) => leaveLeague(db, id(req), req.user!, provider)));
   app.post(
     "/api/leagues/:id/players",
     run((req) => {
@@ -913,7 +968,23 @@ export function mountLeagues(
       return { name };
     }),
   );
-  app.delete("/api/leagues/:id/players/:userId", run((req) => removePlayer(db, id(req), req.user!, String(req.params.userId))));
+  app.delete("/api/leagues/:id/players/:userId", run((req) => removePlayer(db, id(req), req.user!, String(req.params.userId), req.body?.refund === true, provider)));
+  app.post(
+    "/api/leagues/:id/checkout",
+    run((req) => {
+      const l = league(db, id(req));
+      mustSee(db, l, req.user!.id);
+      return checkoutLeague(db, l, req.user!, provider, site(req), opts.platformFeeCents ?? 0);
+    }),
+  );
+  app.post(
+    "/api/leagues/:id/players/:userId/fee",
+    run(async (req) => {
+      const out = await settleFee(db, id(req), req.user!, String(req.params.userId), req.body?.action, provider);
+      if (out && "orderId" in out) opts.receipt?.(out.orderId!, site(req));
+      return out;
+    }),
+  );
   app.post("/api/leagues/:id/nights/:week/start", run((req) => startNight(db, id(req), week(req), req.user!, req.body?.present)));
   app.put("/api/leagues/:id/nights/:week/status", run((req) => setNightStatus(db, id(req), week(req), req.user!, req.body?.status)));
   app.put(

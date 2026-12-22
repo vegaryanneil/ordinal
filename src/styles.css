@@ -5630,3 +5630,59 @@ label a:not(.btn) {
   align-items: center;
   gap: 8px;
 }
+
+/* League fees */
+.league-fee,
+.league-fee-totals {
+  margin-bottom: 16px;
+}
+.league-fee {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-color: var(--accent);
+}
+.league-fee > div {
+  flex: 1 1 16em;
+}
+.league-fee p,
+.league-fee-totals p {
+  margin: 4px 0 0;
+}
+.league-fee-head {
+  align-items: center;
+}
+.league-fee-totals .league-fee-left {
+  margin-top: 10px;
+}
+.league-fee-departed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.league-fee-departed li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pill-unpaid {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.league-roster li:has(.league-player-fee) {
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+.league-player-fee {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.league-fee-hint {
+  font-weight: 400;
+}

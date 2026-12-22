@@ -422,12 +422,25 @@ const FAQS: Faq[] = [
   },
   {
     topic: "Staff, clubs and leagues",
+    q: "Can I charge for a league?",
+    a: (
+      <ul>
+        <li>Yes. Set a <strong>Season fee per player</strong> when you create or edit the league. Leave it empty for a free league.</li>
+        <li>Players join with your link, then pay online or pay you. Online payments go to your club, so a club admin needs to set up payouts first.</li>
+        <li>On the <strong>Players</strong> tab you can mark a player paid, waive their fee or refund them. Unpaid players are marked at check-in.</li>
+        <li>Players who leave before the first night starts are refunded. After that, it&apos;s up to you.</li>
+        <li>If you change the price, players who already paid aren&apos;t charged again.</li>
+      </ul>
+    ),
+  },
+  {
+    topic: "Staff, clubs and leagues",
     q: "How do league nights work?",
     a: (
       <p>
         Leagues (in the site menu) set up a weekly season: day and time, first night, number of weeks, courts, rounds per night and a player limit. Each night,
-        check in who showed up and Ordinal builds rotating-partner doubles rounds with fair sit-outs. Standings rank by games won, then point difference. Leagues
-        are free for now.
+        check in who showed up and Ordinal builds rotating-partner doubles rounds with fair sit-outs. Standings rank by games won, then point difference. Running
+        a league is free. You can also charge players a season fee.
       </p>
     ),
   },

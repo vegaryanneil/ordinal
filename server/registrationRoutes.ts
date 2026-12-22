@@ -11,6 +11,7 @@ import { emails, sendQuietly, type Mailer } from "./mail";
 import { StripeProvider, type PaymentProvider } from "./payments";
 import * as reg from "./registration";
 import { AttemptLimiter } from "./auth";
+import { leagueOfOrder, orderReturnPath } from "./leagueOrders";
 import { announceRegistration } from "./discovery";
 import type { Permission } from "../src/shared/permissions";
 import { audit, HttpError, requirePerm } from "./tournaments";
@@ -47,8 +48,8 @@ export function sendReceipt(db: DB, mail: Mailer | null | undefined, orderId: st
   if (!mail) return;
   const r = reg.receiptData(db, orderId);
   if (!r) return;
-  const url = `${baseUrl ?? ""}/t/${encodeURIComponent(r.tournamentId)}/register`;
-  sendQuietly(mail, emails.receipt(r.to, { ...r, url }));
+  const url = `${baseUrl ?? ""}${orderReturnPath(r.tournamentId)}`;
+  sendQuietly(mail, emails.receipt(r.to, { ...r, url, button: leagueOfOrder(r.tournamentId) !== null ? "Open the league" : undefined }));
 }
 
 /** Stripe's webhook needs the raw body for signature checks, so mount it before express.json(). */
@@ -209,7 +210,7 @@ export function mountRegistration(
     handle((req) => {
       const o = testOrder(req);
       const items = db.prepare("SELECT description, amount_cents AS amountCents FROM order_items WHERE order_id = ?").all(o.id);
-      return { order: { id: o.id, status: o.status, amountCents: o.amount_cents, currency: o.currency, tournamentId: o.tournament_id, items } };
+      return { order: { id: o.id, status: o.status, amountCents: o.amount_cents, currency: o.currency, tournamentId: o.tournament_id, returnTo: orderReturnPath(o.tournament_id), items } };
     }),
   );
   app.post(

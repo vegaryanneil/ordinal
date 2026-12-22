@@ -109,19 +109,25 @@ export function accountUpdated(db: DB, accountId: string, s: { chargesEnabled: b
  * Where a tournament's card payments go. No club: the platform keeps them (as
  * before clubs). A club: its connected account, which must be ready.
  */
-export function payoutTarget(db: DB, tid: string, provider: PaymentProvider | null): { club: null } | { club: { name: string; state: PayoutState; accountId: string | null } } {
-  const r = db
-    .prepare(
-      "SELECT c.id, c.slug, c.name, c.stripe_account_id, c.charges_enabled, c.payouts_enabled, c.details_submitted FROM tournaments t JOIN clubs c ON c.id = t.club_id WHERE t.id = ?",
-    )
-    .get(tid) as ClubPayRow | undefined;
+export function payoutTarget(db: DB, tid: string, provider: PaymentProvider | null): PayoutTarget {
+  const t = db.prepare("SELECT club_id FROM tournaments WHERE id = ?").get(tid) as { club_id: string | null } | undefined;
+  return clubPayoutTarget(db, t?.club_id ?? null, provider);
+}
+
+export type PayoutTarget = { club: null } | { club: { name: string; state: PayoutState; accountId: string | null } };
+
+/** The same, for whatever a club runs (tournaments and leagues). */
+export function clubPayoutTarget(db: DB, clubId: string | null, provider: PaymentProvider | null): PayoutTarget {
+  const r = clubId
+    ? (db.prepare("SELECT id, slug, name, stripe_account_id, charges_enabled, payouts_enabled, details_submitted FROM clubs WHERE id = ?").get(clubId) as ClubPayRow | undefined)
+    : undefined;
   if (!r) return { club: null };
   const state = stateOf(r, provider);
   return { club: { name: r.name, state, accountId: state === "ready" ? r.stripe_account_id : null } };
 }
 
 /**
- * Ordinal's fee for this order: once per player per tournament, never more
+ * Ordinal's fee for this order: once per player per tournament (or league season), never more
  * than the order. Waived if the player already has a fee-bearing payment here
  * that hasn't been fully refunded.
  */

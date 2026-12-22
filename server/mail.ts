@@ -134,7 +134,7 @@ ${l.lines.map(p).join("\n")}${rows}${button}
 export const emails = {
   leagueJoined: (
     to: string,
-    j: { name: string; league: string; addedBy: string | null; when: string; where: string; firstNight: string | null; weeks: number; format?: string; url: string },
+    j: { name: string; league: string; addedBy: string | null; when: string; where: string; firstNight: string | null; weeks: number; format?: string; feeCents?: number; url: string },
   ) =>
     layout({
       to,
@@ -143,6 +143,7 @@ export const emails = {
       lines: [
         `Hi ${j.name}, ${j.addedBy ? `${j.addedBy} added you to ${j.league}` : `you joined ${j.league}`}. See you on the courts!`,
         "Each night the organizer checks in who's there, and you'll get new partners every round. Every game you win counts toward the season standings.",
+        ...(j.feeCents ? ["This league has a season fee. Open the league to pay it, or pay the organizer."] : []),
       ],
       rows: [
         ...(j.firstNight ? [["Next night", j.firstNight] as [string, string]] : []),
@@ -150,6 +151,7 @@ export const emails = {
         ...(j.where ? [["Where", j.where] as [string, string]] : []),
         ...(j.format ? [["Format", j.format] as [string, string]] : []),
         ["Season", `${j.weeks} week${j.weeks === 1 ? "" : "s"}`],
+        ...(j.feeCents ? [["Season fee", money(j.feeCents, "usd")] as [string, string]] : []),
       ],
       button: { label: "Open the league", url: j.url },
       footer: "Can't make it after all? Open the league and choose Leave league.",
@@ -242,7 +244,7 @@ export const emails = {
 
   receipt: (
     to: string,
-    r: { name: string; tournament: string; orderId: string; paidAt: number; currency: string; method: string; items: { description: string; amountCents: number; refunded: boolean }[]; url: string },
+    r: { name: string; tournament: string; orderId: string; paidAt: number; currency: string; method: string; items: { description: string; amountCents: number; refunded: boolean }[]; url: string; button?: string },
   ) => {
     const paid = r.items.filter((i) => !i.refunded);
     const refunded = r.items.filter((i) => i.refunded);
@@ -260,7 +262,7 @@ export const emails = {
       ],
       rows: r.items.map((i) => [i.refunded ? `${i.description} (refunded)` : i.description, money(i.amountCents, r.currency)]),
       total: ["Total paid", money(total, r.currency)],
-      button: { label: "See your registration", url: r.url },
+      button: { label: r.button ?? "See your registration", url: r.url },
       footer: "Keep this email for your records.",
     });
   },

@@ -1,5 +1,7 @@
 import { Loading } from "../ui/Loading";
 import { HelpTip } from "../ui/HelpTip";
+import { formatMoney } from "../shared/api";
+import { LeagueFeeTotals, MyLeagueFee, PlayerFee, type FeeAction } from "../ui/LeagueFees";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "../nav";
 import { api, useSession } from "../session";
@@ -7,6 +9,7 @@ import { canCreateTournaments } from "../shared/permissions";
 import {
   type Squad,
   cleanDays,
+  LEAGUE_FEE,
   LEAGUE_LIMITS,
   nightLabel,
   normalizeTime,
@@ -60,6 +63,7 @@ function LeagueCard({ l }: { l: LeagueSummary }) {
         <span className="small">
           {l.weeks} weeks from {nightLabel(l.startsOn)} · {l.players}/{l.maxPlayers} players
           {l.nextNight ? ` · next night ${nightLabel(l.nextNight)}` : " · season over"}
+          {l.feeCents > 0 && ` · ${formatMoney(l.feeCents)} per player`}
         </span>
         <span className="row gap small">
           {l.joined && <span className="pill pill-ready">✓ You're in</span>}
@@ -200,6 +204,7 @@ function LeagueForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [timeTouched, setTimeTouched] = useState(false);
+  const [fee, setFee] = useState(initial.feeCents ? String(initial.feeCents / 100) : "");
   const setFormat = (patch: Partial<LeagueFormat>) => setForm((f) => ({ ...f, format: { ...f.format, ...patch } }));
   const kind = form.format.kind;
   const timeOk = normalizeTime(form.time) !== null;
@@ -224,8 +229,11 @@ function LeagueForm({
         if (!timeOk) return setError("Enter the start time as HH:MM, like 06:30.");
         if (!form.period) return setError("Pick AM or PM for the start time.");
         if (startOff) return setError(`The first night has to be on one of the league's days (${form.days.map((d) => SHORT_DAY[d]).join(", ")}).`);
+        const feeCents = Math.round(Number(fee || "0") * 100);
+        if (feeCents !== 0 && !(feeCents >= LEAGUE_FEE.min && feeCents <= LEAGUE_FEE.max))
+          return setError(`The season fee must be ${formatMoney(LEAGUE_FEE.min)} to ${formatMoney(LEAGUE_FEE.max)}. Leave it empty for a free league.`);
         setBusy(true);
-        setError(await onSubmit({ ...form, time: normalizeTime(form.time)! }));
+        setError(await onSubmit({ ...form, time: normalizeTime(form.time)!, feeCents }));
         setBusy(false);
       }}
     >
@@ -399,6 +407,14 @@ function LeagueForm({
           </div>
         )}
       </fieldset>
+      <label>
+        Season fee per player ($)
+        <input type="number" inputMode="decimal" min={0} max={LEAGUE_FEE.max / 100} step="0.01" placeholder="Free" value={fee} onChange={(e) => setFee(e.target.value)} />
+        <span className="muted small league-fee-hint">
+          One payment for the whole season. Leave it empty for a free league.
+          {initial.feeCents ? " A new price only applies to players who haven't paid yet." : " Players pay online or pay you directly."}
+        </span>
+      </label>
       <div className="row wrap ors-setting">
         <label className="toggle">
           <input type="checkbox" checked={form.countsForOrs !== false} onChange={(e) => set("countsForOrs", e.target.checked)} />
@@ -573,7 +589,7 @@ export function NewLeaguePage() {
     <section className="auth">
       <h1>New league</h1>
       <LeagueForm
-        initial={{ name: "", venue: "", city: "", state: "", days: [2], time: "", period: "", format: DEFAULT_FORMAT, startsOn: nextTuesday(), weeks: 8, courts: 4, roundsPerNight: 6, gamesTo: 11, maxPlayers: 24, countsForOrs: true }}
+        initial={{ name: "", venue: "", city: "", state: "", days: [2], time: "", period: "", format: DEFAULT_FORMAT, startsOn: nextTuesday(), weeks: 8, courts: 4, roundsPerNight: 6, gamesTo: 11, maxPlayers: 24, countsForOrs: true, feeCents: 0 }}
         submitLabel="Create league"
         busyLabel="Creating…"
         onSubmit={async (form) => {
@@ -670,6 +686,10 @@ export function LeagueJoinPage() {
               {inv.players} of {inv.maxPlayers} spots taken
             </dd>
           </div>
+          <div>
+            <dt>Cost</dt>
+            <dd>{inv.feeCents ? `${formatMoney(inv.feeCents)} per player for the season` : "Free"}</dd>
+          </div>
         </dl>
         {inv.joined || inv.canManage ? (
           <>
@@ -699,7 +719,7 @@ export function LeagueJoinPage() {
           </p>
         ) : (
           <>
-            <p className="muted small">Joining adds you to the roster. The organizer checks in who's there each night, and you'll get new partners every round.</p>
+            <p className="muted small">Joining adds you to the roster. The organizer checks in who's there each night, and you'll get new partners every round.{inv.feeCents > 0 && " You can pay the season fee on the next page."}</p>
             <button
               type="button"
               className="btn primary"
@@ -752,6 +772,8 @@ export function LeaguePage() {
     return data;
   };
 
+  const feeAction: FeeAction = (userId, action) => call("POST", `/players/${encodeURIComponent(userId)}/fee`, { action });
+
   if (error)
     return (
       <section className="auth">
@@ -794,6 +816,7 @@ export function LeaguePage() {
           </button>
         </div>
       )}
+      <MyLeagueFee l={l} base={base} reload={load} />
       <div className="page-head">
         <div>
           <h1>{l.name}</h1>
@@ -805,6 +828,7 @@ export function LeaguePage() {
           <p className="row gap wrap small">
             {l.joined && <span className="pill pill-ready">✓ You're in this league</span>}
             <span className="pill pill-format">{FORMATS[l.format.kind].name}</span>
+            {l.fee.mine === "paid" && <span className="pill pill-ready">✓ Fee paid</span>}
             {l.canManage && <span className="pill">Organizer</span>}
             {l.status === "closed" && <span className="pill">Not taking new players</span>}
             {l.joined && next && next.status === "planned" && <span className="muted">Next night: {nightLabel(next.date)}</span>}
@@ -821,10 +845,16 @@ export function LeaguePage() {
               type="button"
               className="btn ghost"
               onClick={async () => {
-                if (!confirm(`Leave ${l.name}? Your past games stay in the standings, but you'll need the invite link to come back.`)) return;
-                const { data } = await api<Res>("POST", `${base}/leave`, {});
+                const money =
+                  l.fee.mine !== "paid" ? "" : l.fee.refundOnLeave ? " Your fee will be refunded." : " The season has started, so your fee won't be refunded unless the organizer agrees.";
+                if (!confirm(`Leave ${l.name}?${money} Your past games stay in the standings, but you'll need the invite link to come back.`)) return;
+                const { data } = await api<Res<{ refundedCents: number; error: string | null }>>("POST", `${base}/leave`, {});
                 if (!data.ok) return notify(data.error);
-                notify(`You left ${l.name}`);
+                notify(
+                  data.error
+                    ? `You left ${l.name}, but the refund didn't go through. Ask the organizer to refund you.`
+                    : `You left ${l.name}${data.refundedCents ? `. ${formatMoney(data.refundedCents)} refunded` : ""}`,
+                );
                 navigate("/leagues", { replace: true });
               }}
             >
@@ -858,6 +888,8 @@ export function LeaguePage() {
 
       {l.canManage && !editing && <InviteCard l={l} base={base} onChange={load} highlight={!!arrived.created} />}
 
+      {l.canManage && !editing && <LeagueFeeTotals l={l} act={feeAction} />}
+
       <div className="tabs sub" role="tablist">
         {(
           [
@@ -874,7 +906,7 @@ export function LeaguePage() {
 
       {tab === "nights" && <Nights l={l} me={user?.id} call={call} />}
       {tab === "standings" && <Standings l={l} me={user?.id} />}
-      {tab === "players" && <Players l={l} call={call} />}
+      {tab === "players" && <Players l={l} call={call} feeAction={feeAction} />}
     </section>
   );
 }
@@ -964,6 +996,7 @@ function EditLeague({ l, base, onCancel, onSaved, onDelete }: { l: LeagueDetail;
           gamesTo: l.gamesTo,
           maxPlayers: l.maxPlayers,
           countsForOrs: l.countsForOrs,
+          feeCents: l.feeCents,
         }}
         formatLocked={played}
         scoringLocked={l.nights.some((n) => n.rounds.some((r) => r.games.some((g) => g.score)))}
@@ -1385,6 +1418,7 @@ function CheckIn({ l, initial, start, onCancel }: { l: LeagueDetail; initial: st
               <li key={r.key}>
                 <label className="check-row">
                   <input type="checkbox" checked={r.ids.every((id) => here.has(id))} onChange={(e) => toggle(r.ids, e.target.checked)} /> {r.label}
+                  {r.ids.some((id) => l.fees?.players[id]?.status === "due") && <span className="pill pill-unpaid">Unpaid</span>}
                 </label>
               </li>
             ))}
@@ -1766,7 +1800,14 @@ function Teams({ l, call }: { l: LeagueDetail; call: Call }) {
   );
 }
 
-function Players({ l, call }: { l: LeagueDetail; call: Call }) {
+function Players({ l, call, feeAction }: { l: LeagueDetail; call: Call; feeAction: FeeAction }) {
+  /** A paid player being removed: the organizer picks whether they get their money back. */
+  const [removing, setRemoving] = useState<string | null>(null);
+  const remove = async (userId: string, refund: boolean) => {
+    const out = await call<{ error?: string | null }>("DELETE", `/players/${encodeURIComponent(userId)}`, { refund });
+    if (out.ok && out.error) notify(`Removed, but the refund didn't go through: ${out.error}`);
+    setRemoving(null);
+  };
   const { notify } = useSession();
   const [email, setEmail] = useState("");
   return (
@@ -1798,9 +1839,25 @@ function Players({ l, call }: { l: LeagueDetail; call: Call }) {
             <li key={r.userId}>
               <Link className="btn small ghost" to={`/u/${encodeURIComponent(r.userId)}`}>{r.name}</Link>
               {l.canManage && (
-                <button type="button" className="btn small ghost danger" onClick={() => confirm(`Remove ${r.name} from ${l.name}?`) && call("DELETE", `/players/${encodeURIComponent(r.userId)}`)}>
+                <button type="button" className="btn small ghost danger" onClick={() => (l.fees?.players[r.userId]?.status === "paid" ? setRemoving(r.userId) : confirm(`Remove ${r.name} from ${l.name}?`) && remove(r.userId, false))}>
                   Remove
                 </button>
+              )}
+              {removing === r.userId ? (
+                <div className="league-player-fee" role="group" aria-label={`Remove ${r.name}`}>
+                  <span className="small">They paid {formatMoney(l.fees?.players[r.userId]?.paidCents ?? 0)}.</span>
+                  <button type="button" className="btn small" onClick={() => remove(r.userId, true)}>
+                    Remove and refund
+                  </button>
+                  <button type="button" className="btn small ghost danger" onClick={() => remove(r.userId, false)}>
+                    Remove, no refund
+                  </button>
+                  <button type="button" className="btn small ghost" onClick={() => setRemoving(null)}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <PlayerFee l={l} userId={r.userId} name={r.name} act={feeAction} />
               )}
             </li>
           ))}

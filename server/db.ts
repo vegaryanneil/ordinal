@@ -165,7 +165,7 @@ export function openDb(path: string): DB {
 
     CREATE TABLE IF NOT EXISTS orders (
       id TEXT PRIMARY KEY,
-      tournament_id TEXT NOT NULL,
+      tournament_id TEXT NOT NULL,                   -- or 'league:<id>' (see leagueOrders.ts)
       user_id TEXT NOT NULL REFERENCES users(id),
       amount_cents INTEGER NOT NULL,
       currency TEXT NOT NULL,
@@ -180,7 +180,7 @@ export function openDb(path: string): DB {
     CREATE TABLE IF NOT EXISTS order_items (
       id TEXT PRIMARY KEY,
       order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-      kind TEXT NOT NULL,                            -- entry_fee | division_fee
+      kind TEXT NOT NULL,                            -- entry_fee | division_fee | league_fee
       member_id TEXT,                                -- entry_members.id (division fees)
       description TEXT NOT NULL,
       amount_cents INTEGER NOT NULL,

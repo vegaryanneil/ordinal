@@ -557,7 +557,7 @@ export interface ClubPayouts {
   chargesEnabled: boolean;
   payoutsEnabled: boolean;
   detailsSubmitted: boolean;
-  /** Ordinal's fee per player per tournament. */
+  /** Ordinal's fee per player per tournament or league season. */
   feeCents: number;
 }
 
