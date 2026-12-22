@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { PLACEMENT_MATCHES } from "../shared/ors";
 import { Link } from "../nav";
 import { api } from "../session";
 import type { OrsHistoryEntry, OrsHistoryPage, RatingKind } from "../shared/api";
@@ -115,8 +116,8 @@ function OrsBody({ data, year, inYear }: { data: OrsHistoryPage; year: number; i
       <div className="card empty">
         <h2>No {word} rating yet</h2>
         <p className="muted">
-          Your {word} ORS starts with your first confirmed tournament match.{" "}
-          {data.startingDupr != null ? `It will start at your DUPR, ${fmtRating(data.startingDupr)}.` : "It will start at 3.500, or at your DUPR if you add one on your Account page."}
+          Your {word} ORS starts after your first {PLACEMENT_MATCHES} rated matches: it&apos;s the average of how you played in them. Tournament matches and league games
+          both count.
         </p>
         <Link to="/find" className="btn primary small">
           Find a tournament
@@ -125,9 +126,11 @@ function OrsBody({ data, year, inYear }: { data: OrsHistoryPage; year: number; i
     );
 
   const c = data.current;
-  const start = inYear[0]?.before;
-  const end = inYear[inYear.length - 1]?.after;
-  const values = inYear.length ? [start!, ...inYear.map((m) => m.after)] : [];
+  // The rating starts when placement ends, so the graph and changes start there too.
+  const rated = ratedOnly(inYear);
+  const start = rated[0]?.before;
+  const end = rated[rated.length - 1]?.after;
+  const values = rated.length ? [start!, ...rated.map((m) => m.after)] : [];
   const wins = inYear.filter((m) => m.won).length;
   const [ptsWon, ptsAll] = inYear.reduce(([w, t], m) => {
     const [a, b] = points(m.score);
@@ -140,8 +143,13 @@ function OrsBody({ data, year, inYear }: { data: OrsHistoryPage; year: number; i
       <ul className="ors-stats">
         <li className="lp-org-feature featured-stat">
           <span className="ors-stat-label">Current {word} ORS</span>
-          <strong className="ors-stat-big">{c ? fmtRating(c.rating) : "NR"}</strong>
-          {c && (
+          <strong className="ors-stat-big">{c && !c.placement ? fmtRating(c.rating) : "NR"}</strong>
+          {c?.placement && (
+            <span className="muted small">
+              Placement: {c.placement.played} of {c.placement.of} matches played. Your ORS shows after match {c.placement.of}.
+            </span>
+          )}
+          {c && !c.placement && (
             <span className="muted small">
               ±{c.deviation.toFixed(2)} · {c.reliability}% reliable{c.provisional ? " · provisional" : ""}
             </span>
@@ -150,7 +158,7 @@ function OrsBody({ data, year, inYear }: { data: OrsHistoryPage; year: number; i
             Last played {dayLabel(last.at)} · {data.matches.filter((m) => m.counted).length} rated matches all time
           </span>
         </li>
-        <Stat label={`Change in ${year}`} value={inYear.length ? signed(end! - start!) : "—"} tone={inYear.length ? (end! > start! ? "up" : end! < start! ? "down" : undefined) : undefined} sub={inYear.length ? `${fmtRating(start!)} → ${fmtRating(end!)}` : "No rated matches"} />
+        <Stat label={`Change in ${year}`} value={rated.length ? signed(end! - start!) : "—"} tone={rated.length ? (end! > start! ? "up" : end! < start! ? "down" : undefined) : undefined} sub={rated.length ? `${fmtRating(start!)} → ${fmtRating(end!)}` : "No rated matches"} />
         <Stat label={`${year} high`} value={values.length ? fmtRating(Math.max(...values)) : "—"} sub={values.length ? `Low ${fmtRating(Math.min(...values))}` : undefined} />
         <Stat label={`Record in ${year}`} value={inYear.length ? `${wins}–${inYear.length - wins}` : "—"} sub={inYear.length ? `${Math.round((wins / inYear.length) * 100)}% won · ${inYear.length} rated` : undefined} />
         <Stat label="Points won" value={ptsAll ? `${Math.round((ptsWon / ptsAll) * 100)}%` : "—"} sub={ptsAll ? `${ptsWon} of ${ptsAll} in ${year}` : undefined} />
@@ -160,7 +168,13 @@ function OrsBody({ data, year, inYear }: { data: OrsHistoryPage; year: number; i
         <h2 id="ors-graph-title">
           {data.kind === "doubles" ? "Doubles" : "Singles"} ORS in {year}
         </h2>
-        {inYear.length ? <OrsChart year={year} matches={inYear} carried={data.matches.some((m) => m.counted && yearOf(m.at) < year)} /> : <p className="muted">No rated {word} matches in {year}.</p>}
+        {rated.length ? (
+          <OrsChart year={year} matches={rated} carried={ratedOnly(data.matches.filter((m) => m.counted && yearOf(m.at) < year)).length > 0} />
+        ) : inYear.length ? (
+          <p className="muted">Your graph starts when placement is done, after {PLACEMENT_MATCHES} rated matches.</p>
+        ) : (
+          <p className="muted">No rated {word} matches in {year}.</p>
+        )}
       </section>
 
       {inYear.length > 0 && (
@@ -190,8 +204,15 @@ function OrsBody({ data, year, inYear }: { data: OrsHistoryPage; year: number; i
                     <td>
                       {m.won ? "W" : "L"} {m.score}
                     </td>
-                    <td className={m.change > 0 ? "ors-up" : m.change < 0 ? "ors-down" : ""}>{signed(m.change)}</td>
-                    <td>{fmtRating(m.after)}</td>
+                    {m.placement ? (
+                      <td className="muted">
+                        Placement {m.placement.match} of {m.placement.of}
+                        <span className="small"> · played like {fmtRating(m.placement.performance)}</span>
+                      </td>
+                    ) : (
+                      <td className={m.change > 0 ? "ors-up" : m.change < 0 ? "ors-down" : ""}>{signed(m.change)}</td>
+                    )}
+                    <td>{!m.placement ? fmtRating(m.after) : m.placement.match === m.placement.of ? `${fmtRating(m.after)} (start)` : "NR"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -201,6 +222,16 @@ function OrsBody({ data, year, inYear }: { data: OrsHistoryPage; year: number; i
       )}
     </>
   );
+}
+
+/**
+ * Matches with a rating to plot: placement matches are left out, except the
+ * last one, which sets the starting rating (it starts and ends there).
+ */
+function ratedOnly(ms: OrsHistoryEntry[]): OrsHistoryEntry[] {
+  return ms
+    .filter((m) => !m.placement || m.placement.match === m.placement.of)
+    .map((m) => (m.placement ? { ...m, before: m.after, change: 0 } : m));
 }
 
 function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "up" | "down" }) {

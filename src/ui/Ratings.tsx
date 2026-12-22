@@ -3,7 +3,7 @@ import { Link } from "../nav";
 import { api } from "../session";
 import { OrsTimingHelp } from "./OrsTimingHelp";
 import type { OrsHistoryEntry, OrsSummary, PlayerRatings, RatingKind, RatingsMe } from "../shared/api";
-import { FULL_WEIGHT_POINTS, HALF_WEIGHT_GAP, OUTCOME_POINTS, reliability, RELIABLE_AT, type MatchExplanation } from "../shared/ors";
+import { FULL_WEIGHT_POINTS, HALF_WEIGHT_GAP, OUTCOME_POINTS, reliability, RELIABLE_AT, type MatchExplanation, PLACEMENT_MATCHES, PLACEMENT_RANGE } from "../shared/ors";
 
 // Ordinal Rating System (ORS) on screen: badges, the account card, and the
 // "how it works" explainer.
@@ -112,7 +112,17 @@ function RatingTile({ kind, r, dupr }: { kind: RatingKind; r: OrsSummary | null;
   return (
     <div className="ors-tile">
       <span className="muted small">{KIND_LABEL[kind]}</span>
-      {r ? (
+      {r?.placement ? (
+        <>
+          <strong className="ors-tile-rating muted tabular">NR</strong>
+          <div className="ors-meter" role="meter" aria-valuenow={r.placement.played} aria-valuemin={0} aria-valuemax={r.placement.of} aria-label="Placement matches played">
+            <span style={{ width: `${(r.placement.played / r.placement.of) * 100}%` }} className="low" />
+          </div>
+          <span className="small muted">
+            Placement: {r.placement.played} of {r.placement.of} matches played. Your ORS is the average of how you played in all {r.placement.of}.
+          </span>
+        </>
+      ) : r ? (
         <>
           <strong className="ors-tile-rating tabular">{fmtRating(r.rating)}</strong>
           <div className="ors-meter" role="meter" aria-valuenow={r.reliability} aria-valuemin={0} aria-valuemax={100} aria-label="Reliability">
@@ -126,7 +136,10 @@ function RatingTile({ kind, r, dupr }: { kind: RatingKind; r: OrsSummary | null;
       ) : (
         <>
           <strong className="ors-tile-rating muted tabular">{dupr != null ? fmtRating(dupr) : "—"}</strong>
-          <span className="small muted">{dupr != null ? "Starting point from your DUPR. Play a match to get rated." : "No matches yet."}</span>
+          <span className="small muted">
+            {dupr != null ? "Your DUPR stands in until you're placed. " : ""}
+            Your ORS shows after {PLACEMENT_MATCHES} rated matches.
+          </span>
         </>
       )}
     </div>
@@ -145,11 +158,25 @@ function HistoryRow({ h }: { h: OrsHistoryEntry }) {
           <span className="muted small">
             {h.tournament} · {h.event} · {new Date(h.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} · {KIND_LABEL[h.kind]}
           </span>
-          {h.why ? <WhySummary w={h.why} /> : <span className="muted small">{h.counted ? `Expected ${pct(h.expected)} (${fmtRating(h.mySide)} vs ${fmtRating(h.theirSide)})` : "Didn't count"}</span>}
+          {h.why?.placement ? (
+            <span className="muted small">
+              {h.why.placement.match < h.why.placement.of
+                ? `Placement match ${h.why.placement.match} of ${h.why.placement.of}: you played like ${fmtRating(h.why.placement.performance)}.`
+                : `Placement done: you played like ${fmtRating(h.why.placement.performance)}, so your starting ORS is ${fmtRating(h.after)}, the average of all ${h.why.placement.of}.`}
+            </span>
+          ) : h.why ? (
+            <WhySummary w={h.why} />
+          ) : <span className="muted small">{h.counted ? `Expected ${pct(h.expected)} (${fmtRating(h.mySide)} vs ${fmtRating(h.theirSide)})` : "Didn't count"}</span>}
         </div>
-        <span className={`ors-change tabular ${h.change > 0 ? "up" : h.change < 0 ? "down" : ""}`}>{fmtChange(h.change)}</span>
+        {h.why?.placement ? (
+          <span className="ors-change tabular">
+            {h.why.placement.match}/{h.why.placement.of}
+          </span>
+        ) : (
+          <span className={`ors-change tabular ${h.change > 0 ? "up" : h.change < 0 ? "down" : ""}`}>{fmtChange(h.change)}</span>
+        )}
       </div>
-      {h.why && <WhyDetails w={h.why} change={h.change} doubles={h.kind === "doubles"} />}
+      {h.why && !h.why.placement && <WhyDetails w={h.why} change={h.change} doubles={h.kind === "doubles"} />}
     </li>
   );
 }
@@ -339,8 +366,8 @@ export function MyRatingsCard() {
       {editing ? (
         <form onSubmit={save} className="ors-dupr-form">
           <p className="muted small">
-            Your DUPR is only a starting point: ORS starts you there instead of at 3.500, then your results here take over. Only you can see what you enter. It isn&apos;t
-            verified with DUPR.
+            Your DUPR stands in for you during your {PLACEMENT_MATCHES} placement matches, so opponents and partners are rated fairly. Your ORS itself comes from how you
+            play. Only you can see what you enter. It isn&apos;t verified with DUPR.
           </p>
           <label>
             DUPR ID (optional)
@@ -370,13 +397,13 @@ export function MyRatingsCard() {
         <p className="small">
           {hasDupr ? (
             <>
-              Starting point: DUPR {me.dupr.doubles != null && <>doubles <strong>{fmtRating(me.dupr.doubles)}</strong></>}
+              Stand-in while placing: DUPR {me.dupr.doubles != null && <>doubles <strong>{fmtRating(me.dupr.doubles)}</strong></>}
               {me.dupr.doubles != null && me.dupr.singles != null && " · "}
               {me.dupr.singles != null && <>singles <strong>{fmtRating(me.dupr.singles)}</strong></>}
               {me.dupr.id && <span className="muted"> (ID {me.dupr.id})</span>}.{" "}
             </>
           ) : (
-            <span className="muted">Have a DUPR rating? Add it so ORS starts you at your level instead of 3.500. </span>
+            <span className="muted">Have a DUPR rating? Add it so it stands in for you during placement, instead of 3.500. </span>
           )}
           <button type="button" className="btn small ghost" onClick={() => setEditing(true)}>
             {hasDupr ? "Edit" : "Add your DUPR"}
@@ -421,7 +448,11 @@ export function OrsExplainer() {
             {HALF_WEIGHT_GAP} gap), unless the underdog beats expectations: surprises always count in full.
           </li>
           <li>
-            <strong>Certainty (±).</strong> Every rating has a ± range. New players move quickly, and each match narrows the range. Time off widens it again, so your first
+            <strong>Placement.</strong> Your first {PLACEMENT_MATCHES} rated matches place you. Each shows the rating you played at against those opponents (at most{" "}
+            {PLACEMENT_RANGE} away from them, so one blowout can&apos;t run away with it). Your starting ORS is the average. Until then you show as NR.
+          </li>
+          <li>
+            <strong>Certainty (±).</strong> Every rating has a ± range. Each match narrows it. Time off widens it again, so your first
             matches back count for more. Under {RELIABLE_AT}% reliable is shown as provisional.
           </li>
           <li>

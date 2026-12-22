@@ -160,6 +160,8 @@ export interface OrsSummary {
   provisional: boolean;
   /** Matches that counted. */
   matches: number;
+  /** Still placing: how many placement matches are played (shows as NR until done). null once placed. */
+  placement: { played: number; of: number } | null;
   lastPlayedAt: number | null;
   /** ± uncertainty in rating points right now (grows with time off). */
   deviation: number;
@@ -201,6 +203,8 @@ export interface OrsHistoryEntry {
   expected: number;
   /** Everything that went into the change (null for matches rated before explanations existed). */
   why: MatchExplanation | null;
+  /** Placement matches (a new player's first few): which one, and the rating it showed. */
+  placement?: { match: number; of: number; performance: number } | null;
 }
 
 /** Match alerts by email and text, from the Account page. */

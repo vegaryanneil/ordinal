@@ -33,6 +33,18 @@
 //      partner we know less about takes more of the change (and learns more),
 //      while the team's average moves by exactly the team's change.
 //
+// 4. Placement: a starting rating from several matches, not one.
+//    - A new player's first PLACEMENT_MATCHES rated matches (of each kind) are
+//      placement matches. They show as NR (not rated) until all are played.
+//    - Each placement match gives a performance rating: the rating that would
+//      have predicted that exact result against those opponents, allowing for
+//      the partner. One match can't place you more than PLACEMENT_RANGE from
+//      the side you played, so a single blowout can't run away with it.
+//    - After the last one, the starting rating is the average of them all.
+//      From then on, every match moves it as above.
+//    - While placing, opponents and partners are rated against a stand-in:
+//      the self-reported DUPR (or 3.500) at first, then the average so far.
+//
 // Everything that went into a change is returned (MatchExplanation) so the
 // app can show why a rating moved.
 
@@ -73,6 +85,12 @@ export const HALF_WEIGHT_GAP = 0.75;
 
 /** Reliability at or above this is no longer provisional. */
 export const RELIABLE_AT = 60;
+/** How many matches make up a new player's starting rating. */
+export const PLACEMENT_MATCHES = 5;
+/** One placement match places you at most this far from the side you played. */
+export const PLACEMENT_RANGE = 1.5;
+/** Uncertainty once placement is done: enough to count as reliable, still quick to move. */
+export const DEV_PLACED = 0.4;
 
 const DAY = 86_400_000;
 
@@ -88,6 +106,30 @@ export interface RatingState {
   lastPlayedAt: number | null;
   /** The open rating period (a day of play), for the volatility update. */
   period?: { day: number; deviation: number; info: number; score: number };
+  /** Performance ratings from placement matches so far, while still placing. */
+  placement?: number[];
+  /** The stand-in rating placement started from (DUPR or 3.500), while still placing. */
+  placementSeed?: number;
+}
+
+/** Still in placement: shows as NR until PLACEMENT_MATCHES have counted. */
+export const isPlacing = (r: Pick<RatingState, "matches">) => r.matches < PLACEMENT_MATCHES;
+
+/**
+ * The side rating that would have made `actual` the expected outcome against
+ * `oppRating`, within PLACEMENT_RANGE of it.
+ */
+export function performanceRating(actual: number, oppRating: number, oppDeviation: number): number {
+  let lo = oppRating - PLACEMENT_RANGE;
+  let hi = oppRating + PLACEMENT_RANGE;
+  if (expectedShare(lo, oppRating, oppDeviation) >= actual) return lo;
+  if (expectedShare(hi, oppRating, oppDeviation) <= actual) return hi;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (expectedShare(mid, oppRating, oppDeviation) < actual) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
 }
 
 export function newRating(seed?: number | null): RatingState {
@@ -240,6 +282,8 @@ export interface MatchExplanation {
   deviationAfter: number;
   /** Glicko-2 volatility going in (updated at the end of each day of play). */
   volatility: number;
+  /** Placement matches: which one this was, and the rating it showed. */
+  placement?: { match: number; of: number; performance: number };
 }
 
 export interface PlayerChange {
@@ -326,7 +370,58 @@ export function rateMatch(m: MatchInput, get: (key: string) => RatingState, set:
     const teamMuChange = teamPhiNew2 * score;
     const shrink = teamPhiNew2 / teamPhiStar2; // < 1
 
+    // Placement: the side rating this result showed, for players still placing.
+    // (Against the opponents' best estimate as it stands: their own uncertainty would only stretch it.)
+    const sidePerformance = players.some(isPlacing) ? performanceRating(s, opp.rating, 0) : 0;
+
     prepared.forEach(({ p, phiStar }, i) => {
+      const why = {
+        mySide: sideRating[side],
+        theirSide: sideRating[1 - side],
+        expected: round4(E),
+        expectedPoints: round4(ex.points),
+        winChance: round4(ex.win),
+        actual: round4(s),
+        pointShare: round4(side === 0 ? pa / (pa + pb) : pb / (pa + pb)),
+        weight: round3(w),
+        formatWeight: round3(wf),
+        competitivenessWeight: round3(wc),
+        teamShare: 1,
+        deviationBefore: round4(p.deviation),
+        volatility: round4(p.volatility),
+      };
+      if (isPlacing(p)) {
+        // Your part of the side's showing. As with any team change, the partner we know
+        // less about takes more of the surprise: with an established partner it's all
+        // yours (2 × side − partner); with a partner who is also new, it's shared evenly.
+        // Each placement match is read from your stand-in (DUPR or 3.500), not the average
+        // so far, so one early blowout doesn't color the rest.
+        const share = (phiStar * phiStar) / teamPhiStar2;
+        const standIn = p.placementSeed ?? p.rating;
+        const sideWithStandIn = (players.reduce((sum, x) => sum + x.rating, 0) - p.rating + standIn) / players.length;
+        const performance = round3(clampRating(standIn + (sidePerformance - sideWithStandIn) * share));
+        const placement = [...(p.placement ?? []), performance];
+        const done = placement.length >= PLACEMENT_MATCHES;
+        const after = round3(placement.reduce((sum, x) => sum + x, 0) / placement.length);
+        const next: RatingState = {
+          rating: after,
+          deviation: done ? DEV_PLACED : p.deviation,
+          volatility: p.volatility,
+          matches: p.matches + 1,
+          lastPlayedAt: m.at,
+          period: p.period,
+          ...(done ? {} : { placement, placementSeed: standIn }),
+        };
+        set(keys[i], next);
+        changes.push({
+          key: keys[i],
+          before: round3(p.rating),
+          after,
+          change: round3(after - p.rating),
+          why: { ...why, deviationAfter: next.deviation, placement: { match: placement.length, of: PLACEMENT_MATCHES, performance } },
+        });
+        return;
+      }
       // TrueSkill-style credit: the less certain partner takes more of the change.
       const share = (phiStar * phiStar) / teamPhiStar2;
       const after = round3(clampRating(p.rating + SCALE * teamMuChange * share));
@@ -347,22 +442,7 @@ export function rateMatch(m: MatchInput, get: (key: string) => RatingState, set:
         before: round3(p.rating),
         after,
         change: round3(after - p.rating),
-        why: {
-          mySide: sideRating[side],
-          theirSide: sideRating[1 - side],
-          expected: round4(E),
-          expectedPoints: round4(ex.points),
-          winChance: round4(ex.win),
-          actual: round4(s),
-          pointShare: round4(side === 0 ? pa / (pa + pb) : pb / (pa + pb)),
-          weight: round3(w),
-          formatWeight: round3(wf),
-          competitivenessWeight: round3(wc),
-          teamShare: round3(share),
-          deviationBefore: round4(p.deviation),
-          deviationAfter: next.deviation,
-          volatility: round4(p.volatility),
-        },
+        why: { ...why, teamShare: round3(share), deviationAfter: next.deviation },
       });
     });
   }

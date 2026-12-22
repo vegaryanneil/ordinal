@@ -3,7 +3,7 @@ import { leagueGamesForRatings } from "./leagues";
 import { Resolver } from "../src/engine/resolve";
 import type { TournamentState } from "../src/engine/types";
 import type { OrsHistoryEntry, OrsHistoryPage, OrsSummary, OrsTag, PlayerRatings, RatingKind, RatingsMe } from "../src/shared/api";
-import { closePeriod, current, newRating, rateMatch, reliability, RELIABLE_AT, type MatchExplanation, type RatingState } from "../src/shared/ors";
+import { closePeriod, current, isPlacing, newRating, PLACEMENT_MATCHES, rateMatch, reliability, RELIABLE_AT, type MatchExplanation, type RatingState } from "../src/shared/ors";
 import { stmt, tx, type DB } from "./db";
 import { HttpError, listTournamentVersions, loadTournament } from "./tournaments";
 
@@ -370,6 +370,7 @@ function summary(row: RatingRow | undefined, now: number): OrsSummary | null {
     reliability: rel,
     provisional: rel < RELIABLE_AT,
     matches: row.matches,
+    placement: isPlacing(row) ? { played: row.matches, of: PLACEMENT_MATCHES } : null,
     lastPlayedAt: row.last_played_at,
     deviation: Math.round(r.deviation * 1000) / 1000,
     trend: trendOf(row.volatility),
@@ -414,15 +415,15 @@ export function ratingHistoryForUser(db: DB, userId: string, kind: RatingKind, n
   const rows = db
     .prepare(
       `SELECT kind, tournament_id AS tournamentId, match_id AS matchId, at, before, after, change, counted, reason, partner, opponents, score, won, tournament, event,
-              my_side AS mySide, their_side AS theirSide, expected
+              my_side AS mySide, their_side AS theirSide, expected, json_extract(detail, '$.placement') AS placement
        FROM ors_history WHERE player_key = ? AND kind = ? ORDER BY at ASC, rowid ASC LIMIT 5000`,
     )
-    .all(userKey(userId), kind) as unknown as (Omit<OrsHistoryEntry, "why" | "counted" | "won"> & { counted: number; won: number })[];
+    .all(userKey(userId), kind) as unknown as (Omit<OrsHistoryEntry, "why" | "counted" | "won" | "placement"> & { counted: number; won: number; placement: string | null })[];
   return {
     kind,
     current: summary(row, now),
     startingDupr: (kind === "doubles" ? u?.dupr_doubles : u?.dupr_singles) ?? null,
-    matches: rows.map((h) => ({ ...h, counted: !!h.counted, won: !!h.won, why: null })),
+    matches: rows.map((h) => ({ ...h, counted: !!h.counted, won: !!h.won, why: null, placement: h.placement ? JSON.parse(h.placement) : null })),
   };
 }
 
@@ -440,8 +441,10 @@ export function ratingsForTournament(db: DB, tid: string, state: TournamentState
   for (const [pid, key] of keys) {
     if (!byKey.has(key)) byKey.set(key, q.all(key) as unknown as RatingRow[]);
     const rows = byKey.get(key)!;
-    const doubles = summary(rows.find((r) => r.kind === "doubles"), now);
-    const singles = summary(rows.find((r) => r.kind === "singles"), now);
+    // Still placing = not rated yet, for everyone else.
+    const placed = (s: OrsSummary | null) => (s && !s.placement ? s : null);
+    const doubles = placed(summary(rows.find((r) => r.kind === "doubles"), now));
+    const singles = placed(summary(rows.find((r) => r.kind === "singles"), now));
     if (doubles || singles) out[pid] = { doubles, singles, linked: links.has(pid) };
   }
   return out;
@@ -471,7 +474,7 @@ export function ratingTags(db: DB, now = Date.now()) {
   const link = stmt(db, "SELECT user_id FROM player_links WHERE tournament_id = ? AND player_id = ? AND user_id IS NOT NULL");
   const tag = (key: string, kind: RatingKind): OrsTag => {
     const s = summary(byKey.get(key, kind) as RatingRow | undefined, now);
-    return s ? { rating: s.rating, provisional: s.provisional } : null;
+    return s && !s.placement ? { rating: s.rating, provisional: s.provisional } : null; // still placing = NR
   };
   return {
     user: (userId: string | null | undefined, kind: RatingKind): OrsTag => (userId ? tag(userKey(userId), kind) : null),

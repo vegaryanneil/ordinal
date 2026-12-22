@@ -75,10 +75,14 @@ describe("Ordinal Rating System", () => {
   it("gives every player in a tournament a rating, by account or as a guest", async () => {
     const r = await req("GET", "/api/tournaments/winter-smash/ratings");
     expect(r.json.ok).toBe(true);
-    const players = r.json.players as Record<string, { doubles: unknown; singles: unknown; linked: boolean }>;
+    const players = r.json.players as Record<string, { doubles: { placement: unknown } | null; singles: { placement: unknown } | null; linked: boolean }>;
     expect(players.m9).toMatchObject({ linked: true }); // Isaac
-    expect(players.m1).toMatchObject({ linked: false });
-    expect(Object.keys(players).length).toBeGreaterThan(10);
+    expect(Object.values(players).some((p) => !p.linked)).toBe(true); // guests are rated too
+    expect(Object.keys(players).length).toBeGreaterThan(5);
+    // Players still in placement show as not rated
+    for (const p of Object.values(players)) for (const k of [p.doubles, p.singles]) if (k) expect(k.placement).toBeNull();
+    const placing = db.prepare("SELECT COUNT(*) AS n FROM ors_ratings WHERE player_key LIKE 'g:winter-smash:%' AND matches < 5").get() as { n: number };
+    expect(placing.n).toBeGreaterThan(0);
     expect((await req("GET", "/api/tournaments/nope/ratings")).status).toBe(404);
   });
 

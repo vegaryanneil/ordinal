@@ -5,8 +5,10 @@ export function OrsTimingHelp() {
   return (
     <ul>
       <li>
-        <strong>It starts with your first rated match.</strong> Until then you show as NR (not rated). You start at your DUPR if you added one, or at 3.500.
+        <strong>It starts after 5 placement matches.</strong> You show as NR (not rated) until you&apos;ve played 5 rated matches. Each one shows the level you played at,
+        based on the score, your opponents and your partner. Your starting ORS is the average of all 5.
       </li>
+      <li>After that, every rated match moves your ORS.</li>
       <li>
         <strong>It moves once a score is final.</strong> That&apos;s when the other side confirms it, when it confirms on its own (after 10 minutes unless the
         director changes that), or when a director enters it. A score waiting to be confirmed doesn&apos;t count yet.
@@ -17,7 +19,7 @@ export function OrsTimingHelp() {
         Tournament matches and league games both count, unless the director turned ORS off for that tournament or league. League scores count as soon as
         they&apos;re entered.
       </li>
-      <li>Doubles and singles are rated separately. New ratings move fast and show as provisional until they&apos;re 60% reliable.</li>
+      <li>Doubles and singles are rated separately, so each has its own 5 placement matches.</li>
     </ul>
   );
 }

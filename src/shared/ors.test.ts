@@ -13,6 +13,11 @@ import {
   reliability,
   VOL_START,
   closePeriod,
+  DEV_PLACED,
+  isPlacing,
+  performanceRating,
+  PLACEMENT_MATCHES,
+  PLACEMENT_RANGE,
   type RatingState,
 } from "./ors";
 
@@ -87,7 +92,9 @@ describe("ORS: Glicko-2 uncertainty and volatility", () => {
   it("new players move a lot, settled players a little, and certainty grows with matches", () => {
     const { s, gain } = one({ vet: { deviation: DEV_MIN } }, ["new"], ["vet"], [[11, 5]]);
     expect(gain("new")).toBeGreaterThan(-gain("vet") * 10);
-    expect(s.r("new").deviation).toBeLessThan(DEV_MAX);
+    // Certainty comes all at once, when placement ends
+    for (let i = 1; i < PLACEMENT_MATCHES; i++) rateMatch({ sideA: ["new"], sideB: ["vet"], games: [[11, 5]], at: DAY * (i + 1) }, s.get, s.set);
+    expect(s.r("new").deviation).toBe(DEV_PLACED);
     expect(reliability(s.r("new").deviation)).toBeGreaterThan(reliability(DEV_MAX));
   });
 
@@ -168,5 +175,88 @@ describe("ORS: basics", () => {
 
   it("ignores a match with no points", () => {
     expect(one({ a: {}, b: {} }, ["a"], ["b"], [[0, 0]]).out).toMatchObject({ counted: false, reason: "no_points" });
+  });
+});
+
+describe("ORS: placement matches", () => {
+  /** Plays `n` singles matches for "new" against established 4.000s, one a day. */
+  const place = (scores: [number, number][], seed: Record<string, Partial<RatingState>> = {}) => {
+    const s = store({ vet: { rating: 4, deviation: 0.15 }, ...seed });
+    const outs = scores.map((g, i) => rateMatch({ sideA: ["new"], sideB: ["vet"], games: [g], at: DAY * (i + 1) }, s.get, s.set));
+    const mine = outs.map((o) => o.changes.find((c) => c.key === "new")!);
+    return { s, mine };
+  };
+
+  it("stays unrated until all placement matches are played, then starts at their average", () => {
+    const { s, mine } = place([[11, 9], [11, 7], [9, 11], [11, 4], [7, 11]]);
+    expect(PLACEMENT_MATCHES).toBe(5);
+    expect(mine.map((c) => c.why.placement?.match)).toEqual([1, 2, 3, 4, 5]);
+    const perf = mine.map((c) => c.why.placement!.performance);
+    const avg = perf.reduce((x, y) => x + y, 0) / perf.length;
+    expect(s.r("new").rating).toBeCloseTo(avg, 3);
+    expect(s.r("new").matches).toBe(5);
+    expect(isPlacing(s.r("new"))).toBe(false);
+    expect(s.r("new").placement).toBeUndefined();
+    // Wins against a 4.000 place you above 4.000, losses below
+    expect(perf[0]).toBeGreaterThan(4);
+    expect(perf[2]).toBeLessThan(4);
+    // Each match's rating is the running average so far
+    expect(mine[1].after).toBeCloseTo((perf[0] + perf[1]) / 2, 3);
+  });
+
+  it("matches the same result every time: performance is the rating that predicts it", () => {
+    const { s, mine } = place(Array.from({ length: 5 }, () => [11, 9] as [number, number]));
+    const p = mine[0].why.placement!.performance;
+    // (The opponent drops a little with each loss, so it's close, not exact.)
+    for (const c of mine) expect(c.why.placement!.performance).toBeCloseTo(p, 1);
+    expect(s.r("new").rating).toBeCloseTo(p, 1);
+    expect(expectedShare(p, 4, 0.15)).toBeCloseTo(outcome(11, 9, true), 2);
+  });
+
+  it("one blowout can't place you more than 1.5 from the side you played", () => {
+    expect(performanceRating(1, 4, 0.15)).toBeCloseTo(4 + PLACEMENT_RANGE);
+    expect(performanceRating(0, 4, 0.15)).toBeCloseTo(4 - PLACEMENT_RANGE);
+  });
+
+  it("from the sixth match on, ratings move the usual way", () => {
+    const five = Array.from({ length: 5 }, () => [11, 9] as [number, number]);
+    const { s, mine } = place([...five, [4, 11]]);
+    expect(s.r("new").matches).toBe(6);
+    const after5 = place(five).s.r("new").rating;
+    expect(mine[5].why.placement).toBeUndefined();
+    expect(s.r("new").rating).toBeLessThan(after5 - 0.05); // a loss after placement drops you
+    expect(s.r("new").deviation).toBeLessThan(DEV_PLACED);
+  });
+
+  it("in doubles, a strong partner earns less credit for the same win", () => {
+    const run = (partner: number) => {
+      const s = store({ p: { rating: partner }, x: { rating: 4 }, y: { rating: 4 } });
+      const o = rateMatch({ sideA: ["new", "p"], sideB: ["x", "y"], games: [[11, 9]], at: DAY }, s.get, s.set);
+      return o.changes.find((c) => c.key === "new")!.why.placement!.performance;
+    };
+    // With an established partner, nearly all of the gap is yours
+    expect(run(3) - run(5)).toBeGreaterThan(1.8);
+  });
+
+  it("two new partners share the credit evenly, so one result can't swing either far", () => {
+    const s = store({ x: { rating: 4 }, y: { rating: 4 } });
+    const o = rateMatch({ sideA: ["new1", "new2"], sideB: ["x", "y"], games: [[11, 2]], at: DAY }, s.get, s.set);
+    const [a, b] = ["new1", "new2"].map((k) => o.changes.find((c) => c.key === k)!.why.placement!.performance);
+    expect(a).toBeCloseTo(b, 3);
+    expect(a).toBeLessThanOrEqual(4 + PLACEMENT_RANGE + 0.001);
+  });
+
+  it("a self-reported DUPR is the stand-in while placing, not part of the average", () => {
+    const seeded = { new: { ...newRating(5.5) } };
+    const { s, mine } = place(Array.from({ length: 5 }, () => [11, 9] as [number, number]), seeded);
+    expect(mine[0].before).toBe(5.5);
+    expect(s.r("new").rating).toBeCloseTo(mine[0].why.placement!.performance, 1);
+    expect(s.r("new").rating).toBeLessThan(5);
+  });
+
+  it("each placement match is read on its own, so an early blowout doesn't color the rest", () => {
+    const blowoutFirst = place([[11, 0], [11, 9], [11, 9], [11, 9], [11, 9]]).mine.map((c) => c.why.placement!.performance);
+    const plain = place(Array.from({ length: 5 }, () => [11, 9] as [number, number])).mine.map((c) => c.why.placement!.performance);
+    expect(blowoutFirst[1]).toBeCloseTo(plain[1], 1);
   });
 });
