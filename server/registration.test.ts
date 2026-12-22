@@ -7,7 +7,7 @@ import { createApp } from "./app";
 import { createUser } from "./auth";
 import { openDb, type DB } from "./db";
 import { OutboxMailer } from "./mail";
-import { StripeProvider, type CheckoutRequest, type PaymentProvider } from "./payments";
+import { StripeProvider, TestProvider, type CheckoutRequest, type PaymentProvider } from "./payments";
 import { OutboxSms } from "./sms";
 import { expireHolds } from "./registration";
 import { STANDARD_BRACKETS } from "../src/shared/standardBrackets";
@@ -21,6 +21,7 @@ const PW = "test-password-1";
 
 class FakeProvider implements PaymentProvider {
   name = "test" as const;
+  connect = new TestProvider().connect;
   refunds: { ref: string | null; cents: number }[] = [];
   checkouts: CheckoutRequest[] = [];
   async createCheckout(req: CheckoutRequest) {
@@ -86,6 +87,8 @@ beforeAll(async () => {
     db.prepare("UPDATE users SET email_verified_at = 1, phone = printf('+1555%07d', rowid) WHERE id = ?").run(user.id); // signing up for events needs a confirmed email and a phone
     if (u === "td") addDirector(db, TID, user.id);
   }
+  // Online payments need a club with a (test) Stripe account.
+  db.exec("INSERT INTO clubs (id, slug, name, color, created_at, stripe_account_id, charges_enabled) VALUES ('club', 'test-club', 'Test Club', '#0f766e', 1, 'acct_test_club', 1); UPDATE tournaments SET club_id = 'club'");
   provider = new FakeProvider();
   mail = new OutboxMailer(db);
   sms = new OutboxSms(db);
@@ -194,8 +197,8 @@ describe("waitlist, holds and refunds", () => {
 
     await ann.pay();
     const w = await ann.req("POST", ann.R(`/entries/${a.json.entryId}/withdraw`), {});
-    expect(w.json.refundedCents).toBe(4500); // division share + entry fee (no other entries)
-    expect(provider.refunds.reduce((s, r) => s + r.cents, 0)).toBe(4500);
+    expect(w.json.refundedCents).toBe(5000); // division share + entry fee + service fee (no other entries)
+    expect(provider.refunds.reduce((s, r) => s + r.cents, 0)).toBe(5000);
 
     // Cat is offered the spot: it's held for her (nobody else can take it) but she owes nothing until she claims it
     let cm = await cat.mine();
@@ -312,7 +315,7 @@ describe("waitlist, holds and refunds", () => {
     await runTick(Date.now() + 49 * 3_600_000);
     const am = await ann.mine();
     expect(am.entries.find((e) => e.id === a.json.entryId)!.state).toBe("withdrawn");
-    expect(provider.refunds.reduce((s, r) => s + r.cents, 0)).toBe(4500);
+    expect(provider.refunds.reduce((s, r) => s + r.cents, 0)).toBe(5000);
     // Ben's hold also expired (he never paid). Cat is offered a spot, with time to claim it.
     const cm = await cat.mine();
     expect(cm.entries[0].state).toBe("waitlisted");
@@ -327,7 +330,7 @@ describe("waitlist, holds and refunds", () => {
     await ann.req("POST", `/api/payments/test/${second.json.orderId}`, { action: "pay" });
     db.prepare("UPDATE orders SET status = 'pending' WHERE id = ?").run(first.json.orderId);
     await ann.req("POST", `/api/payments/test/${first.json.orderId}`, { action: "pay" });
-    expect(provider.refunds.reduce((s, r) => s + r.cents, 0)).toBe(4500);
+    expect(provider.refunds.reduce((s, r) => s + r.cents, 0)).toBe(5000);
     expect((await ann.mine()).owedCents).toBe(0);
   });
 
@@ -336,7 +339,7 @@ describe("waitlist, holds and refunds", () => {
     const co = await ann.req("POST", ann.R("/checkout"), {});
     await ann.req("POST", ann.R(`/entries/${a.json.entryId}/withdraw`), {});
     await ann.req("POST", `/api/payments/test/${co.json.orderId}`, { action: "pay" });
-    expect(provider.refunds.reduce((s, r) => s + r.cents, 0)).toBe(4500);
+    expect(provider.refunds.reduce((s, r) => s + r.cents, 0)).toBe(5000);
   });
 
   it("can't pay someone else's order on the test page", async () => {
@@ -509,13 +512,13 @@ describe("director dashboard and exports", () => {
     const r = await td.req("GET", td.R("/dashboard"));
     expect(r.json.ok, r.json.error).toBe(true);
     const d = r.json.dashboard;
-    expect(d.money).toMatchObject({ grossCents: 9000, refundedCents: 4500, netCents: 4500, onlineCents: 4500, deskCents: 0, feesCents: 0 });
+    expect(d.money).toMatchObject({ grossCents: 9000, refundedCents: 4500, netCents: 4500, onlineCents: 4500, deskCents: 0, feesCents: 500 });
     // Ben holds a spot; Cat has been offered Ann's (still waitlisted until she claims it)
     expect(d.registrations).toMatchObject({ teams: 1, waitlisted: 1, withdrawn: 1, spots: 2, players: 1 });
     expect(d.signups).toHaveLength(3);
     expect(d.payments.reduce((s: number, p: { cents: number }) => s + p.cents, 0)).toBe(9000);
     expect(d.refunds.reduce((s: number, p: { cents: number }) => s + p.cents, 0)).toBe(4500);
-    expect(d.payout.club).toBeNull();
+    expect(d.payout).toMatchObject({ club: { name: "Test Club" }, toClubCents: 4500 });
     expect(d.divisions[0]).toMatchObject({ name: "Mixed 3.5", maxTeams: 2 });
 
     // Cat claims the open spot: she now owes her share
@@ -543,8 +546,9 @@ describe("director dashboard and exports", () => {
 
     const pay = await (await fetch(base + td.R("/export/payments.csv"), { headers: { cookie: td.cookie } })).text();
     const rows = pay.trim().split("\r\n");
-    expect(rows).toHaveLength(3); // header + entry fee + division fee
-    expect(rows.slice(1).map((l) => l.split(",")[5]).sort()).toEqual(["10.00", "35.00"]);
+    expect(rows).toHaveLength(4); // header + entry fee + division fee + service fee
+    expect(rows.slice(1).map((l) => l.split(",")[5]).sort()).toEqual(["10.00", "35.00", "5.00"]);
+    expect(rows[3]).toMatch(/,Ordinal service fee,5.00,.*,Ordinal$/);
     expect(rows[1]).toContain(",Test,paid,");
 
     expect((await ann.req("GET", ann.R("/export/payments.csv"))).status).toBe(403);

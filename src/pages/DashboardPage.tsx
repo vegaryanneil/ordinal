@@ -514,10 +514,8 @@ export function DashboardPage() {
           </p>
         ) : (
           <p className="small muted">
-            This tournament isn&apos;t run by a club, so card payments go to the
-            site&apos;s own Stripe account.{" "}
-            {data.paymentsMode === "off" &&
-              "Online payment is off; players pay at the desk."}
+            This tournament isn&apos;t run by a club, so players can&apos;t pay
+            online. They pay you at the desk.
           </p>
         )}
         <table className="reg-table dash-money">
@@ -531,22 +529,18 @@ export function DashboardPage() {
               <td>{money(m.deskCents)}</td>
             </tr>
             {data.payout.club && (
-              <>
-                <tr>
-                  <td>Ordinal fee</td>
-                  <td>{m.feesCents ? `−${money(m.feesCents)}` : money(0)}</td>
-                </tr>
-                <tr className="total">
-                  <td>Sent to {data.payout.club.name}&apos;s Stripe account</td>
-                  <td>{money(data.payout.toClubCents)}</td>
-                </tr>
-              </>
+              <tr className="total">
+                <td>Sent to {data.payout.club.name}&apos;s Stripe account</td>
+                <td>{money(data.payout.toClubCents)}</td>
+              </tr>
             )}
           </tbody>
         </table>
         <p className="muted small">
-          Stripe&apos;s own card fees and payout timing are shown in Stripe.
-          Refunds are already taken off these amounts.
+          Stripe takes its card fees out of the club&apos;s payments; see them in
+          Stripe. Refunds are already taken off these amounts.
+          {m.feesCents > 0 &&
+            ` Players also paid ${money(m.feesCents)} in Ordinal service fees, which aren't counted here.`}
         </p>
       </div>
 

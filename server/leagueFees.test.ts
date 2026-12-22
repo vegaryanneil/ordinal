@@ -38,7 +38,7 @@ const c: Record<string, (method: string, path: string, body?: unknown) => Promis
 
 beforeAll(async () => {
   db = openDb(":memory:");
-  const made = createApp(db, { mail: new OutboxMailer(db), payments: provider, platformFeeCents: 300 });
+  const made = createApp(db, { mail: new OutboxMailer(db), payments: provider, platformFeeCents: 500 });
   server = createServer(made.app);
   await new Promise<void>((r) => server.listen(0, r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
@@ -92,21 +92,21 @@ describe("league fees", () => {
     expect((await c.ben("POST", L("/checkout"))).ok).toBe(false); // not in the league
   });
 
-  it("card payments wait for the club's payouts, then go to the club less Ordinal's fee", async () => {
+  it("card payments wait for the club's payouts, then go to the club with Ordinal's fee on top", async () => {
     expect((await get("ann")).fee.online).toBe("setup");
     expect((await c.ann("POST", L("/checkout"))).error).toMatch(/hasn't finished setting up/);
     await c.org("POST", "/api/clubs/river-club/payouts/onboard");
     await c.org("POST", "/api/payments/test/connect/river-club");
     const order = await checkout("ann");
-    expect(provider.checkouts.at(-1)).toMatchObject({ lineItems: [{ amountCents: 4000 }], destination: { feeCents: 300, statementName: "River Club" } });
+    expect(provider.checkouts.at(-1)).toMatchObject({ lineItems: [{ amountCents: 4000 }, { name: "Ordinal service fee", amountCents: 500 }], club: { serviceFeeCents: 500 } });
     expect(provider.checkouts.at(-1)!.successUrl).toContain(`/leagues/${LID}?paid=`);
     expect((await c.ann("GET", `/api/payments/test/${order}`)).order.returnTo).toBe(`/leagues/${LID}`);
     expect((await c.ben("GET", `/api/payments/test/${order}`)).ok).toBe(false); // someone else's order
     expect((await payTest("ann", order)).ok).toBe(true);
     expect((await get("ann")).fee.mine).toBe("paid");
-    expect((await get()).fees).toMatchObject({ collectedCents: 4000, ordinalFeesCents: 300 });
+    expect((await get()).fees).toMatchObject({ collectedCents: 4000, ordinalFeesCents: 500 });
     const mail = db.prepare("SELECT subject FROM email_outbox ORDER BY rowid DESC LIMIT 1").get() as any;
-    expect(mail?.subject).toBe("Receipt for Paid League: $40.00");
+    expect(mail?.subject).toBe("Receipt for Paid League: $45.00");
   });
 
   it("changing the price leaves players who paid alone", async () => {
@@ -125,7 +125,7 @@ describe("league fees", () => {
     // The old card checkout goes through anyway: that second payment is sent back.
     const before = provider.refunds.length;
     await markOrderPaid(db, stale, "pi_late", provider);
-    expect(provider.refunds.slice(before)).toEqual([{ ref: "pi_late", cents: 5000, opts: { connected: true } }]);
+    expect(provider.refunds.slice(before)).toEqual([{ ref: "pi_late", cents: 5500, opts: { accountId: expect.any(String), serviceFeeCents: 500 } }]);
     expect((await get()).fees!.collectedCents).toBe(9000);
     expect((await settle("ben", "refund")).refundedCents).toBe(5000);
     expect(provider.refunds.length).toBe(before + 1); // cash isn't refunded through the card provider
@@ -143,7 +143,7 @@ describe("league fees", () => {
     expect((await get("ann")).fee.mine).toBe("paid");
     const before = provider.refunds.length;
     await Promise.all([settle("ann", "refund"), settle("ann", "refund")]);
-    expect(provider.refunds.slice(before)).toEqual([expect.objectContaining({ cents: 4000, opts: { connected: true } })]);
+    expect(provider.refunds.slice(before)).toEqual([expect.objectContaining({ cents: 4500, opts: { accountId: expect.any(String), serviceFeeCents: 500 } })]);
   });
 
   it("leaving before the first night refunds the fee; paying after leaving is sent back", async () => {
@@ -151,13 +151,13 @@ describe("league fees", () => {
     expect(deletionBlockers(db, ids.ann).join()).toMatch(/You paid for Paid League/);
     expect((await c.org("DELETE", L())).error).toMatch(/1 player has paid/);
     const before = provider.refunds.length;
-    expect(await c.ann("POST", L("/leave"))).toMatchObject({ ok: true, refundedCents: 5000, error: null });
+    expect(await c.ann("POST", L("/leave"))).toMatchObject({ ok: true, refundedCents: 5500, error: null });
     expect(provider.refunds.length).toBe(before + 1);
     await join("ann");
     const order = await checkout("ann");
     await c.ann("POST", L("/leave"));
     await markOrderPaid(db, order, "pi_gone", provider);
-    expect(provider.refunds.at(-1)).toMatchObject({ ref: "pi_gone", cents: 5000 });
+    expect(provider.refunds.at(-1)).toMatchObject({ ref: "pi_gone", cents: 5500 });
   });
 
   it("once the season starts the organizer decides", async () => {
@@ -174,8 +174,8 @@ describe("league fees", () => {
     await join("ann");
     expect((await get("ann")).fee.mine).toBe("paid");
     await c.ann("POST", L("/leave"));
-    expect((await settle("ann", "refund")).refundedCents).toBe(5000);
-    expect((await c.org("DELETE", L(`/players/${ids.cat}`), { refund: true })).refundedCents).toBe(5000);
+    expect((await settle("ann", "refund")).refundedCents).toBe(5500);
+    expect((await c.org("DELETE", L(`/players/${ids.cat}`), { refund: true })).refundedCents).toBe(5500);
     expect((await c.org("DELETE", L(`/players/${ids.dan}`))).refundedCents).toBe(0);
     expect((await get()).fees!.departed.map((d) => d.name)).toEqual(["dan"]);
     await settle("dan", "refund");

@@ -37,7 +37,7 @@ if (process.env.SEED_SAMPLES === "0") {
 
 const payments = providerFromEnv();
 const platformFeeCents = platformFeeFromEnv();
-const feeLabel = `Ordinal fee ${(platformFeeCents / 100).toFixed(2)} per player on club tournaments`;
+const feeLabel = `service fee $${(platformFeeCents / 100).toFixed(2)} per player`;
 console.log(payments ? `Payments: ${payments.name} (${feeLabel})` : "Payments: off (set STRIPE_SECRET_KEY to take payments online)");
 
 const mail = mailerFromEnv(db);

@@ -1,6 +1,6 @@
 import { Loading } from "../ui/Loading";
 import { HelpTip } from "../ui/HelpTip";
-import { formatMoney } from "../shared/api";
+import { formatMoney, SERVICE_FEE_CENTS } from "../shared/api";
 import { LeagueFeeTotals, MyLeagueFee, PlayerFee, type FeeAction } from "../ui/LeagueFees";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "../nav";
@@ -412,7 +412,7 @@ function LeagueForm({
         <input type="number" inputMode="decimal" min={0} max={LEAGUE_FEE.max / 100} step="0.01" placeholder="Free" value={fee} onChange={(e) => setFee(e.target.value)} />
         <span className="muted small league-fee-hint">
           One payment for the whole season. Leave it empty for a free league.
-          {initial.feeCents ? " A new price only applies to players who haven't paid yet." : " Players pay online or pay you directly."}
+          {initial.feeCents ? " A new price only applies to players who haven't paid yet." : " Players pay online or pay you directly."} Paying online adds Ordinal&apos;s {formatMoney(SERVICE_FEE_CENTS)} service fee for the player.
         </span>
       </label>
       <div className="row wrap ors-setting">
@@ -688,7 +688,7 @@ export function LeagueJoinPage() {
           </div>
           <div>
             <dt>Cost</dt>
-            <dd>{inv.feeCents ? `${formatMoney(inv.feeCents)} per player for the season` : "Free"}</dd>
+            <dd>{inv.feeCents ? `${formatMoney(inv.feeCents)} per player for the season${inv.serviceFeeCents ? `, plus a ${formatMoney(inv.serviceFeeCents)} service fee if you pay online` : ""}` : "Free"}</dd>
           </div>
         </dl>
         {inv.joined || inv.canManage ? (

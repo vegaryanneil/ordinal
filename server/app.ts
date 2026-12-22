@@ -6,7 +6,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import type { IncomingMessage, Server } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import type { TournamentState } from "../src/engine/types";
-import type { Me, Permission, PublicUser, StateMessage } from "../src/shared/api";
+import { SERVICE_FEE_CENTS, type Me, type Permission, type PublicUser, type StateMessage } from "../src/shared/api";
 import {
   AttemptLimiter,
   consumeEmailToken,
@@ -306,7 +306,7 @@ export interface AppOptions {
   mail?: Mailer | null;
   /** Outgoing texts; null/absent = off. */
   sms?: SmsSender | null;
-  /** Ordinal's fee per player per tournament on club card payments, in cents (default 300). */
+  /** Ordinal's service fee per player per tournament or league season on online payments, in cents. */
   platformFeeCents?: number;
   /** How long to wait after a change before recalculating ratings (tests use 0). */
   ratingDelayMs?: number;
@@ -959,7 +959,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   });
 
   // ---- Club payouts (Stripe Connect) ----
-  const feeCents = opts.platformFeeCents ?? 300;
+  const feeCents = opts.platformFeeCents ?? SERVICE_FEE_CENTS;
   const signedInAsync = (fn: (req: Req, user: PublicUser) => Promise<unknown>) => async (req: Req, res: Response) => {
     if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
     try {

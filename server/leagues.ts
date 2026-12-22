@@ -290,7 +290,7 @@ export function listLeagues(db: DB, user: PublicUser | null | undefined, now = D
 }
 
 /** What an invite link shows: the league's basics, no roster. */
-export function invitePreview(db: DB, code: string, user: PublicUser | null | undefined, now = Date.now()): LeagueInvite {
+export function invitePreview(db: DB, code: string, user: PublicUser | null | undefined, now = Date.now(), provider: PaymentProvider | null = null, platformFeeCents = 0): LeagueInvite {
   const l = byCode(db, code);
   const s = summary(db, l, user?.id, todayIso(now));
   return {
@@ -309,11 +309,12 @@ export function invitePreview(db: DB, code: string, user: PublicUser | null | un
     nextNight: s.nextNight,
     joined: s.joined,
     feeCents: l.fee_cents,
+    serviceFeeCents: feeView(db, l, user?.id, provider, todayIso(now), platformFeeCents).serviceFeeCents,
     canManage: canManage(db, l, user?.id),
   };
 }
 
-export function leagueDetail(db: DB, id: string, user: PublicUser | null | undefined, now = Date.now(), provider: PaymentProvider | null = null): LeagueDetail {
+export function leagueDetail(db: DB, id: string, user: PublicUser | null | undefined, now = Date.now(), provider: PaymentProvider | null = null, platformFeeCents = 0): LeagueDetail {
   const l = league(db, id);
   mustSee(db, l, user?.id);
   const roster = (db.prepare("SELECT user_id FROM league_players WHERE league_id = ? ORDER BY joined_at, rowid").all(id) as { user_id: string }[]).map((r) => ({
@@ -341,7 +342,7 @@ export function leagueDetail(db: DB, id: string, user: PublicUser | null | undef
     roster,
     names,
     nights,
-    fee: feeView(db, l, user?.id, provider, todayIso(now)),
+    fee: feeView(db, l, user?.id, provider, todayIso(now), platformFeeCents),
     fees: canManage(db, l, user?.id) ? feeAdmin(db, l) : null,
     standings:
       format.kind === "team"
@@ -757,7 +758,7 @@ export async function settleFee(db: DB, id: string, user: PublicUser, userId: st
   if (action === "waive" || action === "unwaive") return void setWaived(db, l, userId, action === "waive");
   if (action !== "refund") throw new HttpError(400, "Unknown action.");
   const out = await refundLeagueFee(db, id, userId, provider);
-  if (out.error) throw new HttpError(502, `The refund didn't go through: ${out.error}`);
+  if (out.error) throw new HttpError(502, out.refundedCents ? `The season fee was refunded, but not everything: ${out.error}` : `The refund didn't go through: ${out.error}`);
   if (!out.refundedCents) throw new HttpError(400, "There's no payment to refund for that player.");
   return { refundedCents: out.refundedCents };
 }
@@ -939,7 +940,7 @@ export function mountLeagues(
   app.get("/api/leagues", run((req) => listLeagues(db, req.user), false));
   app.post("/api/leagues", run((req) => createLeague(db, req.user!, req.body)));
   // Invite links: before /:id so "invite" isn't read as a league id.
-  app.get("/api/leagues/invite/:code", run((req) => ({ invite: invitePreview(db, String(req.params.code), req.user) }), false));
+  app.get("/api/leagues/invite/:code", run((req) => ({ invite: invitePreview(db, String(req.params.code), req.user, Date.now(), provider, opts.platformFeeCents) }), false));
   app.post(
     "/api/leagues/invite/:code/join",
     run((req) => {
@@ -948,7 +949,7 @@ export function mountLeagues(
       return { id: l.id };
     }),
   );
-  app.get("/api/leagues/:id", run((req) => ({ league: leagueDetail(db, id(req), req.user, Date.now(), provider) }), false));
+  app.get("/api/leagues/:id", run((req) => ({ league: leagueDetail(db, id(req), req.user, Date.now(), provider, opts.platformFeeCents) }), false));
   app.patch("/api/leagues/:id", run((req) => updateLeague(db, id(req), req.user!, req.body)));
   app.delete("/api/leagues/:id", run((req) => deleteLeague(db, id(req), req.user!)));
   app.post("/api/leagues/:id/invite/reset", run((req) => resetInvite(db, id(req), req.user!)));

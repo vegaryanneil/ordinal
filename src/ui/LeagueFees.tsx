@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
 import type { LeagueDetail, LeagueFeeStatus } from "../shared/league";
 import { HelpTip } from "./HelpTip";
-import { formatMoney } from "../shared/api";
+import { formatMoney, SERVICE_FEE_CENTS } from "../shared/api";
 
 // League fees on screen: the player's "pay" card, the organizer's totals, and
 // each player's status on the roster. Rules live in server/leagueFees.ts.
@@ -48,12 +48,13 @@ export function MyLeagueFee({ l, base, reload }: { l: LeagueDetail; base: string
       </p>
     );
   const amount = formatMoney(l.feeCents);
+  const service = l.fee.serviceFeeCents;
   return (
     <div className="card league-fee">
       <div>
         <strong>Season fee: {amount}</strong>
         <p className="muted small">
-          {l.fee.online === "ready" ? `Pay online, or pay the organizer yourself. ` : `Online payments aren't ready for this league, so pay the organizer. `}
+          {l.fee.online === "ready" ? `Pay online${service ? ` (adds a ${formatMoney(service)} service fee)` : ""}, or pay the organizer yourself. ` : `Online payments aren't ready for this league, so pay the organizer. `}
           {refundRule(l)}
         </p>
       </div>
@@ -71,7 +72,7 @@ export function MyLeagueFee({ l, base, reload }: { l: LeagueDetail; base: string
             await reload();
           }}
         >
-          {busy ? "Opening checkout…" : `Pay ${amount}`}
+          {busy ? "Opening checkout…" : `Pay ${formatMoney(l.feeCents + service)}`}
         </button>
       )}
     </div>
@@ -96,6 +97,7 @@ export function LeagueFeeTotals({ l, act }: { l: LeagueDetail; act: FeeAction })
             <li>Unpaid players can still be checked in. That&apos;s your call.</li>
             <li>&ldquo;Waive&rdquo; lets a player in free.</li>
             <li>Leaving before the first night starts refunds the fee. After that, you decide.</li>
+            <li>Players who pay online also pay Ordinal&apos;s {formatMoney(SERVICE_FEE_CENTS)} service fee, once per season. Stripe&apos;s card fee comes out of the club&apos;s share.</li>
             <li>For money you took yourself, a refund only updates the record. Hand the money back in person.</li>
           </ul>
         </HelpTip>
@@ -105,12 +107,13 @@ export function LeagueFeeTotals({ l, act }: { l: LeagueDetail; act: FeeAction })
         {n("waived") > 0 && ` · ${n("waived")} waived`}
         {f.refundedCents > 0 && ` · ${formatMoney(f.refundedCents)} refunded`}
       </p>
-      {f.ordinalFeesCents > 0 && <p className="muted small">Ordinal&apos;s fees on card payments: {formatMoney(f.ordinalFeesCents)}, taken out of what&apos;s collected.</p>}
+      {f.ordinalFeesCents > 0 && <p className="muted small">Players also paid {formatMoney(f.ordinalFeesCents)} in Ordinal service fees. That&apos;s on top of what you collected.</p>}
       {l.feeCents > 0 && l.fee.online === "setup" && (
         <p className="note warn small">
           Players can&apos;t pay online until {l.fee.club} sets up payouts. A club admin can do it on the <Link to="/clubs">club page</Link>. Until then, players pay you.
         </p>
       )}
+      {l.feeCents > 0 && l.fee.online === "noClub" && <p className="muted small">Online payments only work for leagues run by a club, so players pay you.</p>}
       {l.feeCents > 0 && l.fee.online === "off" && <p className="muted small">Online payments aren&apos;t turned on for this site, so players pay you.</p>}
       {f.departed.length > 0 && (
         <>
@@ -140,7 +143,7 @@ export type FeeAction = (userId: string, action: "markPaid" | "waive" | "unwaive
 const confirmRefund = (name: string, cents: number, method: "card" | "organizer" | null) =>
   confirm(
     method === "card"
-      ? `Refund ${formatMoney(cents)} to ${name}'s card?`
+      ? `Refund ${formatMoney(cents)}, plus any Ordinal service fee, to ${name}'s card?`
       : `Record a ${formatMoney(cents)} refund to ${name}? They paid you directly, so hand the money back yourself.`,
   );
 

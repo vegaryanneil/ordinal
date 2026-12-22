@@ -346,7 +346,10 @@ export interface RegistrationOverview {
   divisions: PublicDivision[];
   /** "Players needing partners" */
   needPartners: { divisionId: Id; division: string; name: string }[];
+  /** off = players can't pay online for this event (no club, or its Stripe setup isn't finished). */
   payments: "stripe" | "test" | "off";
+  /** Ordinal's service fee per player on online payments; 0 when they're off. */
+  serviceFeeCents: number;
 }
 
 export type MemberStatus = "accepted" | "invited" | "open";
@@ -384,7 +387,10 @@ export interface MyOrder {
 export interface MyRegistration {
   entries: MyEntry[];
   owed: OwedItem[];
+  /** The event's own fees; what to pay at the desk. */
   owedCents: number;
+  /** Added if they pay what they owe online. 0 = already paid, or can't pay online. */
+  serviceFeeCents: number;
   orders: MyOrder[];
   currency: string;
 }
@@ -436,10 +442,10 @@ export interface RegistrationAdmin {
   divisions: AdminDivision[];
   collectedCents: number;
   refundedCents: number;
-  /** Ordinal's fees kept (club tournaments paid by card). */
+  /** Ordinal's service fees from online payments. Players pay them on top, so they aren't in the amounts above. */
   feesCents: number;
   payments: "stripe" | "test" | "off";
-  /** Where card payments go: null = the site itself (no club); otherwise the club and whether it can be paid. */
+  /** The club that takes online payments and whether it's ready; null = no club, so players pay at the desk. */
   payout: { club: string; state: PayoutState } | null;
 }
 
@@ -454,6 +460,10 @@ export interface NewDivisionInput {
   /** Skill / age limits; null = anyone. */
   eligibility?: Eligibility | null;
 }
+
+/** Ordinal's service fee: once per player per tournament or league season, added when they pay online. */
+export const SERVICE_FEE_CENTS = 500;
+export const SERVICE_FEE_LABEL = "Ordinal service fee";
 
 export function formatMoney(cents: number, currency = "usd"): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
@@ -522,7 +532,7 @@ export interface DirectorDashboard {
     netCents: number;
     onlineCents: number;
     deskCents: number;
-    /** Ordinal's fee, kept from online payments (club tournaments). */
+    /** Ordinal's service fees from online payments, paid by players on top of the amounts here. */
     feesCents: number;
     /** Still owed by players holding spots. */
     outstandingCents: number;
@@ -541,9 +551,9 @@ export interface DirectorDashboard {
   payments: { at: number; cents: number }[];
   refunds: { at: number; cents: number }[];
   payout: {
-    /** null = not a club tournament: online payments go to the site's own Stripe account. */
+    /** null = not a club tournament, so players can't pay online. */
     club: { name: string; slug: string; state: PayoutState } | null;
-    /** Online payments sent to the club's Stripe account, after refunds and Ordinal's fee. */
+    /** Online payments to the club's Stripe account, after refunds and before Stripe's card fees. */
     toClubCents: number;
   };
   paymentsMode: "stripe" | "test" | "off";
@@ -557,7 +567,7 @@ export interface ClubPayouts {
   chargesEnabled: boolean;
   payoutsEnabled: boolean;
   detailsSubmitted: boolean;
-  /** Ordinal's fee per player per tournament or league season. */
+  /** Ordinal's service fee per player per tournament or league season. */
   feeCents: number;
 }
 

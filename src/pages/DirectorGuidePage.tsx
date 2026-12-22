@@ -5,7 +5,7 @@ import { Link as SiteLink } from "react-router-dom";
 import { useSession } from "../session";
 import { Loading } from "../ui/Loading";
 import { LEGAL_PATHS } from "../shared/legal";
-import { DEMO_TOURNAMENT_ID } from "../shared/api";
+import { DEMO_TOURNAMENT_ID, formatMoney, SERVICE_FEE_CENTS } from "../shared/api";
 
 // The director's quick start guide and FAQ (/guide). Only for signed-in people who run
 // events: site Tournament Directors and owners, club admins, directors and staff, and
@@ -29,8 +29,8 @@ const FAQS: Faq[] = [
     a: (
       <p>
         Use your club if you have one. Then the club&apos;s admins and directors run it as Tournament Directors, and its staff help as co-directors. The
-        event shows the club&apos;s colors, and card payments go to the club&apos;s own Stripe account. With no club, card payments go to the site&apos;s Stripe
-        account. Only you and the helpers you add can run it.
+        event shows the club&apos;s colors, and card payments go to the club&apos;s own Stripe account. With no club, players can&apos;t pay online, so
+        you collect fees yourself. Only you and the helpers you add can run it.
       </p>
     ),
   },
@@ -139,8 +139,8 @@ const FAQS: Faq[] = [
     q: "Where does online payment money go, and when?",
     a: (
       <p>
-        Card payments go through Stripe. For a club&apos;s tournament they go to the club&apos;s Stripe account, which a club admin sets up on the club page (business
-        details and a bank account). Stripe pays out on its own schedule and shows its card fees in Stripe. Until the club finishes Stripe setup, players can&apos;t pay
+        They go straight to your club&apos;s Stripe account, which a club admin sets up on the club page (business details and a bank account). Stripe takes its card
+        fee and pays out the rest on its own schedule. Tournaments without a club can&apos;t take online payments. Until the club finishes Stripe setup, players can&apos;t pay
         online and you can still take desk payments. The Dashboard&apos;s <strong>Payouts</strong> section shows what was paid online and at the desk.
       </p>
     ),
@@ -411,6 +411,19 @@ const FAQS: Faq[] = [
     ),
   },
   {
+    topic: "Registration and payments",
+    q: "What does Ordinal cost?",
+    a: (
+      <ul>
+        <li>Running tournaments and leagues is free for you.</li>
+        <li>Players who pay online pay Ordinal&apos;s <strong>{formatMoney(SERVICE_FEE_CENTS)} service fee</strong> on top, once per tournament or league season.</li>
+        <li>Players who pay you at the desk don&apos;t pay a service fee.</li>
+        <li>Stripe&apos;s card fee comes out of your club&apos;s share. Stripe keeps it if you refund a player.</li>
+        <li>A player who gets back everything they paid online gets the service fee back too.</li>
+      </ul>
+    ),
+  },
+  {
     topic: "Staff, clubs and leagues",
     q: "Why start a club?",
     a: (
@@ -427,6 +440,7 @@ const FAQS: Faq[] = [
       <ul>
         <li>Yes. Set a <strong>Season fee per player</strong> when you create or edit the league. Leave it empty for a free league.</li>
         <li>Players join with your link, then pay online or pay you. Online payments go to your club, so a club admin needs to set up payouts first.</li>
+        <li>Players who pay online also pay Ordinal&apos;s {formatMoney(SERVICE_FEE_CENTS)} service fee, once per season.</li>
         <li>On the <strong>Players</strong> tab you can mark a player paid, waive their fee or refund them. Unpaid players are marked at check-in.</li>
         <li>Players who leave before the first night starts are refunded. After that, it&apos;s up to you.</li>
         <li>If you change the price, players who already paid aren&apos;t charged again.</li>

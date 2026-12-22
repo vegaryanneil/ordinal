@@ -1,11 +1,12 @@
-import type { ClubPayouts, PayoutState } from "../src/shared/api";
+import { randomUUID } from "node:crypto";
+import { SERVICE_FEE_LABEL, type ClubPayouts, type PayoutState } from "../src/shared/api";
 import type { DB } from "./db";
 import type { PaymentProvider } from "./payments";
 import { HttpError } from "./tournaments";
 import { clubRoleOf } from "./clubs";
 
 // Club payouts through Stripe Connect: onboarding, status, and where a
-// tournament's card payments go (and what Ordinal keeps).
+// tournament's or league's card payments go, and Ordinal's service fee.
 
 type ClubPayRow = {
   id: string;
@@ -105,50 +106,72 @@ export function accountUpdated(db: DB, accountId: string, s: { chargesEnabled: b
   if (club) saveStatus(db, club.id, s);
 }
 
-/**
- * Where a tournament's card payments go. No club: the platform keeps them (as
- * before clubs). A club: its connected account, which must be ready.
- */
+/** Whether players can pay online for something a club runs, and the club's Stripe account that takes the money. */
+export type PayoutTarget =
+  | { online: true; club: { name: string; state: PayoutState }; accountId: string }
+  /** club null = not run by a club, so there's no Stripe account to pay. */
+  | { online: false; club: { name: string; state: PayoutState } | null };
+
 export function payoutTarget(db: DB, tid: string, provider: PaymentProvider | null): PayoutTarget {
   const t = db.prepare("SELECT club_id FROM tournaments WHERE id = ?").get(tid) as { club_id: string | null } | undefined;
   return clubPayoutTarget(db, t?.club_id ?? null, provider);
 }
-
-export type PayoutTarget = { club: null } | { club: { name: string; state: PayoutState; accountId: string | null } };
 
 /** The same, for whatever a club runs (tournaments and leagues). */
 export function clubPayoutTarget(db: DB, clubId: string | null, provider: PaymentProvider | null): PayoutTarget {
   const r = clubId
     ? (db.prepare("SELECT id, slug, name, stripe_account_id, charges_enabled, payouts_enabled, details_submitted FROM clubs WHERE id = ?").get(clubId) as ClubPayRow | undefined)
     : undefined;
-  if (!r) return { club: null };
-  const state = stateOf(r, provider);
-  return { club: { name: r.name, state, accountId: state === "ready" ? r.stripe_account_id : null } };
+  if (!r) return { online: false, club: null };
+  const club = { name: r.name, state: stateOf(r, provider) };
+  return club.state === "ready" ? { online: true, club, accountId: r.stripe_account_id! } : { online: false, club };
 }
 
-/**
- * Ordinal's fee for this order: once per player per tournament (or league season), never more
- * than the order. Waived if the player already has a fee-bearing payment here
- * that hasn't been fully refunded.
- */
-export function feeForOrder(db: DB, tid: string, userId: string, totalCents: number, feeCents: number): number {
-  const charged = db
-    .prepare(
-      `SELECT 1 FROM orders o WHERE o.tournament_id = ? AND o.user_id = ? AND o.status = 'paid' AND o.platform_fee_cents > 0
-       AND EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.status = 'paid') LIMIT 1`,
-    )
-    .get(tid, userId);
-  return charged ? 0 : Math.min(feeCents, totalCents);
+/** Why an online payment can't be taken; `who` is who to pay instead. */
+export function notOnlineError(target: PayoutTarget & { online: false }, who: string): HttpError {
+  return new HttpError(
+    503,
+    target.club
+      ? `${target.club.name} hasn't finished setting up online payments yet. Pay ${who}, or try again later.`
+      : `Online payments aren't available here. Pay ${who}.`,
+  );
 }
 
-/** Ordinal's fees kept on a tournament: each order's fee in proportion to what wasn't refunded. */
-export function feesKept(db: DB, tid: string): number {
-  const rows = db
+/** The club disconnected Ordinal from its Stripe account: no more online payments until it sets up again. */
+export function accountDisconnected(db: DB, accountId: string) {
+  db.prepare("UPDATE clubs SET stripe_account_id = NULL, charges_enabled = 0, payouts_enabled = 0, details_submitted = 0 WHERE stripe_account_id = ?").run(accountId);
+}
+
+// ---- Ordinal's service fee ----
+//
+// Players pay it on top of the event's own fees, once per tournament or league
+// season, and only when they pay online. It's its own line on the order (kind
+// "service_fee"), so the event's money never includes it. A player who gets
+// back everything they paid online gets it back too.
+
+/** The service fee to add to this player's next online payment: nothing if they've already paid it here. */
+export function serviceFeeDue(db: DB, orderKey: string, userId: string, feeCents: number): number {
+  return paidServiceFees(db, orderKey, userId).length ? 0 : feeCents;
+}
+
+export function paidServiceFees(db: DB, orderKey: string, userId: string): { id: string; order_id: string; amount_cents: number }[] {
+  return db
     .prepare(
-      `SELECT o.amount_cents AS amount, o.platform_fee_cents AS fee,
-              COALESCE((SELECT SUM(i.amount_cents) FROM order_items i WHERE i.order_id = o.id AND i.status = 'paid'), 0) AS kept
-       FROM orders o WHERE o.tournament_id = ? AND o.status = 'paid' AND o.platform_fee_cents > 0`,
+      `SELECT i.id, i.order_id, i.amount_cents FROM order_items i JOIN orders o ON o.id = i.order_id
+       WHERE o.tournament_id = ? AND o.user_id = ? AND i.kind = 'service_fee' AND i.status = 'paid'`,
     )
-    .all(tid) as { amount: number; fee: number; kept: number }[];
-  return rows.reduce((s, r) => s + (r.amount > 0 ? Math.round((r.fee * r.kept) / r.amount) : 0), 0);
+    .all(orderKey, userId) as { id: string; order_id: string; amount_cents: number }[];
+}
+
+export function addServiceFee(db: DB, orderId: string, cents: number) {
+  if (cents > 0)
+    db.prepare("INSERT INTO order_items (id, order_id, kind, member_id, description, amount_cents) VALUES (?, ?, 'service_fee', NULL, ?, ?)").run(randomUUID(), orderId, SERVICE_FEE_LABEL, cents);
+}
+
+/** Ordinal's service fees on a tournament or league, less the ones given back. */
+export function feesKept(db: DB, orderKey: string): number {
+  const r = db
+    .prepare("SELECT COALESCE(SUM(i.amount_cents), 0) AS c FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.tournament_id = ? AND i.kind = 'service_fee' AND i.status = 'paid'")
+    .get(orderKey) as { c: number };
+  return r.c;
 }

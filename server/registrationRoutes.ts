@@ -1,4 +1,4 @@
-import { accountUpdated } from "./payouts";
+import { accountDisconnected, accountUpdated } from "./payouts";
 import express, { type Express, type Request, type Response } from "express";
 import type { PublicUser } from "../src/shared/api";
 import type { DB } from "./db";
@@ -62,17 +62,30 @@ export function mountStripeWebhook(app: Express, db: DB, provider: PaymentProvid
     } catch {
       return res.status(400).json({ ok: false, error: "Bad signature." });
     }
+    // Clubs hold full Stripe accounts and can make checkouts of their own, so an event only
+    // counts for an order if it came from the account that order was sent to.
+    const orderFor = (orderId: string | undefined) => {
+      const o = orderId ? reg.getOrder(db, orderId) : undefined;
+      if (!o) return null;
+      if (o.provider === "stripe" && o.destination_account && o.destination_account === event.account) return o;
+      console.error(`Stripe event ${event.id} from ${event.account ?? "the platform"} names order ${o.id}, which isn't on that account. Ignored.`);
+      return null;
+    };
     try {
       if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
         const s = event.data.object;
-        const orderId = s.metadata?.orderId;
-        if (orderId && s.payment_status === "paid") {
+        const order = orderFor(s.metadata?.orderId);
+        if (order && s.payment_status === "paid" && s.amount_total !== order.amount_cents)
+          console.error(`Stripe event ${event.id}: order ${order.id} is for ${order.amount_cents} cents but ${s.amount_total} was paid. Ignored.`);
+        else if (order && s.payment_status === "paid") {
           const pi = typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? null);
-          if (await reg.markOrderPaid(db, orderId, pi, provider)) sendReceipt(db, opts.mail, orderId, opts.publicUrl ?? `https://${req.headers.host}`);
+          if (await reg.markOrderPaid(db, order.id, pi, provider)) sendReceipt(db, opts.mail, order.id, opts.publicUrl ?? `https://${req.headers.host}`);
         }
       } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
-        const orderId = event.data.object.metadata?.orderId;
-        if (orderId) reg.cancelOrder(db, orderId);
+        const order = orderFor(event.data.object.metadata?.orderId);
+        if (order) reg.cancelOrder(db, order.id);
+      } else if (event.type === "account.application.deauthorized") {
+        if (event.account) accountDisconnected(db, event.account);
       } else if (event.type === "account.updated") {
         // A club's Stripe account finished (or lost) the ability to take payments.
         const a = event.data.object;
@@ -149,9 +162,9 @@ export function mountRegistration(
   });
 
   // ---- Everyone ----
-  app.get(R, handle((req) => reg.overview(db, tidOf(req), provider)));
+  app.get(R, handle((req) => reg.overview(db, tidOf(req), provider, opts.platformFeeCents)));
 
-  app.get(`${R}/mine`, handle((req) => reg.mine(db, tidOf(req), needUser(req))));
+  app.get(`${R}/mine`, handle((req) => reg.mine(db, tidOf(req), needUser(req), provider, opts.platformFeeCents)));
 
   app.post(
     `${R}/register`,
@@ -188,7 +201,7 @@ export function mountRegistration(
   );
 
   // ---- Partner invites (token in the link is the only proof) ----
-  app.get("/api/invites/:token", handle((req) => ({ invite: reg.inviteInfo(db, idOf(req, "token")) })));
+  app.get("/api/invites/:token", handle((req) => ({ invite: reg.inviteInfo(db, idOf(req, "token"), provider, opts.platformFeeCents) })));
   app.post(
     "/api/invites/:token",
     handle((req) => {

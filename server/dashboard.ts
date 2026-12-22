@@ -11,19 +11,19 @@ export function dashboard(db: DB, tid: string, provider: PaymentProvider | null)
   const admin = adminView(db, tid, provider);
   const settings = getSettings(db, tid);
 
-  // Money, split by how it was paid.
+  // The event's money, split by how it was paid. Ordinal's service fee is on top, so it's left out.
   const items = db
     .prepare(
       `SELECT i.amount_cents AS cents, i.status, COALESCE(i.refunded_at, o.paid_at) AS refunded_at, o.paid_at, o.provider, o.destination_account
        FROM order_items i JOIN orders o ON o.id = i.order_id
-       WHERE o.tournament_id = ? AND i.status IN ('paid', 'refunded') AND o.status = 'paid'`,
+       WHERE o.tournament_id = ? AND i.status IN ('paid', 'refunded') AND o.status = 'paid' AND i.kind != 'service_fee'`,
     )
     .all(tid) as { cents: number; status: string; refunded_at: number | null; paid_at: number; provider: string; destination_account: string | null }[];
   const sum = (f: (i: (typeof items)[number]) => boolean) => items.filter(f).reduce((n, i) => n + i.cents, 0);
   const gross = sum(() => true);
   const refunded = sum((i) => i.status === "refunded");
   const kept = (i: (typeof items)[number]) => i.status === "paid";
-  const toClubGross = sum((i) => kept(i) && !!i.destination_account);
+  const toClub = sum((i) => kept(i) && !!i.destination_account);
 
   // Still owed by players holding a spot in a division that isn't drawn yet.
   const users = db
@@ -73,8 +73,7 @@ export function dashboard(db: DB, tid: string, provider: PaymentProvider | null)
     refunds: items.filter((i) => i.status === "refunded").map((i) => ({ at: i.refunded_at ?? i.paid_at, cents: i.cents })).sort((a, b) => a.at - b.at),
     payout: {
       club: target.club && club ? { name: target.club.name, slug: club.slug, state: target.club.state } : null,
-      // The club's share of what it kept: Ordinal's fee only comes out of online (club) payments.
-      toClubCents: Math.max(0, toClubGross - admin.feesCents),
+      toClubCents: toClub,
     },
     paymentsMode: admin.payments,
   };
@@ -134,8 +133,8 @@ export function registrationsCsv(db: DB, tid: string, provider: PaymentProvider 
 export function paymentsCsv(db: DB, tid: string): string {
   const rows = db
     .prepare(
-      `SELECT o.id AS order_id, o.paid_at, o.provider, o.currency, o.amount_cents AS order_cents, o.platform_fee_cents AS fee, o.destination_account,
-              u.name, u.email, i.description, i.amount_cents AS cents, i.status, i.refunded_at
+      `SELECT o.id AS order_id, o.paid_at, o.provider, o.currency, o.destination_account,
+              u.name, u.email, i.kind, i.description, i.amount_cents AS cents, i.status, i.refunded_at
        FROM order_items i JOIN orders o ON o.id = i.order_id JOIN users u ON u.id = o.user_id
        WHERE o.tournament_id = ? AND o.status = 'paid' AND i.status IN ('paid', 'refunded')
        ORDER BY o.paid_at, o.id, i.rowid`,
@@ -145,9 +144,8 @@ export function paymentsCsv(db: DB, tid: string): string {
     paid_at: number;
     provider: string;
     currency: string;
-    order_cents: number;
-    fee: number;
     destination_account: string | null;
+    kind: string;
     name: string;
     email: string;
     description: string;
@@ -156,7 +154,7 @@ export function paymentsCsv(db: DB, tid: string): string {
     refunded_at: number | null;
   }[];
   return toCsv(
-    ["Paid (UTC)", "Receipt", "Player", "Email", "Item", "Amount", "Currency", "Method", "Status", "Refunded (UTC)", "Ordinal fee share", "Paid to"],
+    ["Paid (UTC)", "Receipt", "Player", "Email", "Item", "Amount", "Currency", "Method", "Status", "Refunded (UTC)", "Paid to"],
     rows.map((r) => [
       iso(r.paid_at),
       r.order_id.slice(0, 8).toUpperCase(),
@@ -168,9 +166,7 @@ export function paymentsCsv(db: DB, tid: string): string {
       r.provider === "manual" ? "Desk" : r.provider === "test" ? "Test" : "Card",
       r.status,
       r.status === "refunded" ? iso(r.refunded_at) : "",
-      // The order's fee, shared across its items by amount (only kept on items not refunded).
-      amount(r.status === "paid" && r.order_cents > 0 ? Math.round((r.fee * r.cents) / r.order_cents) : 0),
-      r.provider === "manual" ? "Director (cash)" : r.destination_account ? "Club Stripe account" : "Site Stripe account",
+      r.kind === "service_fee" ? "Ordinal" : r.provider === "manual" ? "Director (cash)" : r.destination_account ? "Club Stripe account" : "Ordinal",
     ]),
   );
 }

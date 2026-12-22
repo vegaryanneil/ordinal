@@ -586,8 +586,8 @@ function PayoutsCard({ slug, name }: { slug: string; name: string }) {
             )}
             {p.state === "ready" && !p.payoutsEnabled && <p className="note">Payments work, but Stripe needs more details before it can send money to the bank.</p>}
             <p className="muted small">
-              Ordinal&apos;s fee is {fee} per player for each tournament or league season. It comes out of the first payment each player makes. Refunds come out of the
-              club&apos;s balance. When a player gets money back, Ordinal gives back the same share of its fee.
+              The club keeps its full entry fees, less Stripe&apos;s card fee. Players who pay online also pay Ordinal&apos;s {fee} service fee, once per tournament
+              or league season. Refunds come out of the club&apos;s Stripe balance, and Stripe keeps its card fee on them.
             </p>
             {error && <p className="note error" role="alert">{error}</p>}
             <div className="row gap">

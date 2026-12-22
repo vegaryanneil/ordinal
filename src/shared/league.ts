@@ -90,8 +90,10 @@ export type LeagueFeeStatus = "due" | "paid" | "waived";
 export interface LeagueFeeView {
   /** null = nothing to pay (a free league, or not on the roster). */
   mine: LeagueFeeStatus | null;
-  /** Paying by card: ready, waiting on the club's payout setup, or off for the whole site. */
-  online: "ready" | "setup" | "off";
+  /** Paying by card: ready, waiting on the club's Stripe setup, not run by a club, or off for the whole site. */
+  online: "ready" | "setup" | "noClub" | "off";
+  /** Ordinal's service fee, added if this player pays online. */
+  serviceFeeCents: number;
   club: string | null;
   /** Leaving now gives the fee back. */
   refundOnLeave: boolean;
@@ -105,7 +107,7 @@ export interface LeagueFeeAdmin {
   /** Paid and not refunded. */
   collectedCents: number;
   refundedCents: number;
-  /** Ordinal's share of card payments to a club. */
+  /** Ordinal's service fees from online payments, paid by players on top. */
   ordinalFeesCents: number;
 }
 
@@ -147,6 +149,8 @@ export interface LeagueInvite {
   joined: boolean;
   /** Season fee per player, in cents. 0 = free. */
   feeCents: number;
+  /** Ordinal's service fee, added when paying online; 0 if players can't. */
+  serviceFeeCents: number;
   /** Runs the league: no need to join, just open it. */
   canManage: boolean;
 }

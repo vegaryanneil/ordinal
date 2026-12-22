@@ -65,6 +65,8 @@ beforeAll(async () => {
     if (u === "td") addDirector(db, TID, user.id);
   }
   db.prepare("UPDATE users SET phone = printf('+1555%07d', rowid)").run(); // signing up for events needs a phone
+  // Online payments need a club with a (test) Stripe account.
+  db.exec("INSERT INTO clubs (id, slug, name, color, created_at, stripe_account_id, charges_enabled) VALUES ('club', 'test-club', 'Test Club', '#0f766e', 1, 'acct_test_club', 1); UPDATE tournaments SET club_id = 'club'");
   mail = new RecordingMailer();
   const made = createApp(db, { requireAccount: false, payments: new TestProvider(), mail, publicUrl: "https://courtside.example" });
   server = createServer(made.app);
@@ -189,8 +191,9 @@ describe("partner invites and receipts", () => {
     await ann.req("POST", `/api/payments/test/${co.json.orderId}`, { action: "pay" });
     await flush();
     const receipt = mail.last("ann@example.test");
-    expect(receipt?.subject).toBe("Receipt for Mail Open: $45.00");
-    expect(receipt?.text).toContain("Total paid: $45.00");
+    expect(receipt?.subject).toBe("Receipt for Mail Open: $50.00");
+    expect(receipt?.text).toContain("Ordinal service fee");
+    expect(receipt?.text).toContain("Total paid: $50.00");
     expect(receipt?.text).toContain("Test payment");
     // Paying again doesn't resend
     mail.sent = [];

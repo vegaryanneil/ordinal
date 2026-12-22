@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "../nav";
 import { FORMAT_LABELS, type FormatKind } from "../engine/formats";
 import { formatCallFrom, startLabel } from "../engine/scheduler";
-import { formatMoney, type AdminDivision, type AdminEntry, type NewDivisionInput, type RegistrationAdmin } from "../shared/api";
+import { formatMoney, SERVICE_FEE_CENTS, type AdminDivision, type AdminEntry, type NewDivisionInput, type RegistrationAdmin } from "../shared/api";
 import { api, useStore } from "../store";
 import { EmptyState } from "../ui/components";
 import { BracketGrid } from "../ui/BracketGrid";
@@ -88,23 +88,21 @@ export function DirectorRegistrationPage() {
           <span className="muted small">Confirmed teams</span>
           <strong>{data.divisions.reduce((n, d) => n + d.entries.filter((e) => e.confirmed).length, 0)}</strong>
         </div>
-        {data.payout && (
-          <div className="card stat">
-            <span className="muted small">Ordinal fee</span>
-            <strong>{formatMoney(data.feesCents, s.currency)}</strong>
-          </div>
-        )}
         <div className="card stat">
           <span className="muted small">Payments</span>
-          <strong>{data.payments === "stripe" ? "Stripe" : data.payments === "test" ? "Test mode" : "Off"}</strong>
+          <strong>{!data.payout ? "At the desk" : data.payments === "stripe" ? "Stripe" : data.payments === "test" ? "Test mode" : "Off"}</strong>
         </div>
       </div>
       {data.payout && data.payments !== "off" && (
         <p className={data.payout.state === "ready" ? "muted small" : "note"}>
           {data.payout.state === "ready"
-            ? `Card payments go straight to ${data.payout.club}, less Ordinal's fee. Refunds come back out of the club's Stripe balance.`
+            ? `Card payments go straight to ${data.payout.club}'s Stripe account. Stripe takes its card fee from the club, and refunds come out of the club's balance. Players also pay Ordinal's ${formatMoney(SERVICE_FEE_CENTS)} service fee on top.`
             : `${data.payout.club} hasn't finished payout setup, so players can't pay online yet. A club admin can finish it on the club page.`}
         </p>
+      )}
+
+      {!data.payout && data.payments !== "off" && (
+        <p className="muted small">Online payments only work for tournaments run by a club, so players pay you at the desk.</p>
       )}
 
       {canSetup ? (

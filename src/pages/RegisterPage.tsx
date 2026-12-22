@@ -6,7 +6,7 @@ import { eventGroupOf, STANDARD_EVENTS } from "../shared/standardBrackets";
 import { NameList } from "../ui/Ratings";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
-import { formatMoney, type MyEntry, type MyRegistration, type PublicDivision, type RatingsMe, type RegistrationOverview } from "../shared/api";
+import { formatMoney, SERVICE_FEE_LABEL, type MyEntry, type MyRegistration, type PublicDivision, type RatingsMe, type RegistrationOverview } from "../shared/api";
 import { genderNote, hasRules, playerProblem, todayIso } from "../shared/eligibility";
 import { EligibilityLine } from "../ui/Eligibility";
 import { api, useStore } from "../store";
@@ -134,6 +134,9 @@ export function RegisterPage() {
       </div>
       <p className="muted reg-terms">
         {settings.entryFeeCents > 0 && <>Tournament entry {formatMoney(settings.entryFeeCents, settings.currency)} per player, plus each division's fee. </>}
+        {overview.serviceFeeCents > 0 && (settings.entryFeeCents > 0 || overview.divisions.some((d) => d.feeCents > 0)) && (
+          <>Paying online adds Ordinal&apos;s {formatMoney(overview.serviceFeeCents, settings.currency)} service fee, once per player for this tournament. </>
+        )}
         Each player pays their own share. Your spot is held for {settings.holdHours} hours until your team is complete and paid.{" "}
         {settings.offerHours > 0 && <>If a division is full, join the waitlist: when a spot opens, the next team gets {settings.offerHours} hours to claim it. </>}
         {settings.refundUntil ? <>Full refunds if you withdraw by {deadline(settings.refundUntil)}.</> : <>Full refunds if you withdraw before brackets are drawn.</>}{" "}
@@ -159,16 +162,22 @@ export function RegisterPage() {
                     <span>{formatMoney(o.amountCents, mine.currency)}</span>
                   </li>
                 ))}
+                {mine.serviceFeeCents > 0 && (
+                  <li>
+                    <span>{SERVICE_FEE_LABEL}</span>
+                    <span>{formatMoney(mine.serviceFeeCents, mine.currency)}</span>
+                  </li>
+                )}
                 <li className="total">
-                  <span>Total due</span>
-                  <span>{formatMoney(mine.owedCents, mine.currency)}</span>
+                  <span>{overview.payments === "off" ? "Total due" : "Total if you pay online"}</span>
+                  <span>{formatMoney(mine.owedCents + mine.serviceFeeCents, mine.currency)}</span>
                 </li>
               </ul>
               {overview.payments === "off" ? (
                 <p className="note">Online payment isn't available. Pay the director at check-in.</p>
               ) : (
                 <button type="button" className="btn primary" disabled={paying} onClick={pay}>
-                  {paying ? "Opening checkout…" : `Pay ${formatMoney(mine.owedCents, mine.currency)}`}
+                  {paying ? "Opening checkout…" : `Pay ${formatMoney(mine.owedCents + mine.serviceFeeCents, mine.currency)}`}
                 </button>
               )}
               {overview.payments === "test" && <p className="muted small">Test mode: no real money is taken.</p>}
@@ -668,6 +677,7 @@ export function InvitePage() {
     captain: string | null;
     feeCents: number;
     entryFeeCents: number;
+    serviceFeeCents: number;
     waitlisted: boolean;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -712,6 +722,7 @@ export function InvitePage() {
           <p className="muted small">
             You pay after you accept: {info.feeCents > 0 ? `${formatMoney(info.feeCents)} for this division` : "no division fee"}
             {info.entryFeeCents > 0 && `, plus the ${formatMoney(info.entryFeeCents)} tournament entry fee if you haven't paid it already`}.
+            {info.serviceFeeCents > 0 && ` Paying online adds a ${formatMoney(info.serviceFeeCents)} service fee, once per tournament.`}
           </p>
         )}
         {info.waitlisted && <p className="note">This team is on the waitlist. You won't be charged unless it gets a spot.</p>}

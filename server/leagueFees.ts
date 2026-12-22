@@ -1,18 +1,18 @@
 // League fees: one season fee per player, paid by card or to the organizer.
 // Who may do what is checked in leagues.ts; this file moves the money, using the
-// same orders, club payouts and Ordinal fee as tournaments.
+// same orders, club payouts and service fee as tournaments.
 //
 // - Someone who joins is on the roster right away and shows as unpaid until they pay.
 // - Changing the fee never touches players who have already paid.
 // - Leaving before the first night starts refunds the fee. After that it's up to the organizer.
 
 import { randomUUID } from "node:crypto";
-import type { PublicUser } from "../src/shared/api";
+import { SERVICE_FEE_LABEL, type PublicUser } from "../src/shared/api";
 import type { LeagueFeeAdmin, LeagueFeeStatus, LeagueFeeView } from "../src/shared/league";
 import { tx, type DB } from "./db";
 import { inLeague, leagueFeePaid, leagueOrderKey } from "./leagueOrders";
 import type { PaymentProvider } from "./payments";
-import { clubPayoutTarget, feeForOrder, feesKept } from "./payouts";
+import { addServiceFee, clubPayoutTarget, feesKept, notOnlineError, serviceFeeDue } from "./payouts";
 import { cancelOrder, markOrderPaid, refundItem, type ItemRow } from "./registration";
 import { HttpError } from "./tournaments";
 
@@ -43,11 +43,12 @@ export function refundsOpen(db: DB, leagueId: string, today: string): boolean {
 }
 
 /** What a player sees about the fee. */
-export function feeView(db: DB, l: FeeLeague, userId: string | undefined, provider: PaymentProvider | null, today: string): LeagueFeeView {
+export function feeView(db: DB, l: FeeLeague, userId: string | undefined, provider: PaymentProvider | null, today: string, platformFeeCents: number): LeagueFeeView {
   const target = clubPayoutTarget(db, l.club_id, provider);
   return {
     mine: userId ? feeStatus(db, l, userId) : null,
-    online: !provider ? "off" : target.club && target.club.state !== "ready" ? "setup" : "ready",
+    online: !provider ? "off" : target.online ? "ready" : target.club ? "setup" : "noClub",
+    serviceFeeCents: !target.online ? 0 : userId ? serviceFeeDue(db, leagueOrderKey(l.id), userId, platformFeeCents) : platformFeeCents,
     club: target.club?.name ?? null,
     refundOnLeave: refundsOpen(db, l.id, today),
   };
@@ -79,7 +80,7 @@ export function feeAdmin(db: DB, l: FeeLeague): LeagueFeeAdmin {
     else if (l.fee_cents > 0) players[r.user_id] = { status: r.fee_waived ? "waived" : "due", paidCents: 0, method: null };
   }
   const refunded = db
-    .prepare("SELECT COALESCE(SUM(i.amount_cents), 0) AS n FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.tournament_id = ? AND i.status = 'refunded'")
+    .prepare("SELECT COALESCE(SUM(i.amount_cents), 0) AS n FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.tournament_id = ? AND i.kind = 'league_fee' AND i.status = 'refunded'")
     .get(leagueOrderKey(l.id)) as { n: number };
   return {
     players,
@@ -90,13 +91,14 @@ export function feeAdmin(db: DB, l: FeeLeague): LeagueFeeAdmin {
   };
 }
 
-function newOrder(db: DB, l: FeeLeague, userId: string, provider: string, note: string, destination: string | null, feeCents: number, now: number): { id: string; description: string } {
+function newOrder(db: DB, l: FeeLeague, userId: string, provider: string, note: string, account: string | null, serviceFeeCents: number, now: number): { id: string; description: string } {
   const id = randomUUID();
   const description = `${l.name}: league fee${note}`;
   db.prepare(
     "INSERT INTO orders (id, tournament_id, user_id, amount_cents, currency, status, provider, created_at, destination_account, platform_fee_cents) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)",
-  ).run(id, leagueOrderKey(l.id), userId, l.fee_cents, CURRENCY, provider, now, destination, feeCents);
+  ).run(id, leagueOrderKey(l.id), userId, l.fee_cents + serviceFeeCents, CURRENCY, provider, now, account, serviceFeeCents);
   db.prepare("INSERT INTO order_items (id, order_id, kind, member_id, description, amount_cents) VALUES (?, ?, 'league_fee', NULL, ?, ?)").run(randomUUID(), id, description, l.fee_cents);
+  addServiceFee(db, id, serviceFeeCents);
   return { id, description };
 }
 
@@ -122,23 +124,21 @@ export async function checkoutLeague(
   mustOwe(db, l, user.id, "You have nothing to pay for this league.");
   if (!provider) throw new HttpError(503, "Online payments aren't set up. Pay the league's organizer.");
   const target = clubPayoutTarget(db, l.club_id, provider);
-  if (target.club && target.club.state !== "ready")
-    throw new HttpError(503, `${target.club.name} hasn't finished setting up online payments yet. Pay the organizer, or try again later.`);
-  const destination = target.club?.accountId ?? null;
-  const fee = destination ? feeForOrder(db, leagueOrderKey(l.id), user.id, l.fee_cents, platformFeeCents) : 0;
+  if (!target.online) throw notOnlineError(target, "the organizer");
+  const fee = serviceFeeDue(db, leagueOrderKey(l.id), user.id, platformFeeCents);
   const order = tx(db, () => {
     cancelPending(db, l.id, user.id);
-    return newOrder(db, l, user.id, provider.name, "", destination, fee, now);
+    return newOrder(db, l, user.id, provider.name, "", target.accountId, fee, now);
   });
   const back = `${baseUrl}/leagues/${encodeURIComponent(l.id)}`;
   const session = await provider.createCheckout({
     orderId: order.id,
     currency: CURRENCY,
     customerEmail: user.email,
-    lineItems: [{ name: order.description, amountCents: l.fee_cents }],
+    lineItems: [{ name: order.description, amountCents: l.fee_cents }, ...(fee > 0 ? [{ name: SERVICE_FEE_LABEL, amountCents: fee }] : [])],
     successUrl: `${back}?paid=${order.id}`,
     cancelUrl: `${back}?canceled=${order.id}`,
-    destination: destination && target.club ? { accountId: destination, feeCents: fee, statementName: target.club.name } : undefined,
+    club: { accountId: target.accountId, serviceFeeCents: fee },
   });
   db.prepare("UPDATE orders SET provider_ref = ? WHERE id = ?").run(session.providerRef, order.id);
   return { url: session.url, orderId: order.id };
@@ -172,9 +172,9 @@ export async function refundLeagueFee(db: DB, leagueId: string, userId: string, 
   for (const i of paidItems(db, leagueId).filter((x) => x.user_id === userId && !refunding.has(x.id))) {
     refunding.add(i.id);
     try {
-      const err = await refundItem(db, i, provider);
-      if (err) error = err;
-      else refundedCents += i.amount_cents;
+      const r = await refundItem(db, i, provider);
+      if (r.error) error = r.error;
+      refundedCents += r.refundedCents;
     } finally {
       refunding.delete(i.id);
     }

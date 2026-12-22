@@ -180,7 +180,7 @@ export function openDb(path: string): DB {
     CREATE TABLE IF NOT EXISTS order_items (
       id TEXT PRIMARY KEY,
       order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-      kind TEXT NOT NULL,                            -- entry_fee | division_fee | league_fee
+      kind TEXT NOT NULL,                            -- entry_fee | division_fee | league_fee | service_fee (Ordinal's)
       member_id TEXT,                                -- entry_members.id (division fees)
       description TEXT NOT NULL,
       amount_cents INTEGER NOT NULL,
@@ -392,8 +392,8 @@ function migrate(db: DB) {
     db.exec("ALTER TABLE clubs ADD COLUMN details_submitted INTEGER NOT NULL DEFAULT 0");
   }
   if (!cols("orders").has("destination_account")) {
-    db.exec("ALTER TABLE orders ADD COLUMN destination_account TEXT"); // club's connected account; null = platform kept it
-    db.exec("ALTER TABLE orders ADD COLUMN platform_fee_cents INTEGER NOT NULL DEFAULT 0"); // Ordinal's application fee
+    db.exec("ALTER TABLE orders ADD COLUMN destination_account TEXT"); // the club's Stripe account; null = paid at the desk
+    db.exec("ALTER TABLE orders ADD COLUMN platform_fee_cents INTEGER NOT NULL DEFAULT 0"); // Ordinal's service fee, part of amount_cents
   }
   if (!cols("registration_settings").has("offer_hours")) db.exec("ALTER TABLE registration_settings ADD COLUMN offer_hours INTEGER NOT NULL DEFAULT 24");
   if (!cols("entries").has("offer_expires_at")) {

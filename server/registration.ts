@@ -20,10 +20,11 @@ import type {
   RegistrationOverview,
   RegistrationSettings,
 } from "../src/shared/api";
+import { SERVICE_FEE_LABEL } from "../src/shared/api";
 import { tx, type DB } from "./db";
 import { formatPhone, normalizePhone } from "./sms";
 import type { PaymentProvider } from "./payments";
-import { feeForOrder, feesKept, payoutTarget } from "./payouts";
+import { addServiceFee, feesKept, notOnlineError, paidServiceFees, payoutTarget, serviceFeeDue } from "./payouts";
 import { inLeague, leagueFeePaid, leagueOfOrder } from "./leagueOrders";
 import { checkCallFrom, HttpError, linkedPlayerId, linkPlayer, mutateTournament, type Applied } from "./tournaments";
 import { STANDARD_BRACKETS } from "../src/shared/standardBrackets";
@@ -108,14 +109,14 @@ interface OrderRow {
   payment_ref: string | null;
   created_at: number;
   paid_at: number | null;
-  /** The club's connected account the money went to; null = the platform kept it. */
+  /** The club's Stripe account that took the payment; null = paid at the desk. */
   destination_account: string | null;
   platform_fee_cents: number;
 }
 export interface ItemRow {
   id: string;
   order_id: string;
-  kind: "entry_fee" | "division_fee" | "league_fee";
+  kind: "entry_fee" | "division_fee" | "league_fee" | "service_fee";
   member_id: string | null;
   description: string;
   amount_cents: number;
@@ -627,7 +628,7 @@ export function signupAlerts(before: SignupSnapshot, after: SignupSnapshot): Sig
 
 // ---- Public & personal views -------------------------------------------------
 
-export function overview(db: DB, tid: string, provider: PaymentProvider | null): RegistrationOverview {
+export function overview(db: DB, tid: string, provider: PaymentProvider | null, platformFeeCents = 0): RegistrationOverview {
   const divs = db.prepare("SELECT * FROM divisions WHERE tournament_id = ? ORDER BY created_at").all(tid) as unknown as DivisionRow[];
   const needPartners: RegistrationOverview["needPartners"] = [];
   const tags = ratingTags(db);
@@ -651,7 +652,8 @@ export function overview(db: DB, tid: string, provider: PaymentProvider | null):
       divisionCollected(db, d.id),
     );
   });
-  return { settings: getSettings(db, tid), divisions, needPartners, payments: provider?.name ?? "off" };
+  const online = !!provider && payoutTarget(db, tid, provider).online;
+  return { settings: getSettings(db, tid), divisions, needPartners, payments: online ? provider.name : "off", serviceFeeCents: online ? platformFeeCents : 0 };
 }
 
 const prizeOf = (d: DivisionRow): PrizeConfig | null => (d.prize_json ? (JSON.parse(d.prize_json) as PrizeConfig) : null);
@@ -717,7 +719,7 @@ export function owedFor(db: DB, tid: string, userId: string): OwedItem[] {
   return out;
 }
 
-export function mine(db: DB, tid: string, user: PublicUser): MyRegistration {
+export function mine(db: DB, tid: string, user: PublicUser, provider: PaymentProvider | null = null, platformFeeCents = 0): MyRegistration {
   const rows = db
     .prepare(
       `SELECT e.*, m.role AS my_role FROM entries e JOIN entry_members m ON m.entry_id = e.id JOIN divisions d ON d.id = e.division_id
@@ -758,7 +760,8 @@ export function mine(db: DB, tid: string, user: PublicUser): MyRegistration {
   const orders = (
     db.prepare("SELECT * FROM orders WHERE tournament_id = ? AND user_id = ? AND status != 'canceled' ORDER BY created_at DESC").all(tid, user.id) as unknown as OrderRow[]
   ).map((o) => orderView(db, o));
-  return { entries, owed, owedCents: owed.reduce((s, i) => s + i.amountCents, 0), orders, currency: getSettings(db, tid).currency };
+  const serviceFeeCents = owed.length && payoutTarget(db, tid, provider).online ? serviceFeeDue(db, tid, user.id, platformFeeCents) : 0;
+  return { entries, owed, owedCents: owed.reduce((s, i) => s + i.amountCents, 0), serviceFeeCents, orders, currency: getSettings(db, tid).currency };
 }
 
 function orderView(db: DB, o: OrderRow): MyOrder {
@@ -870,7 +873,7 @@ function memberByToken(db: DB, token: unknown): MemberRow {
   return m;
 }
 
-export function inviteInfo(db: DB, token: unknown) {
+export function inviteInfo(db: DB, token: unknown, provider: PaymentProvider | null = null, platformFeeCents = 0) {
   const m = memberByToken(db, token);
   const e = db.prepare("SELECT * FROM entries WHERE id = ?").get(m.entry_id) as EntryRow;
   const d = db.prepare("SELECT * FROM divisions WHERE id = ?").get(e.division_id) as unknown as DivisionRow;
@@ -883,6 +886,8 @@ export function inviteInfo(db: DB, token: unknown) {
     division: d.name,
     feeCents: d.fee_cents,
     entryFeeCents: getSettings(db, d.tournament_id).entryFeeCents,
+    /** Added when the partner pays online; 0 if they can't, or have paid it. */
+    serviceFeeCents: payoutTarget(db, d.tournament_id, provider).online ? platformFeeCents : 0,
     captain: userName(db, captain?.user_id ?? null),
     waitlisted: e.state === "waitlisted",
   };
@@ -932,15 +937,13 @@ export async function checkout(
   if (!provider) throw new HttpError(503, "Online payments aren't set up. Pay the director at check-in.");
   const owed = owedFor(db, tid, user.id) as (OwedItem & { memberId?: string })[];
   if (!owed.length) throw new HttpError(400, "You have nothing to pay right now.");
-  // A club's tournament pays the club; it needs finished payout setup first.
+  // The club takes the payment on its own Stripe account; it needs finished payout setup first.
   const target = payoutTarget(db, tid, provider);
-  if (target.club && target.club.state !== "ready")
-    throw new HttpError(503, `${target.club.name} hasn't finished setting up online payments yet. Pay the director at check-in, or try again later.`);
+  if (!target.online) throw notOnlineError(target, "the director at check-in");
   const settings = getSettings(db, tid);
   const orderId = randomUUID();
-  const total = owed.reduce((s, i) => s + i.amountCents, 0);
-  const destination = target.club ? target.club.accountId! : null;
-  const fee = destination ? feeForOrder(db, tid, user.id, total, platformFeeCents) : 0;
+  const fee = serviceFeeDue(db, tid, user.id, platformFeeCents);
+  const total = owed.reduce((s, i) => s + i.amountCents, fee);
   tx(db, () => {
     // Only one open checkout per player: cancel older ones. (If an older one is
     // paid anyway, markOrderPaid refunds the duplicate.)
@@ -951,7 +954,7 @@ export async function checkout(
     }
     db.prepare(
       "INSERT INTO orders (id, tournament_id, user_id, amount_cents, currency, status, provider, created_at, destination_account, platform_fee_cents) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)",
-    ).run(orderId, tid, user.id, total, settings.currency, provider.name, now, destination, fee);
+    ).run(orderId, tid, user.id, total, settings.currency, provider.name, now, target.accountId, fee);
     for (const i of owed)
       db.prepare("INSERT INTO order_items (id, order_id, kind, member_id, description, amount_cents) VALUES (?, ?, ?, ?, ?, ?)").run(
         randomUUID(),
@@ -961,15 +964,16 @@ export async function checkout(
         i.description,
         i.amountCents,
       );
+    addServiceFee(db, orderId, fee);
   });
   const session = await provider.createCheckout({
     orderId,
     currency: settings.currency,
     customerEmail: user.email,
-    lineItems: owed.map((i) => ({ name: i.description, amountCents: i.amountCents })),
+    lineItems: [...owed.map((i) => ({ name: i.description, amountCents: i.amountCents })), ...(fee > 0 ? [{ name: SERVICE_FEE_LABEL, amountCents: fee }] : [])],
     successUrl: `${baseUrl}/t/${encodeURIComponent(tid)}/register?paid=${orderId}`,
     cancelUrl: `${baseUrl}/t/${encodeURIComponent(tid)}/register?canceled=${orderId}`,
-    destination: destination && target.club ? { accountId: destination, feeCents: fee, statementName: target.club.name } : undefined,
+    club: { accountId: target.accountId, serviceFeeCents: fee },
   });
   db.prepare("UPDATE orders SET provider_ref = ? WHERE id = ?").run(session.providerRef, orderId);
   return { url: session.url, orderId };
@@ -998,7 +1002,8 @@ export async function markOrderPaid(db: DB, orderId: string, paymentRef: string 
          WHERE d.tournament_id = ? AND m.user_id = ? AND e.state != 'withdrawn'`,
       )
       .get(order.tournament_id, order.user_id);
-    for (const i of items) {
+    let kept = 0;
+    for (const i of items.filter((x) => x.kind !== "service_fee")) {
       // Refund anything already paid, or for an entry that was withdrawn (e.g.
       // the hold expired) while the player was on the payment page.
       const entryGone =
@@ -1015,13 +1020,25 @@ export async function markOrderPaid(db: DB, orderId: string, paymentRef: string 
           ? entryFeePaid(db, order.tournament_id, order.user_id)
           : !!i.member_id && paidDivisionFee(db, i.member_id) > 0;
       if (already || entryGone) dupes.push(i);
+      else {
+        db.prepare("UPDATE order_items SET status = 'paid' WHERE id = ?").run(i.id);
+        kept++;
+      }
+    }
+    // The service fee goes with what was bought: nothing kept, or already paid once, and it's sent back too.
+    for (const i of items.filter((x) => x.kind === "service_fee")) {
+      if (!kept || paidServiceFees(db, order.tournament_id, order.user_id).length) dupes.push(i);
       else db.prepare("UPDATE order_items SET status = 'paid' WHERE id = ?").run(i.id);
     }
     if (league === null) refreshConfirmations(db, order.tournament_id);
   });
-  for (const i of dupes) {
-    const res = await (provider ?? new NoopRefunds()).refund(paymentRef ?? order.payment_ref, i.amount_cents, { connected: !!order.destination_account });
-    db.prepare("UPDATE order_items SET status = ? WHERE id = ?").run(res.ok ? "refunded" : "paid", i.id);
+  if (dupes.length) {
+    const cents = (xs: ItemRow[]) => xs.reduce((s, i) => s + i.amount_cents, 0);
+    const res = await (provider ?? new NoopRefunds()).refund(paymentRef ?? order.payment_ref, cents(dupes), {
+      accountId: order.destination_account,
+      serviceFeeCents: cents(dupes.filter((i) => i.kind === "service_fee")),
+    });
+    for (const i of dupes) db.prepare("UPDATE order_items SET status = ? WHERE id = ?").run(res.ok ? "refunded" : "paid", i.id);
   }
   return true;
 }
@@ -1099,16 +1116,45 @@ export async function recordManualPayment(db: DB, tid: string, memberId: string)
   return orderId;
 }
 
-/** Refunds one paid item through the provider that took the money. */
-export async function refundItem(db: DB, item: ItemRow, provider: PaymentProvider | null): Promise<string | null> {
+/**
+ * Refunds one paid item the way the money came. If that leaves the player with
+ * nothing else paid online for this event, Ordinal's service fee goes back too.
+ */
+export async function refundItem(db: DB, item: ItemRow, provider: PaymentProvider | null): Promise<{ refundedCents: number; error: string | null }> {
   const order = getOrder(db, item.order_id)!;
-  let res: { ok: true } | { ok: false; error: string };
-  if (order.provider === "manual") res = { ok: true }; // cash: director hands it back
-  else if (!provider || provider.name !== order.provider) res = { ok: false, error: `Can't refund a ${order.provider} payment with the current payment setup.` };
-  else res = await provider.refund(order.payment_ref, item.amount_cents, { connected: !!order.destination_account });
-  if (!res.ok) return res.error;
-  db.prepare("UPDATE order_items SET status = 'refunded', refunded_at = ? WHERE id = ?").run(Date.now(), item.id);
-  return null;
+  const markRefunded = (id: string) => db.prepare("UPDATE order_items SET status = 'refunded', refunded_at = ? WHERE id = ?").run(Date.now(), id);
+  if (order.provider === "manual") {
+    markRefunded(item.id); // cash: the organizer hands it back
+    return { refundedCents: item.amount_cents, error: null };
+  }
+  if (!provider || provider.name !== order.provider) return { refundedCents: 0, error: `Can't refund a ${order.provider} payment with the current payment setup.` };
+
+  const othersPaid = db
+    .prepare(
+      `SELECT 1 FROM order_items i JOIN orders o ON o.id = i.order_id
+       WHERE o.tournament_id = ? AND o.user_id = ? AND o.provider != 'manual' AND i.kind != 'service_fee' AND i.status = 'paid' AND i.id != ? LIMIT 1`,
+    )
+    .get(order.tournament_id, order.user_id, item.id);
+  const fees = othersPaid ? [] : paidServiceFees(db, order.tournament_id, order.user_id);
+  // Usually the fee is on the same payment, so it's one refund on the player's card.
+  const same = fees.filter((f) => f.order_id === order.id);
+  const feeCents = same.reduce((s, f) => s + f.amount_cents, 0);
+  const res = await provider.refund(order.payment_ref, item.amount_cents + feeCents, { accountId: order.destination_account, serviceFeeCents: feeCents });
+  if (!res.ok) return { refundedCents: 0, error: res.error };
+  for (const id of [item.id, ...same.map((f) => f.id)]) markRefunded(id);
+  let refundedCents = item.amount_cents + feeCents;
+  let error: string | null = null;
+  // Paid with an earlier order (they added a division later).
+  for (const f of fees.filter((x) => x.order_id !== order.id)) {
+    const o = getOrder(db, f.order_id)!;
+    const r = await provider.refund(o.payment_ref, f.amount_cents, { accountId: o.destination_account, serviceFeeCents: f.amount_cents });
+    if (!r.ok) error = `The ${SERVICE_FEE_LABEL} wasn't refunded: ${r.error}`;
+    else {
+      markRefunded(f.id);
+      refundedCents += f.amount_cents;
+    }
+  }
+  return { refundedCents, error };
 }
 
 // ---- Withdrawing -----------------------------------------------------------------
@@ -1168,9 +1214,9 @@ export async function withdraw(
           );
       }
       for (const i of items) {
-        const err = await refundItem(db, i, provider);
-        if (err) errors.push(err);
-        else refundedCents += i.amount_cents;
+        const r = await refundItem(db, i, provider);
+        if (r.error) errors.push(r.error);
+        refundedCents += r.refundedCents;
       }
     }
   }
@@ -1264,7 +1310,7 @@ export function adminView(db: DB, tid: string, provider: PaymentProvider | null)
     .prepare(
       `SELECT COALESCE(SUM(CASE WHEN oi.status IN ('paid','refunded') THEN oi.amount_cents END), 0) AS taken,
               COALESCE(SUM(CASE WHEN oi.status = 'refunded' THEN oi.amount_cents END), 0) AS refunded
-       FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.tournament_id = ?`,
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.tournament_id = ? AND oi.kind != 'service_fee'`,
     )
     .get(tid) as { taken: number; refunded: number };
   return {

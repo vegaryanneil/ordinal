@@ -81,6 +81,8 @@ divisions, fees and payments at **Director → Registration & payments**.
 |---|---|
 | Nothing set (development) | **Test mode.** "Pay" opens a page in this app that marks the order paid. No card is involved and no money moves. |
 | `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` | **Stripe Checkout.** Stripe hosts the card form, so card details never reach this server. An order is marked paid only by Stripe's signed webhook (`POST /api/payments/stripe/webhook`), never by the browser redirect. Use `sk_test_…` keys while testing. |
+| `STRIPE_CONNECT_WEBHOOK_SECRET` | Required with the Stripe key. Players pay on the club's own Stripe account (Connect direct charges), so payment events reach a second webhook endpoint with the same address, set to **Events from: Connected accounts**. Send it `checkout.session.*`, `account.updated` and `account.application.deauthorized`. |
+| `PLATFORM_FEE_CENTS` | Ordinal's service fee, added when a player pays online, once per tournament or league season (default 500). |
 | Production with no Stripe key | Online payment is off. Players are told to pay at check-in. Test mode can't run in production. |
 
 The server refuses to start with a live key (`sk_live_…`) unless
