@@ -1,3 +1,4 @@
+import { useTitle } from "../title";
 import { useVenueTime } from "../ui/venueTime";
 import { prefersReducedMotion } from "../ui/jump";
 import { EventPrizeLine } from "../ui/Prize";
@@ -24,6 +25,7 @@ export function EventPage() {
   const navigate = useNavigate();
   const idx = state.events.findIndex((e) => e.id === eventId);
   const event = state.events[idx];
+  useTitle(event ? event.name : "Bracket not found");
   const focusMatch = Number(params.get("match")) || undefined;
   const highlightPlayer = params.get("player") ?? undefined;
 

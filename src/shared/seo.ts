@@ -123,25 +123,54 @@ export const PUBLIC_PAGES: (PageMeta & { path: string; changefreq: "weekly" | "m
   },
 ];
 
-/** Titles for pages behind sign-in: shown in the tab, never indexed. */
+/** Titles for pages behind sign-in: shown in the tab, never indexed. The first match wins. */
 const PRIVATE_TITLES: [RegExp, string][] = [
   [/^\/login$/, "Sign in"],
   [/^\/signup$/, "Create an account"],
   [/^\/forgot$/, "Reset your password"],
+  [/^\/reset\//, "Choose a new password"],
+  [/^\/verify\//, "Confirm your email"],
+  [/^\/invite\//, "Team invite"],
   [/^\/tournaments$/, "My tournaments"],
   [/^\/find$/, "Find a tournament"],
+  [/^\/leagues$/, "Leagues"],
+  [/^\/leagues\/new$/, "New league"],
   [/^\/leagues\/join\//, "Join a league"],
-  [/^\/leagues(\/.*)?$/, "Leagues"],
+  [/^\/leagues\//, "League"],
   [/^\/u\//, "Player profile"],
   [/^\/ratings$/, "Your ORS"],
   [/^\/new$/, "New tournament"],
   [/^\/account$/, "Account"],
   [/^\/guide$/, "Director guide"],
-  [/^\/admin$/, "Site admin"],
+  [/^\/admin$/, "Users and roles"],
   [/^\/host$/, "Host a tournament"],
-  [/^\/apply$/, "Be a Tournament Director"],
+  [/^\/apply$/, "Be a tournament director"],
   [/^\/clubs\/new$/, "Start a club"],
+  [/^\/clubs\/join\//, "Join a club"],
   [/^\/clubs\//, "Club"],
+  [/^\/pay\/test\/connect\//, "Test payout setup"],
+  [/^\/pay\/test\//, "Test checkout"],
+  [/^\/dev\/mail$/, "Test inbox"],
+];
+
+/** Pages inside a tournament, by what follows /t/<id>/. */
+const TOURNAMENT_TITLES: [RegExp, string][] = [
+  [/^events$/, "Brackets"],
+  [/^events\//, "Live bracket"],
+  [/^players\//, "Player"],
+  [/^following$/, "Following"],
+  [/^courts$/, "Courts"],
+  [/^register$/, "Registration"],
+  [/^account$/, "Account"],
+  [/^director$/, "Director"],
+  [/^director\/new-event$/, "New bracket"],
+  [/^director\/check-in$/, "Check-in"],
+  [/^director\/start-times$/, "Start times"],
+  [/^director\/simulator$/, "Schedule simulator"],
+  [/^director\/dashboard$/, "Dashboard"],
+  [/^director\/registration$/, "Manage registration"],
+  [/^director\/settings$/, "Tournament settings"],
+  [/^director\/promo$/, "Flyer and sponsors"],
 ];
 
 /** Every address the web app answers; anything else is a real 404. */
@@ -167,14 +196,20 @@ export function isKnownPath(path: string): boolean {
 /** One bracket. The preview says what it is without naming the event or anyone in it. */
 const BRACKET = /^\/t\/[^/]+\/events\/[^/]+$/;
 
+/** A page's own name, from its address alone (so it never says whose tournament, league or profile it is). Null for the home page, a tournament's front page, and addresses we don't know. */
+export function pageName(path: string): string | null {
+  const p = strip(path);
+  const inside = /^\/t\/[^/]+\/(.+)$/.exec(p)?.[1];
+  const hit = inside ? TOURNAMENT_TITLES.find(([re]) => re.test(inside)) : PRIVATE_TITLES.find(([re]) => re.test(p));
+  return hit?.[1] ?? PUBLIC_PAGES.find((x) => x.path === p && p !== "/")?.title.replace(` · ${SITE_NAME}`, "") ?? (inside || !isKnownPath(p) ? "Page not found" : null);
+}
+
 export function pageMeta(path: string): PageMeta {
   const p = strip(path);
   if (BRACKET.test(p))
     return { title: `Live bracket · ${SITE_NAME}`, description: "Follow this pickleball bracket live: scores, courts and who plays next.", index: false, shared: true };
   const pub = PUBLIC_PAGES.find((x) => x.path === p);
   if (pub) return { title: pub.title, description: pub.description, index: true };
-  const hit = PRIVATE_TITLES.find(([re]) => re.test(p));
-  if (hit) return { title: `${hit[1]} · ${SITE_NAME}`, description: SITE_DESCRIPTION, index: false };
-  if (!isKnownPath(p)) return { title: `Page not found · ${SITE_NAME}`, description: SITE_DESCRIPTION, index: false };
-  return { title: `${SITE_NAME} · ${TAGLINE}`, description: SITE_DESCRIPTION, index: false };
+  const name = pageName(p);
+  return { title: name ? `${name} · ${SITE_NAME}` : `${SITE_NAME} · ${TAGLINE}`, description: SITE_DESCRIPTION, index: false };
 }

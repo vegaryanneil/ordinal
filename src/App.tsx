@@ -10,7 +10,7 @@ import { Link, Navigate, NavLink, TidContext, useLocation, useNavigate, useTid }
 import { SessionProvider, useSession } from "./session";
 import { StoreProvider, useStore } from "./store";
 import { DEMO_TOURNAMENT_ID } from "./shared/api";
-import { pageMeta } from "./shared/seo";
+import { useAddressTitle, useTitle, useTitleWithin } from "./title";
 
 // Directors only, so it loads as its own file rather than in everyone's app bundle.
 const DirectorGuidePage = lazy(() => import("./pages/DirectorGuidePage").then((m) => ({ default: m.DirectorGuidePage })));
@@ -220,9 +220,7 @@ function ScrollTabs({ children }: { children: React.ReactNode }) {
 
 function TournamentLayout() {
   const { state, can, me } = useStore();
-  useEffect(() => {
-    if (state.name) document.title = `${state.name} · Ordinal`;
-  }, [state.name]);
+  useTitleWithin(state.name);
   const club = me.club;
   return (
     <div className="app">
@@ -341,10 +339,6 @@ function SiteMenu({ owner, guide, applications }: { owner: boolean; guide: boole
 function SiteLayout() {
   const { user, siteRole, runsEvents, pendingApplications } = useSession();
   const location = useRRLocation();
-  // Keep the tab title right as you move around (the server sets it for the first page).
-  useEffect(() => {
-    document.title = pageMeta(location.pathname).title;
-  }, [location.pathname]);
   return (
     <div className="app">
       <header className="topbar">
@@ -400,6 +394,8 @@ function SiteLayout() {
 
 /** Wraps every page: toasts and scroll restoration. */
 function Shell() {
+  // Keep the tab title right as you move around (the server sets it for the first page).
+  useAddressTitle(useRRLocation().pathname);
   return (
     <>
       <a className="skip-link" href="#main" onClick={onJumpClick}>
@@ -449,6 +445,11 @@ function HeaderClearance() {
 }
 
 /** /t/:tid/... : loads that tournament and gives its pages short paths (see nav.tsx). */
+const NotFoundTitle = () => {
+  useTitle("Tournament not found");
+  return null;
+};
+
 function TournamentRoot() {
   const { tid = "" } = useParams();
   return (
@@ -462,6 +463,7 @@ function TournamentRoot() {
               <div className="empty">
                 {status === "notFound" ? (
                   <>
+                    <NotFoundTitle />
                     <h1>Tournament not found</h1>
                     <p>It may have been deleted, or the link is wrong.</p>
                   </>

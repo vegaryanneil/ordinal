@@ -1,3 +1,4 @@
+import { useTitle } from "../title";
 import { Loading } from "../ui/Loading";
 import { HelpTip } from "../ui/HelpTip";
 import { formatMoney, SERVICE_FEE_CENTS } from "../shared/api";
@@ -636,6 +637,7 @@ export function LeagueJoinPage() {
   useEffect(() => {
     api<Res<{ invite: LeagueInvite }>>("GET", `/api/leagues/invite/${encodeURIComponent(code)}`).then(({ data }) => (data.ok ? setInv(data.invite) : setError(data.error)));
   }, [code, user?.id]);
+  useTitle(inv && `Join ${inv.name}`);
   if (error)
     return (
       <section className="auth">
@@ -772,6 +774,7 @@ export function LeaguePage() {
     return data;
   };
 
+  useTitle(error ? "Private league" : l?.id === id ? l.name : null);
   const feeAction: FeeAction = (userId, action) => call("POST", `/players/${encodeURIComponent(userId)}/fee`, { action });
 
   if (error)

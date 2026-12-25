@@ -1,3 +1,4 @@
+import { useTitle } from "../title";
 import { Loading } from "../ui/Loading";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isLocalPath, Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
@@ -147,6 +148,7 @@ export function ClubPage() {
     notify(data.following ? `Following ${club?.name}. We'll email you when it opens registration.` : `Unfollowed ${club?.name}`);
   };
   useEffect(load, [load, user?.id]);
+  useTitle(club?.slug === slug ? club.name : null);
 
   if (error) return <p className="empty">{error}</p>;
   if (!club) return <Loading />;
@@ -496,6 +498,8 @@ export function ClubJoinPage() {
   useEffect(() => {
     api<Res<{ invite: NonNullable<typeof invite> }>>("GET", path).then(({ data }) => (data.ok ? setInvite(data.invite) : setError(data.error)));
   }, [path, user?.id]);
+
+  useTitle(invite && `Join ${invite.club.name}`);
 
   if (error && !invite) return <p className="empty">{error}</p>;
   if (!invite || user === undefined) return <Loading />;

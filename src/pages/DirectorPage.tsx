@@ -1,3 +1,4 @@
+import { useTitle } from "../title";
 import { useVenueTime } from "../ui/venueTime";
 import { Loading } from "../ui/Loading";
 import { HelpTip } from "../ui/HelpTip";
@@ -19,6 +20,7 @@ export function DirectorPage() {
   // Directors and co-directors see everything here; desk helpers and scorekeepers see only their own tools.
   const isDirector = can("brackets.create");
   const helper = !isDirector && (can("checkin") || can("scores.any"));
+  useTitle(helper ? "Game day" : null);
   const seesCodes = can("players.codes");
 
   useEffect(() => {

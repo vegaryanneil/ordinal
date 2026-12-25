@@ -1,3 +1,4 @@
+import { useTitle } from "../title";
 import { Loading } from "../ui/Loading";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "../nav";
@@ -264,6 +265,8 @@ export function ProfilePage() {
   }, [id, user]);
 
   const winPct = useMemo(() => (profile && profile.stats.matches ? Math.round((profile.stats.wins / profile.stats.matches) * 100) : null), [profile]);
+
+  useTitle(profile && (id === "me" ? profile.isMe : profile.id === id) ? profile.name : null);
 
   if (error)
     return (

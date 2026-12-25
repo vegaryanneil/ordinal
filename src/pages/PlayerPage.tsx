@@ -1,3 +1,4 @@
+import { useTitle } from "../title";
 import { useContext, useEffect, useState } from "react";
 import { Link as SiteLink } from "react-router-dom";
 import { Link, TidContext, useParams } from "../nav";
@@ -39,6 +40,7 @@ export function PlayerPage() {
   const { playerId = "" } = useParams();
   const { state, resolver, viewer, now, ratings } = useStore();
   const player = state.players[playerId];
+  useTitle(player ? player.name : "Player not found");
   if (!player) return <EmptyState>Player not found.</EmptyState>;
 
   const teams = teamsOfPlayer(state, playerId);
