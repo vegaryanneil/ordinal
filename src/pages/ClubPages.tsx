@@ -1,6 +1,6 @@
 import { Loading } from "../ui/Loading";
-import { useCallback, useEffect, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { isLocalPath, Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
 import { formatMoney, type ClubBrand, type ClubDetail, type ClubInviteInfo, type ClubMember, type ClubPayouts, type ClubRole, type PendingClubInvite } from "../shared/api";
 import { CLUB_COLORS, CLUB_ROLE_HELP, CLUB_ROLE_LABELS, CLUB_ROLES, clubInitials, clubRoleNames, textOn } from "../shared/clubs";
@@ -280,6 +280,16 @@ function MembersCard({ club, me, onChange, onLeft }: { club: ClubDetail; me?: st
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ userId: string; roles: ClubRole[] } | null>(null);
   const directors = club.members!.filter((m) => m.roles.includes("director")).length;
+  // Keyboard and screen reader users keep their place: into the role form when it opens, back to its button when it closes.
+  const card = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const lastEdited = useRef<string | null>(null);
+  const editingId = editing?.userId ?? null;
+  useEffect(() => {
+    if (editingId) card.current?.querySelector<HTMLElement>(".role-edit input:not(:disabled)")?.focus();
+    else if (lastEdited.current) card.current?.querySelector<HTMLElement>(`[data-member="${CSS.escape(lastEdited.current)}"]`)?.focus();
+    lastEdited.current = editingId;
+  }, [editingId]);
   const assigns = club.assignable.length > 0;
   const setsDirectors = club.assignable.includes("director");
   // Someone without the full list only gets their own row, so don't call it the member count.
@@ -292,7 +302,7 @@ function MembersCard({ club, me, onChange, onLeft }: { club: ClubDetail; me?: st
   };
   return (
     <>
-      <h2 className="section-title">
+      <h2 className="section-title" ref={heading} tabIndex={-1}>
         {full ? (
           <>
             Members <span className="muted section-count">{club.members!.length}</span>
@@ -301,7 +311,7 @@ function MembersCard({ club, me, onChange, onLeft }: { club: ClubDetail; me?: st
           "Your roles"
         )}
       </h2>
-      <div className="card form">
+      <div className="card form" ref={card}>
         {assigns && (
           <p className="muted small">
             Give each person any mix of roles. They only work in {club.name}.{!setsDirectors && " To add another Tournament Director, ask them to apply."}
@@ -324,7 +334,7 @@ function MembersCard({ club, me, onChange, onLeft }: { club: ClubDetail; me?: st
                   </span>
                   <span className="row gap">
                     {assigns && !edit && (
-                      <button type="button" className="btn small" onClick={() => setEditing({ userId: m.userId, roles: m.roles })}>
+                      <button type="button" className="btn small" data-member={m.userId} onClick={() => setEditing({ userId: m.userId, roles: m.roles })}>
                         Change roles<span className="visually-hidden"> for {m.name}</span>
                       </button>
                     )}
@@ -337,7 +347,10 @@ function MembersCard({ club, me, onChange, onLeft }: { club: ClubDetail; me?: st
                           const members = await call("DELETE", m.userId);
                           if (!members) return;
                           if (self) onLeft();
-                          else onChange(members);
+                          else {
+                            onChange(members);
+                            heading.current?.focus(); // the button they used is gone
+                          }
                         }}
                       >
                         {self ? "Leave" : "Remove"}
@@ -679,7 +692,7 @@ export function TestConnectPage() {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const back = params.get("return") ?? `/clubs/${slug}`;
-  const safeBack = back.startsWith("/") && !back.startsWith("//") ? back : `/clubs/${slug}`;
+  const safeBack = isLocalPath(back) ? back : `/clubs/${slug}`;
   return (
     <section className="auth">
       <h1>Test payout setup</h1>

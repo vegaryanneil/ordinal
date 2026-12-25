@@ -1,5 +1,5 @@
 import { Loading } from "../ui/Loading";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
 import type { AdminApplication, AdminUser, SiteRole } from "../shared/api";
@@ -129,6 +129,7 @@ export function AdminPage() {
 function Applications({ onLoaded, onAnswered }: { onLoaded: (waiting: number) => void; onAnswered: () => void }) {
   const { refreshUser, notify } = useSession();
   const [list, setList] = useState<AdminApplication[] | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [clubs, setClubs] = useState<{ slug: string; name: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   type Res = { ok: true; applications: AdminApplication[]; clubs: { slug: string; name: string }[] } | { ok: false; error: string };
@@ -149,13 +150,14 @@ function Applications({ onLoaded, onAnswered }: { onLoaded: (waiting: number) =>
   const answer = async (a: AdminApplication, body: { approve: boolean; club: string | null; note: string }) => {
     const { data } = await api<Res>("POST", `/api/admin/applications/${encodeURIComponent(a.id)}`, body);
     if (!take(data)) return;
+    heading.current?.focus(); // the card they answered is gone; keep keyboard users at the list
     notify(body.approve ? `${a.user.name} is now a Tournament Director` : `Rejected ${a.user.name}'s application`);
     onAnswered();
     await refreshUser();
   };
   return (
     <>
-      <h2 className="visually-hidden">Tournament Director applications</h2>
+      <h2 className="visually-hidden" ref={heading} tabIndex={-1}>Tournament Director applications</h2>
       <p className="muted small">
         People asking to be a Tournament Director, first to apply at the top. If you approve someone, they become Tournament Director of one club and can give its members other roles.
       </p>

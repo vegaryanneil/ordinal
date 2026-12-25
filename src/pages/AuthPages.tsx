@@ -1,7 +1,7 @@
 import { Loading } from "../ui/Loading";
 import { useEffect, useRef, useState } from "react";
 import { Link as SiteLink, useParams } from "react-router-dom";
-import { Link, useLocation, useNavigate } from "../nav";
+import { isLocalPath, Link, useLocation, useNavigate } from "../nav";
 import { api, useSession, type SignupInput } from "../session";
 import { roleNames } from "../shared/permissions";
 import { useStore } from "../store";
@@ -11,7 +11,7 @@ import { LEGAL, LEGAL_PATHS } from "../shared/legal";
 function useReturnTo() {
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from;
-  return from && from.startsWith("/") && !from.startsWith("//") ? from : "/tournaments";
+  return isLocalPath(from) ? from : "/tournaments";
 }
 
 export function LoginPage() {

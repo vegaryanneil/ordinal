@@ -33,7 +33,7 @@ function LegalPage({ title, intro, sections, children }: { title: string; intro:
         </ol>
       </nav>
       {children}
-      <LegalLinks />
+      <LegalLinks label="All legal pages" />
     </article>
   );
 }
@@ -48,9 +48,9 @@ function S({ id, title, children }: { id: string; title: string; children: React
 }
 
 /** Links to every legal page (page footers, and the bottom of each legal page). */
-export function LegalLinks({ className = "legal-links" }: { className?: string }) {
+export function LegalLinks({ className = "legal-links", label = "Legal" }: { className?: string; label?: string }) {
   return (
-    <nav className={className} aria-label="Legal">
+    <nav className={className} aria-label={label}>
       <Link to={LEGAL_PATHS.terms}>Terms</Link>
       <Link to={LEGAL_PATHS.privacy}>Privacy</Link>
       <Link to={LEGAL_PATHS.texts}>Text messages</Link>

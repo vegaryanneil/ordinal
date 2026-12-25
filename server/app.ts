@@ -987,7 +987,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   );
   app.delete("/api/applications/mine", signedIn((_req, u) => (withdrawApplication(db, u.id), { application: myApplication(db, u.id) })));
 
-  app.get("/api/clubs/mine", signedIn((_req, u) => ({ clubs: myClubs(db, u.id), invites: pendingInvitesFor(db, u.email) })));
+  app.get("/api/clubs/mine", signedIn((_req, u) => ({ clubs: myClubs(db, u.id), invites: pendingInvitesFor(db, u) })));
   app.post(
     "/api/clubs",
     signedIn((req, u) => {
@@ -1035,7 +1035,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   });
   app.post("/api/club-invites/:token/accept", signedIn((req, u) => ({ club: acceptInviteByToken(db, req.params.token, u) })));
   app.post("/api/club-invites/pending/:inviteId/accept", signedIn((req, u) => ({ club: acceptInviteById(db, req.params.inviteId, u) })));
-  app.delete("/api/club-invites/pending/:inviteId", signedIn((req, u) => (declineInvite(db, req.params.inviteId, u.email), {})));
+  app.delete("/api/club-invites/pending/:inviteId", signedIn((req, u) => (declineInvite(db, req.params.inviteId, u), {})));
 
   // ---- Player discovery: event finder, club follows, profiles ----
   app.get("/api/discover", (req: Req, res) => {

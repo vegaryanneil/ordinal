@@ -358,15 +358,15 @@ export function acceptInviteByToken(db: DB, token: unknown, user: { id: string; 
   return join(db, inv, user.id, now);
 }
 
-/** Invites waiting for this account's email (shown on the Account page). */
-export function pendingInvitesFor(db: DB, email: string | undefined, now = Date.now()): PendingClubInvite[] {
-  if (!email) return [];
+/** Invites waiting for this account's email (shown on the Account page). Only once it's confirmed: anyone can type any email at sign-up. */
+export function pendingInvitesFor(db: DB, user: { email: string; emailVerified?: boolean }, now = Date.now()): PendingClubInvite[] {
+  if (!user.emailVerified) return [];
   const rows = db
     .prepare(
       `SELECT i.id, i.roles, c.slug, c.name, c.color, c.tagline FROM club_invites i JOIN clubs c ON c.id = i.club_id
        WHERE i.email = ? AND i.accepted_at IS NULL AND i.expires_at > ? ORDER BY i.created_at DESC`,
     )
-    .all(email.toLowerCase(), now) as (ClubRow & { roles: string })[];
+    .all(user.email.toLowerCase(), now) as (ClubRow & { roles: string })[];
   return rows.map((r) => ({ id: r.id, roles: parseRoles(r.roles), club: brand(r) }));
 }
 
@@ -383,6 +383,7 @@ export function acceptInviteById(db: DB, inviteId: unknown, user: { id: string; 
   return join(db, inv, user.id, now);
 }
 
-export function declineInvite(db: DB, inviteId: unknown, email: string) {
-  db.prepare("DELETE FROM club_invites WHERE id = ? AND email = ? AND accepted_at IS NULL").run(String(inviteId), email.toLowerCase());
+export function declineInvite(db: DB, inviteId: unknown, user: { email: string; emailVerified?: boolean }) {
+  if (!user.emailVerified) throw new HttpError(403, "Confirm your email address first.");
+  db.prepare("DELETE FROM club_invites WHERE id = ? AND email = ? AND accepted_at IS NULL").run(String(inviteId), user.email.toLowerCase());
 }

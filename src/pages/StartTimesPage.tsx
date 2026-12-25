@@ -34,7 +34,7 @@ function StartRow({ name, detail, to, value, disabled, onSave }: { name: string;
         <span className="muted small">{detail}</span>
       </div>
       <form
-        className="row gap wrap"
+        className="row gap wrap start-time-form"
         onSubmit={(e) => {
           e.preventDefault();
           save(when);

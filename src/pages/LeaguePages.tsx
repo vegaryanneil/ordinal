@@ -1088,7 +1088,7 @@ function NightBody({ l, n, me, call }: { l: LeagueDetail; n: LeagueNight; me?: s
       {l.format.kind === "team" && <TeamMatches l={l} n={n} me={me} call={call} path={path} />}
       {l.format.kind !== "team" && n.rounds.map((r, ri) => (
         <div key={ri} className="league-round">
-          <h4>Round {ri + 1}</h4>
+          <h2>Round {ri + 1}</h2>
           {r.games.map((g, gi) => (
             <GameRow
               key={gi}

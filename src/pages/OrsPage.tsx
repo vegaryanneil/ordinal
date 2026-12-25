@@ -178,8 +178,8 @@ function OrsBody({ data, year, inYear }: { data: OrsHistoryPage; year: number; i
       </section>
 
       {inYear.length > 0 && (
-        <section className="card" aria-labelledby="ors-matches-title">
-          <h2 id="ors-matches-title">Rated matches in {year}</h2>
+        <section className="card">
+          <h2>Rated matches in {year}</h2>
           <div className="table-scroll" tabIndex={0} role="region" aria-label={`Rated matches in ${year}`}>
             <table className="reg-table ors-match-table">
               <thead>

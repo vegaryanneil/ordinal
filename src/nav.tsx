@@ -7,6 +7,9 @@ import * as RR from "react-router-dom";
 
 const SITE_PATHS = ["/login", "/signup", "/new", "/host", "/apply", "/admin", "/invite/", "/pay/", "/t/", "/clubs/", "/terms", "/privacy", "/text-terms", "/prize-rules", "/guide"];
 
+/** A path on this site, safe to go to when it came from the address or another page. "//x" and "/\\x" are other sites. */
+export const isLocalPath = (to: unknown): to is string => typeof to === "string" && /^\/(?![/\\\s])/.test(to);
+
 export const TidContext = createContext<string | null>(null);
 
 /** Current tournament id, or null on site-wide pages. */

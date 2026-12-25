@@ -1566,7 +1566,19 @@ button.link {
   gap: 2px;
   min-width: 0;
 }
+.start-time-form,
+.start-time-form input {
+  min-width: 0;
+  max-width: 100%;
+}
+/* Links beside plain text need more than color to stand out. */
+.admin-user-main .small a,
+.profile-bracket-name a {
+  text-decoration: underline;
+}
 .admin-role {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2270,8 +2282,16 @@ details.tournament-section[open] > summary .section-title::before {
   border-radius: 12px;
   background: var(--surface);
 }
+.club-hero > div {
+  min-width: 0;
+}
 .club-hero h1 {
+  overflow-wrap: anywhere;
   margin: 0;
+}
+/* Several roles make a long pill: let it wrap on small screens. */
+.club-hero .pill {
+  white-space: normal;
 }
 .club-hero p {
   margin: 2px 0 6px;
@@ -2629,7 +2649,7 @@ details.tournament-section[open] > summary .section-title::before {
 /* ---- Director dashboard ---- */
 .dash-grid-2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 12px;
 }
@@ -4367,8 +4387,9 @@ h3.reg-group-title {
 .league-night.live {
   border-color: var(--accent);
 }
-.league-round h4 {
+.league-round h2 {
   margin: 12px 0 6px;
+  font-size: 1rem;
 }
 .league-game {
   display: grid;

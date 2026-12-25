@@ -27,6 +27,7 @@ export function HomePage() {
 
   return (
     <section>
+      <h1 className="visually-hidden">{state.name}</h1>
       {checkIn && (
         <div className="card self-checkin-card">
           {!checkIn.checkedInAt && (

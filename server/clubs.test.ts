@@ -129,11 +129,15 @@ describe("clubs", () => {
 
   it("accepts from the Account page only with a confirmed email", async () => {
     await ann.req("POST", "/api/clubs/lakeside-pickleball-club/invites", { email: "eve@example.test", roles: ["co_director", "admin"] });
-    const pending = (await eve.req("GET", "/api/clubs/mine")).json.invites;
-    expect(pending).toEqual([expect.objectContaining({ roles: ["admin", "co_director"], club: expect.objectContaining({ slug: "lakeside-pickleball-club" }) })]);
-    expect((await eve.req("POST", `/api/club-invites/pending/${pending[0].id}/accept`, {})).json.error).toMatch(/Confirm your email/);
+    // Anyone can sign up with any email, so until it's confirmed they can't see, take or remove its invites.
+    expect((await eve.req("GET", "/api/clubs/mine")).json.invites).toEqual([]);
+    const inviteId = (db.prepare("SELECT id FROM club_invites WHERE email = 'eve@example.test'").get() as { id: string }).id;
+    expect((await eve.req("POST", `/api/club-invites/pending/${inviteId}/accept`, {})).json.error).toMatch(/Confirm your email/);
+    expect((await eve.req("DELETE", `/api/club-invites/pending/${inviteId}`, {})).status).toBe(403);
     const eveId = (db.prepare("SELECT id FROM users WHERE email = 'eve@example.test'").get() as { id: string }).id;
     markEmailVerified(db, eveId);
+    const pending = (await eve.req("GET", "/api/clubs/mine")).json.invites;
+    expect(pending).toEqual([expect.objectContaining({ roles: ["admin", "co_director"], club: expect.objectContaining({ slug: "lakeside-pickleball-club" }) })]);
     expect((await eve.req("POST", `/api/club-invites/pending/${pending[0].id}/accept`, {})).status).toBe(200);
     expect((await eve.req("GET", `/api/me?tournament=${lakesideTid}`)).json.role).toBe("co_director");
   });
