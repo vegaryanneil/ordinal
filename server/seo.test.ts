@@ -48,6 +48,16 @@ describe("search engines and AI assistants", () => {
     }
   });
 
+  it("previews a shared bracket link as itself, without naming the event", () => {
+    const { status, html } = renderPage(HTML, "/t/t-1/events/e-2", O);
+    expect(status).toBe(200);
+    expect(html).toContain('<meta property="og:title" content="Live bracket · Ordinal" />');
+    expect(html).toContain(`<meta property="og:url" content="${O}/t/t-1/events/e-2" />`);
+    expect(html).toContain('<meta name="robots" content="noindex" />');
+    // Other sign-in pages still point previews at the home page.
+    expect(renderPage(HTML, "/account", O).html).toContain(`<meta property="og:url" content="${O}/" />`);
+  });
+
   it("answers unknown addresses with a real 404", () => {
     const { status, html } = renderPage(HTML, "/no-such-page", O);
     expect(status).toBe(404);

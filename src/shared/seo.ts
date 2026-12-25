@@ -86,6 +86,8 @@ export interface PageMeta {
   description: string;
   /** false: keep it out of search results (pages behind sign-in, links with tokens). */
   index: boolean;
+  /** Made to be sent to friends: its link preview points at the page itself, not the home page. */
+  shared?: boolean;
 }
 
 /** Pages anyone can read without signing in: the ones in the sitemap. */
@@ -160,8 +162,13 @@ export function isKnownPath(path: string): boolean {
   return KNOWN_PATHS.some((re) => re.test(p));
 }
 
+/** One bracket. The preview says what it is without naming the event or anyone in it. */
+const BRACKET = /^\/t\/[^/]+\/events\/[^/]+$/;
+
 export function pageMeta(path: string): PageMeta {
   const p = strip(path);
+  if (BRACKET.test(p))
+    return { title: `Live bracket · ${SITE_NAME}`, description: "Follow this pickleball bracket live: scores, courts and who plays next.", index: false, shared: true };
   const pub = PUBLIC_PAGES.find((x) => x.path === p);
   if (pub) return { title: pub.title, description: pub.description, index: true };
   const hit = PRIVATE_TITLES.find(([re]) => re.test(p));

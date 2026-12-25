@@ -4,12 +4,13 @@ import type { MouseEvent } from "react";
 // the router, and its scroll restoration then puts the page back where it was, so the
 // first click seems to do nothing. Do the jump ourselves instead.
 
+export const prefersReducedMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
 /** Scroll to the element with this id, move keyboard focus there, and keep the #hash in the URL. */
 export function jumpTo(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
-  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   // Focus too, so keyboard and screen reader users continue from the section they picked.
   if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
   el.focus({ preventScroll: true });

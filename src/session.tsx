@@ -23,6 +23,8 @@ export interface Toast {
   text: string;
   /** Full path (already includes /t/<tid> when it points into a tournament). */
   href?: string;
+  /** On its way out (sliding away). */
+  leaving?: boolean;
 }
 
 export interface SignupInput {
@@ -68,6 +70,9 @@ interface Session {
 
 const Ctx = createContext<Session | null>(null);
 
+/** How long a message takes to slide away (matches .toast.leaving in styles.css). */
+const TOAST_LEAVE_MS = 200;
+
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null | undefined>(undefined);
@@ -80,12 +85,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Guest mode is a server session too (a cookie), so the server knows to let guests read.
   const [guest, setGuest] = useState(false);
 
+  // Mark it as leaving first, so it can slide away before it's removed.
+  const dismissToast = useCallback((id: number) => {
+    setToasts((t) => t.map((x) => (x.id === id ? { ...x, leaving: true } : x)));
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), TOAST_LEAVE_MS);
+  }, []);
+
   const notify = useCallback((text: string, href?: string) => {
     const id = ++toastId.current;
     setToasts((t) => [...t, { id, text, href }].slice(-3)); // newest 3; older ones are on the Following page anyway
     // Long messages stay up longer so slower readers can finish them (8s, up to 15s).
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), Math.min(15_000, 8000 + text.length * 50));
-  }, []);
+    setTimeout(() => dismissToast(id), Math.min(15_000, 8000 + text.length * 50));
+  }, [dismissToast]);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -143,8 +154,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSiteRole(null);
     setClubs([]);
   }, []);
-
-  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   const canCreate = canCreateTournaments(siteRole) || clubs.some((c) => c.role !== "staff");
   return <Ctx.Provider value={{ user, siteRole, runsEvents, clubs, canCreate, mail, login, signup, logout, guest, continueAsGuest, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;

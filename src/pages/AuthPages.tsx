@@ -22,12 +22,48 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [guestError, setGuestError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Came from a bracket link a friend sent: watching is what they want, so that goes first.
+  const sharedBracket = gated && /^\/t\/[^/]+\/events\/[^/?#]+/.test(returnTo);
+
+  const or = (
+    <p className="auth-or" aria-hidden="true">
+      <span>or</span>
+    </p>
+  );
+  const guestWay = (
+    <div className={`auth-guest ${sharedBracket ? "first" : ""}`}>
+      {!sharedBracket && or}
+      <button
+        type="button"
+        className={sharedBracket ? "btn primary" : "btn"}
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          const res = await continueAsGuest();
+          setBusy(false);
+          if (!res.ok) return setGuestError(res.error);
+          navigate(returnTo, { replace: true });
+        }}
+      >
+        {sharedBracket ? "Watch as a guest" : "Continue as a guest"}
+      </button>
+      {guestError && <p className="note error" role="alert">{guestError}</p>}
+      <p className="muted small">Browse tournaments, brackets and live scores. You&apos;ll need an account to register, follow players or run a tournament.</p>
+      <p className="muted small">
+        If you go on, you agree to the <Link to={LEGAL_PATHS.terms}>Terms of Service</Link> and <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>.
+      </p>
+      {sharedBracket && or}
+    </div>
+  );
 
   return (
     <section className="auth">
-      <h1>Sign in</h1>
-      {gated && <p className="muted">Sign in or create an account to use Ordinal, or continue as a guest to look around.</p>}
+      <h1>{sharedBracket ? "Watch this bracket live" : "Sign in"}</h1>
+      {sharedBracket && <p className="muted">See scores, courts and who plays next. No account needed.</p>}
+      {sharedBracket && guestWay}
+      {gated && !sharedBracket && <p className="muted">Sign in or create an account to use Ordinal, or continue as a guest to look around.</p>}
       <form
         className="card form"
         onSubmit={async (e) => {
@@ -63,29 +99,7 @@ export function LoginPage() {
           </Link>
         </p>
       </form>
-      <div className="auth-guest">
-        <p className="auth-or" aria-hidden="true">
-          <span>or</span>
-        </p>
-        <button
-          type="button"
-          className="btn"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            const res = await continueAsGuest();
-            setBusy(false);
-            if (!res.ok) return setError(res.error);
-            navigate(returnTo, { replace: true });
-          }}
-        >
-          Continue as a guest
-        </button>
-        <p className="muted small">Browse tournaments, brackets and live scores. You&apos;ll need an account to register, follow players or run a tournament.</p>
-        <p className="muted small">
-          If you go on, you agree to the <Link to={LEGAL_PATHS.terms}>Terms of Service</Link> and <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>.
-        </p>
-      </div>
+      {!sharedBracket && guestWay}
     </section>
   );
 }

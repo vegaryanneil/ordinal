@@ -1,3 +1,4 @@
+import { ShareBracketButton } from "../ui/ShareBracket";
 import { FlyerCard, SponsorsSection } from "../ui/promo";
 import { Link } from "../nav";
 import { estimateWaits } from "../engine/scheduler";
@@ -78,7 +79,7 @@ export function HomePage() {
         {state.events.map((e) => {
           const p = eventProgress(resolver, e.id);
           return (
-            <li key={e.id}>
+            <li key={e.id} className="event-share-row">
               <Link to={`/events/${e.id}`} className="event-row">
                 <div className="event-row-main">
                   <strong>{e.name}</strong>
@@ -96,6 +97,7 @@ export function HomePage() {
                   ›
                 </span>
               </Link>
+              {p.status === "live" && <ShareBracketButton eventId={e.id} compact />}
             </li>
           );
         })}

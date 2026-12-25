@@ -106,34 +106,32 @@ export function DisplayMenu() {
           A<small>a</small>
         </span>
       </button>
-      {open && (
-        <div ref={panel} id={id} className="display-panel" role="group" aria-label="Display settings">
-          <fieldset>
-            <legend>Text size</legend>
-            <div className="choice-row">
-              {TEXT_OPTIONS.map(([v, label]) => (
-                <label key={v} className={`choice ${prefs.text === v ? "on" : ""}`}>
-                  <input type="radio" name={`${id}-text`} checked={prefs.text === v} onChange={() => set({ text: v })} />
-                  <span className={`choice-sample text-${v}`}>{label}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Contrast</legend>
-            <div className="choice-row">
-              {CONTRAST_OPTIONS.map(([v, label]) => (
-                <label key={v} className={`choice ${prefs.contrast === v ? "on" : ""}`}>
-                  <input type="radio" name={`${id}-contrast`} checked={prefs.contrast === v} onChange={() => set({ contrast: v })} />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </div>
-            <p className="muted small">High contrast is easier to read outdoors in bright sun.</p>
-          </fieldset>
-          <p className="muted small">Saved on this device.</p>
-        </div>
-      )}
+      <div ref={panel} id={id} className="display-panel" role="group" aria-label="Display settings" hidden={!open}>
+        <fieldset>
+          <legend>Text size</legend>
+          <div className="choice-row">
+            {TEXT_OPTIONS.map(([v, label]) => (
+              <label key={v} className={`choice ${prefs.text === v ? "on" : ""}`}>
+                <input type="radio" name={`${id}-text`} checked={prefs.text === v} onChange={() => set({ text: v })} />
+                <span className={`choice-sample text-${v}`}>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Contrast</legend>
+          <div className="choice-row">
+            {CONTRAST_OPTIONS.map(([v, label]) => (
+              <label key={v} className={`choice ${prefs.contrast === v ? "on" : ""}`}>
+                <input type="radio" name={`${id}-contrast`} checked={prefs.contrast === v} onChange={() => set({ contrast: v })} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+          <p className="muted small">High contrast is easier to read outdoors in bright sun.</p>
+        </fieldset>
+        <p className="muted small">Saved on this device.</p>
+      </div>
     </div>
   );
 }

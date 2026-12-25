@@ -2,6 +2,7 @@ import { Link, useSearchParams } from "../nav";
 import { courtBlockLabel, eventCourtIds, startLabel } from "../engine/scheduler";
 import { useStore } from "../store";
 import { FollowEventButton } from "../ui/components";
+import { ShareBracketButton } from "../ui/ShareBracket";
 import { eventProgress, teamsOfPlayer, type EventStatus } from "../ui/helpers";
 
 const STATUS_LABEL: Record<EventStatus, string> = { live: "In progress", upcoming: "Not started", done: "Finished" };
@@ -46,7 +47,7 @@ export function EventsPage() {
         const teamCount = Object.values(state.teams).filter((t) => t.eventId === e.id).length;
         const followers = followedEventIds.get(e.id);
         return (
-          <li key={e.id} className="event-li">
+          <li key={e.id} className="event-li event-share-row">
             <FollowEventButton eventId={e.id} compact />
             <Link to={`/events/${e.id}`} className="event-row">
               <div className="event-row-main">
@@ -74,6 +75,7 @@ export function EventsPage() {
                 ›
               </span>
             </Link>
+            {prog.status === "live" && <ShareBracketButton eventId={e.id} compact />}
           </li>
         );
       })}

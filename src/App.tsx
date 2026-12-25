@@ -4,7 +4,7 @@ import { LeagueJoinPage, LeaguePage, LeaguesPage, NewLeaguePage } from "./pages/
 import { LegalLinks, PrivacyPage, PrizeRulesPage, TermsPage, TextTermsPage } from "./pages/LegalPages";
 import { cityState } from "./shared/address";
 import { pickRating } from "./ui/Ratings";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createBrowserRouter, Link as SiteLink, Outlet, RouterProvider, ScrollRestoration, useLocation as useRRLocation, useParams } from "react-router-dom";
 import { Link, Navigate, NavLink, TidContext, useLocation, useNavigate, useTid } from "./nav";
 import { SessionProvider, useSession } from "./session";
@@ -25,7 +25,7 @@ import { LandingPage } from "./pages/LandingPage";
 import { FindPage } from "./pages/FindPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { OrsPage } from "./pages/OrsPage";
-import { onJumpClick } from "./ui/jump";
+import { onJumpClick, prefersReducedMotion } from "./ui/jump";
 import { EventsPage } from "./pages/EventsPage";
 import { EventPage } from "./pages/EventPage";
 import { PlayerPage } from "./pages/PlayerPage";
@@ -147,10 +147,28 @@ function AccountMenu() {
 
 function Toasts() {
   const { toasts, dismissToast } = useSession();
+  const stack = useRef<HTMLDivElement>(null);
+  const places = useRef(new Map<Element, number>());
+  // When a message arrives or goes, the others slide to their new place instead of jumping.
+  useLayoutEffect(() => {
+    const box = stack.current;
+    if (!box) return;
+    const next = new Map<Element, number>();
+    const reduce = prefersReducedMotion();
+    for (const el of box.children as HTMLCollectionOf<HTMLElement>) {
+      const place = el.offsetTop - box.offsetHeight; // the stack is pinned to the bottom of the screen
+      next.set(el, place);
+      const was = places.current.get(el);
+      if (was === undefined || was === place || reduce) continue;
+      const midSlide = parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "0") || 0;
+      el.animate([{ translate: `0 ${was - place + midSlide}px` }, { translate: "0 0" }], { duration: 400, easing: "ease" });
+    }
+    places.current = next;
+  }, [toasts]);
   return (
-    <div className="toasts" role="status" aria-live="polite">
+    <div ref={stack} className="toasts" role="status" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} className="toast">
+        <div key={t.id} className={`toast ${t.leaving ? "leaving" : ""}`}>
           {t.href ? (
             <SiteLink to={t.href} onClick={() => dismissToast(t.id)}>
               {t.text}
@@ -189,7 +207,7 @@ function ScrollTabs({ children }: { children: React.ReactNode }) {
     const active = nav?.querySelector<HTMLElement>("a.active");
     if (!nav || !active) return;
     const { offsetLeft: l, offsetWidth: w } = active;
-    if (l < nav.scrollLeft || l + w > nav.scrollLeft + nav.clientWidth) nav.scrollTo({ left: l - (nav.clientWidth - w) / 2, behavior: "smooth" });
+    if (l < nav.scrollLeft || l + w > nav.scrollLeft + nav.clientWidth) nav.scrollTo({ left: l - (nav.clientWidth - w) / 2, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }, [pathname]);
   return (
     <nav ref={ref} className={`tabs${edges.left ? " fade-left" : ""}${edges.right ? " fade-right" : ""}`} aria-label="Main">
@@ -292,29 +310,27 @@ function SiteMenu({ owner, guide }: { owner: boolean; guide: boolean }) {
           )}
         </svg>
       </button>
-      {open && (
-        <div ref={panel} id="site-menu" className="site-menu-panel">
-          <SiteLink to="/tournaments" aria-current={current("/tournaments")}>
-            My tournaments
+      <div ref={panel} id="site-menu" className="site-menu-panel" hidden={!open}>
+        <SiteLink to="/tournaments" aria-current={current("/tournaments")}>
+          My tournaments
+        </SiteLink>
+        <SiteLink to="/find" aria-current={current("/find")}>
+          Find events
+        </SiteLink>
+        <SiteLink to="/leagues" aria-current={current("/leagues")}>
+          Leagues
+        </SiteLink>
+        {guide && (
+          <SiteLink to="/guide" aria-current={current("/guide")}>
+            Director guide
           </SiteLink>
-          <SiteLink to="/find" aria-current={current("/find")}>
-            Find events
+        )}
+        {owner && (
+          <SiteLink to="/admin" aria-current={current("/admin")}>
+            Users &amp; roles
           </SiteLink>
-          <SiteLink to="/leagues" aria-current={current("/leagues")}>
-            Leagues
-          </SiteLink>
-          {guide && (
-            <SiteLink to="/guide" aria-current={current("/guide")}>
-              Director guide
-            </SiteLink>
-          )}
-          {owner && (
-            <SiteLink to="/admin" aria-current={current("/admin")}>
-              Users &amp; roles
-            </SiteLink>
-          )}
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

@@ -1,4 +1,6 @@
+import { prefersReducedMotion } from "../ui/jump";
 import { EventPrizeLine } from "../ui/Prize";
+import { ShareBracketButton } from "../ui/ShareBracket";
 import { winnings as prizeWinnings } from "../shared/prize";
 import { formatMoney } from "../shared/api";
 import { Fragment, useEffect, useState } from "react";
@@ -26,7 +28,7 @@ export function EventPage() {
   useEffect(() => {
     if (!focusMatch) return;
     const el = document.getElementById(`match-${focusMatch}`);
-    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+    el?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }, [focusMatch, eventId]);
 
   if (!event) return <EmptyState>
@@ -86,7 +88,10 @@ export function EventPage() {
             {event.formatLabel} · {firstRules ? describeRules(firstRules) : ""} · {event.startsAt} · {prog.done}/{prog.total} played
           </p>
         </div>
-        <FollowEventButton eventId={event.id} />
+        <div className="row gap">
+          <ShareBracketButton eventId={event.id} />
+          <FollowEventButton eventId={event.id} />
+        </div>
       </div>
 
       {prog.status !== "done" && <EventScheduleBar eventId={event.id} />}

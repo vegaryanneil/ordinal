@@ -313,7 +313,6 @@ export function MatchCard({
             if (!actor) return "Sign in first.";
             const res = await perform({ type: "submitScore", matchId: v.def.id, games });
             if (!res.ok) return res.error;
-            setScoring(false);
             notify(actor.role === "director" ? `#${v.def.number} is final` : `#${v.def.number} sent to the other team to confirm`);
             return null;
           }}
@@ -345,6 +344,9 @@ function CourtPicker({ courts, onPick }: { courts: { id: Id; name: string; outsi
   );
 }
 
+/** How long the score box takes to close (matches .modal-backdrop.closing in styles.css). */
+const CLOSE_MS = 150;
+
 export function ScoreDialog({
   v,
   onClose,
@@ -365,8 +367,15 @@ export function ScoreDialog({
   const dialog = useRef<HTMLDivElement>(null);
   // Read on the first render, before the score field auto-focuses: this is the button that opened us.
   const opener = useRef(document.activeElement as HTMLElement | null);
-  const close = useRef(onClose);
-  close.current = onClose;
+  const [closing, setClosing] = useState(false);
+  const onCloseNow = useRef(onClose);
+  onCloseNow.current = onClose;
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const close = useRef(() => {
+    if (closeTimer.current) return;
+    setClosing(true);
+    closeTimer.current = setTimeout(() => onCloseNow.current(), CLOSE_MS);
+  });
   useEffect(() => {
     // Keep Tab inside the dialog, and put focus back where it was when it closes.
     const onKey = (e: KeyboardEvent) => {
@@ -406,7 +415,7 @@ export function ScoreDialog({
   const name = (t: Resolved) => (t && t !== BYE ? state.teams[t]?.name : "TBD");
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className={`modal-backdrop ${closing ? "closing" : ""}`} onClick={() => close.current()}>
       <div ref={dialog} className="modal" role="dialog" aria-modal="true" aria-labelledby="score-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="score-title">Score for #{v.def.number}</h2>
         <p className="muted small">{describeRules(rules)}</p>
@@ -414,7 +423,9 @@ export function ScoreDialog({
           onSubmit={async (e) => {
             e.preventDefault();
             setSaving(true);
-            setError(await onSubmit(games));
+            const problem = await onSubmit(games);
+            if (!problem) return close.current();
+            setError(problem);
             setSaving(false);
           }}
         >
@@ -459,7 +470,7 @@ export function ScoreDialog({
               {error ?? live}
             </p>}
           <div className="modal-actions">
-            <button type="button" className="btn ghost" onClick={onClose}>
+            <button type="button" className="btn ghost" onClick={() => close.current()}>
               Cancel
             </button>
             <button type="submit" className="btn primary" disabled={!games.length || saving}>

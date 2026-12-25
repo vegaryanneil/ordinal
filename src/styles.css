@@ -29,6 +29,8 @@
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
   --shadow-lg: 0 12px 32px rgba(16, 24, 40, 0.12);
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%234f5868' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E");
+  /* Motion. Enter and leave with --ease-out; plain colour changes use `ease`. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: light;
 }
 
@@ -520,8 +522,13 @@ main:focus {
   border-color: color-mix(in srgb, var(--accent) 88%, #000);
 }
 .btn {
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.16s var(--ease-out);
   box-shadow: var(--shadow);
+}
+/* Pressing a button gives a little, so a tap feels heard. */
+.btn:active:not(:disabled, select),
+.help-tip-btn:active {
+  transform: scale(0.97);
 }
 .btn.ghost {
   box-shadow: none;
@@ -1488,6 +1495,30 @@ button.link {
 .page-head .follow-btn {
   flex-shrink: 0;
 }
+/* A bracket in a list, with its share button beside it. */
+.event-share-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.event-share-row > .event-row {
+  flex: 1;
+  min-width: 0;
+}
+.share-btn,
+.share-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.share-icon {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--muted);
+}
 .follow-card > p {
   margin: 0;
 }
@@ -1650,7 +1681,7 @@ button.link {
   display: inline-block;
   width: 1em;
   color: var(--muted);
-  transition: transform 0.15s;
+  transition: transform 0.15s var(--ease-out);
 }
 .bracket-signup[open] > summary > span::before {
   transform: rotate(90deg);
@@ -1755,7 +1786,7 @@ details.tournament-section > summary .section-title::before {
   display: inline-block;
   width: 1em;
   color: var(--muted);
-  transition: transform 0.15s ease;
+  transition: transform 0.15s var(--ease-out);
 }
 details.tournament-section[open] > summary .section-title::before {
   transform: rotate(90deg);
@@ -2742,17 +2773,6 @@ html[data-contrast="high"] .card {
 }
 html[data-contrast="high"] .card {
   border-color: var(--border);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
 }
 
 /* ---- Aa menu ---- */
@@ -3955,10 +3975,12 @@ a.sponsor-face:hover {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  transition: transform 0.2s var(--ease-out);
 }
-.t-card-cover-link:hover .t-card-flyer {
-  transform: scale(1.02);
-  transition: transform 0.2s ease;
+@media (hover: hover) and (pointer: fine) {
+  .t-card-cover-link:hover .t-card-flyer {
+    transform: scale(1.02);
+  }
 }
 .t-card-plain {
   display: flex;
@@ -4152,6 +4174,9 @@ h3.reg-group-title {
   margin-top: 16px;
   text-align: center;
 }
+.auth-guest.first {
+  margin: 0 0 16px;
+}
 .auth-guest .btn {
   width: 100%;
 }
@@ -4326,7 +4351,7 @@ h3.reg-group-title {
   padding: 32px 16px;
   color: var(--muted);
   text-align: center;
-  animation: loading-in 0.3s ease-out 0.15s both; /* a quick load never flashes */
+  animation: loading-in 0.25s var(--ease-out) 0.15s both; /* a quick load never flashes */
 }
 .loading-inline {
   flex-direction: row;
@@ -4353,12 +4378,13 @@ h3.reg-group-title {
 .loading-ring {
   stroke-dasharray: 30 70;
   transform-origin: 226px 282px;
-  animation: loading-ring 1.1s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite;
+  animation: loading-ring 1s linear infinite;
 }
 .loading-ball {
   transform-box: fill-box;
   transform-origin: center bottom;
-  animation: loading-bounce 0.55s cubic-bezier(0.3, 0, 0.6, 1) infinite alternate;
+  /* Fast off the ground, slow at the top; `alternate` plays it backwards on the way down. */
+  animation: loading-bounce 0.45s cubic-bezier(0.5, 1, 0.89, 1) infinite alternate;
 }
 @keyframes loading-ring {
   from {
@@ -4384,11 +4410,6 @@ h3.reg-group-title {
   to {
     opacity: 1;
     transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .loading-ring {
-    stroke-dasharray: none;
   }
 }
 
@@ -4776,7 +4797,7 @@ td code {
   margin-bottom: 16px;
   background: var(--live-soft);
   border-color: color-mix(in srgb, var(--live) 40%, transparent);
-  animation: league-pop 0.35s ease-out;
+  animation: league-pop 0.4s var(--ease-out);
 }
 .league-welcome p {
   margin: 0;
@@ -4789,13 +4810,8 @@ td code {
 }
 @keyframes league-pop {
   from {
-    transform: translateY(-6px);
+    transform: translateY(-6px) scale(0.97);
     opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .league-welcome {
-    animation: none;
   }
 }
 .league-invite-card {
@@ -5247,7 +5263,7 @@ label a:not(.btn) {
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 6%, var(--surface)), var(--surface) 60%);
   border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
   box-shadow: var(--shadow);
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.2s var(--ease-out), border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .lp-steps li {
   padding: 20px;
@@ -5270,14 +5286,15 @@ label a:not(.btn) {
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 6%, var(--surface)), var(--surface) 60%);
   border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
   box-shadow: var(--shadow);
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.lp-org-feature:hover,
-.lp-steps li:hover,
-.lp-open-card:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  box-shadow: 0 10px 28px -14px color-mix(in srgb, var(--accent) 55%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .lp-org-feature:hover,
+  .lp-steps li:hover,
+  .lp-open-card:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+    box-shadow: 0 10px 28px -14px color-mix(in srgb, var(--accent) 55%, transparent);
+  }
 }
 .lp-org-feature.featured {
   grid-column: span 2;
@@ -5431,17 +5448,6 @@ label a:not(.btn) {
     grid-column: 1 / -1;
     grid-row: 2;
     white-space: normal;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lp-org-feature,
-  .lp-org-feature:hover,
-  .lp-steps li,
-  .lp-steps li:hover,
-  .lp-open-card,
-  .lp-open-card:hover {
-    transition: none;
-    transform: none;
   }
 }
 
@@ -5685,4 +5691,161 @@ label a:not(.btn) {
 }
 .league-fee-hint {
   font-weight: 400;
+}
+
+/* ---- Motion: things that open and close ----
+   These are transitions, not keyframes, so closing halfway through opening
+   turns around smoothly. Search results and tabs stay instant on purpose:
+   people use them constantly. */
+
+/* Menus and help tips grow out of the button that opened them. */
+.site-menu-panel,
+.display-panel,
+.help-tip-pop {
+  transform-origin: top right;
+  transition: opacity 0.15s var(--ease-out), transform 0.15s var(--ease-out), display 0.15s allow-discrete;
+}
+.site-menu-panel[hidden],
+.display-panel[hidden],
+.help-tip-pop[hidden] {
+  display: none;
+  opacity: 0;
+  transform: scale(0.95);
+  pointer-events: none;
+}
+@starting-style {
+  .site-menu-panel:not([hidden]),
+  .display-panel:not([hidden]),
+  .help-tip-pop:not([hidden]) {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+/* Score box. It leaves faster than it arrives; keep the close time in step with CLOSE_MS in ui/components.tsx. */
+.modal-backdrop {
+  transition: opacity 0.2s var(--ease-out);
+}
+.modal {
+  transition: transform 0.2s var(--ease-out);
+}
+.modal-backdrop.closing {
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: 0.15s;
+}
+.modal-backdrop.closing > .modal {
+  transform: scale(0.96);
+  transition-duration: 0.15s;
+}
+@starting-style {
+  .modal-backdrop {
+    opacity: 0;
+  }
+  .modal {
+    transform: scale(0.96);
+  }
+}
+
+/* Messages rise from the bottom edge and leave the same way (TOAST_LEAVE_MS in session.tsx). */
+.toast {
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+.toast.leaving {
+  opacity: 0;
+  transform: translateY(100%);
+  pointer-events: none;
+  transition-duration: 0.2s;
+}
+@starting-style {
+  .toast {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+/* Panels that appear in the page. */
+.pick-bar,
+.install-steps {
+  transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out);
+}
+@starting-style {
+  .pick-bar,
+  .install-steps {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* Opened sections fade in rather than popping. Closing is instant. */
+details::details-content {
+  opacity: 0;
+}
+details[open]::details-content {
+  opacity: 1;
+  transition: opacity 0.2s var(--ease-out);
+}
+
+/* Pickers: the colour change eases. */
+.choice,
+.form label.day-chip.day-chip,
+.form label.ampm-opt.ampm-opt,
+.form label.format-card,
+a.event-row,
+.league-card {
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+/* Reduced motion: nothing moves or loops, but fades and colour changes stay. Keep this block last. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+  .btn:active:not(:disabled, select),
+  .help-tip-btn:active,
+  .site-menu-panel[hidden],
+  .display-panel[hidden],
+  .help-tip-pop[hidden],
+  .modal-backdrop.closing > .modal,
+  .toast.leaving,
+  .t-card-cover-link:hover .t-card-flyer,
+  .lp-org-feature:hover,
+  .lp-steps li:hover,
+  .lp-open-card:hover {
+    transform: none;
+  }
+  .bracket-signup > summary > span::before,
+  details.tournament-section > summary .section-title::before {
+    transition: none;
+  }
+  .loading,
+  .league-welcome {
+    animation-name: fade-in;
+  }
+  .loading-ring,
+  .loading-ball,
+  .lp-live-dot {
+    animation: none;
+  }
+  .loading-ring {
+    stroke-dasharray: none;
+  }
+  @starting-style {
+    .site-menu-panel:not([hidden]),
+    .display-panel:not([hidden]),
+    .help-tip-pop:not([hidden]),
+    .modal,
+    .toast,
+    .pick-bar,
+    .install-steps {
+      transform: none;
+    }
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
 }

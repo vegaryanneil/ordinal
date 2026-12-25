@@ -687,7 +687,8 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   });
 
   // "Continue as a guest": read-only access without an account.
-  const guestLimiter = new AttemptLimiter(opts.limits?.guestsPerIp ?? 60, 60 * 60_000);
+  // Same ceiling as live connections: a shared bracket link can bring a whole venue's Wi-Fi at once.
+  const guestLimiter = new AttemptLimiter(opts.limits?.guestsPerIp ?? 300, 60 * 60_000);
   app.post("/api/auth/guest", (req: Req, res) => {
     if (req.user) return res.json({ ok: true });
     if (req.guest) return res.json({ ok: true });

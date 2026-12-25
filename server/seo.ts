@@ -154,7 +154,7 @@ export function renderPage(html: string, path: string, origin: string): { status
     `<meta property="og:site_name" content="${SITE_NAME}" />`,
     `<meta property="og:title" content="${esc(meta.title)}" />`,
     `<meta property="og:description" content="${esc(meta.description)}" />`,
-    `<meta property="og:url" content="${esc(meta.index ? url : origin + "/")}" />`,
+    `<meta property="og:url" content="${esc(meta.index || meta.shared ? url : origin + "/")}" />`,
     `<meta property="og:image" content="${origin}/og.png" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
