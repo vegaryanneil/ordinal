@@ -81,6 +81,8 @@ export interface Me {
   pendingApplications?: number;
   /** How this site sends email: "resend" (real), "outbox" (test inbox at /dev/mail) or null (off). */
   mail?: "resend" | "outbox" | null;
+  /** Can this site send texts? If not, sign-up doesn't ask people to agree to them. */
+  texts?: boolean;
 }
 
 export interface StateMessage {

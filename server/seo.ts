@@ -63,8 +63,8 @@ ${SITE_NAME} (${origin}) is a web app for running pickleball tournaments. It wor
 
 ## Who it's for
 
-- **Players** find tournaments, register and pay online, invite a partner, and get a phone alert when their match is called to a court.
-- **Tournament directors and clubs** set up divisions, take registrations and card payments, draw brackets, and let the courts call matches on their own on tournament day. Starting a club is free.
+- **Players** find tournaments, register online, invite a partner, and can turn on phone alerts for when their match is called to a court.
+- **Tournament directors and clubs** set up divisions, take registrations, draw brackets, and let the courts call matches on their own on tournament day. Starting a club is free.
 
 ## For players
 
@@ -90,7 +90,7 @@ ${HOST_STEPS.map((s, i) => `${i + 1}. **${s.title}**: ${s.body}`).join("\n")}
 
 ## Pages
 
-- [Home](${origin}/): what Ordinal does, for players and for organizers.
+- [Home](${origin}/): what Ordinal does, for players and for directors.
 - [Terms of Service](${origin}/terms)
 - [Privacy Policy](${origin}/privacy): players' phone numbers, gender and date of birth are private. Tournament directors see a player's email and phone only while that player is signed up for their event.
 - [Text Message Terms](${origin}/text-terms)
@@ -132,7 +132,7 @@ function crawlerBody(path: string, origin: string): string {
         `<p><strong>You run the tournament. Ordinal runs the courts.</strong> ${esc(SITE_DESCRIPTION)}</p>` +
         `<p><a href="/find">Find a tournament</a> · <a href="/host">Host a tournament</a> · <a href="/apply">Be a tournament director</a> · <a href="/signup">Create an account</a></p>` +
         `<h2>For players</h2>${items(PLAYER_FEATURES)}` +
-        `<h2>For organizers and clubs</h2>${items(DIRECTOR_FEATURES)}` +
+        `<h2>For directors and clubs</h2>${items(DIRECTOR_FEATURES)}` +
         `<h2>How to host a tournament</h2><ol>${HOST_STEPS.map((s) => `<li><strong>${esc(s.title)}.</strong> ${esc(s.body)}</li>`).join("")}</ol>` +
         `<p>Works on any phone; nothing to download. More for AI assistants at <a href="${esc(origin)}/llms.txt">/llms.txt</a>.</p>`,
     );
@@ -158,7 +158,7 @@ export function renderPage(html: string, path: string, origin: string): { status
     `<meta property="og:image" content="${origin}/og.png" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
-    `<meta property="og:image:alt" content="Ordinal: less waiting around, more pickleball." />`,
+    `<meta property="og:image:alt" content="Ordinal: you run the tournament, Ordinal runs the courts." />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     path === "/" ? structuredData(origin) : "",
   ]

@@ -442,6 +442,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     clubs: myClubs(db, req.user?.id),
     club: tid ? clubForTournament(db, tid) : null,
     mail: mail?.name ?? null,
+    texts: !!sms,
     ...(siteRoleOf(db, req.user?.id) === "owner" ? { pendingApplications: pendingCount(db) } : {}),
   });
 

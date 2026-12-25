@@ -60,6 +60,8 @@ interface Session {
   canCreate: boolean;
   /** How the site sends email (null = off). */
   mail: Me["mail"];
+  /** Can this site send texts? */
+  texts: boolean;
   login: (email: string, password: string) => Promise<PerformResult>;
   signup: (input: SignupInput) => Promise<PerformResult>;
   logout: () => Promise<void>;
@@ -83,6 +85,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [siteRole, setSiteRole] = useState<SiteRole>(null);
   const [runsEvents, setRunsEvents] = useState(false);
   const [mail, setMail] = useState<Me["mail"]>(null);
+  const [texts, setTexts] = useState(false);
   const [pendingApplications, setPendingApplications] = useState(0);
   const [clubs, setClubs] = useState<MyClub[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -111,6 +114,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSiteRole(data?.siteRole ?? null);
       setRunsEvents(!!data?.runsEvents);
       setMail(data?.mail ?? null);
+      setTexts(!!data?.texts);
       setPendingApplications(data?.pendingApplications ?? 0);
       setClubs(data?.clubs ?? []);
     } catch {
@@ -163,7 +167,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const canCreate = canCreateTournaments(siteRole) || clubs.some((c) => c.roles.includes("director"));
-  return <Ctx.Provider value={{ user, siteRole, pendingApplications, runsEvents, clubs, canCreate, mail, login, signup, logout, guest, continueAsGuest, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, siteRole, pendingApplications, runsEvents, clubs, canCreate, mail, texts, login, signup, logout, guest, continueAsGuest, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;
 }
 
 export function useSession(): Session {

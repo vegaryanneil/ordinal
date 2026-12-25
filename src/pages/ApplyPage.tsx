@@ -119,7 +119,7 @@ export function ApplyPage() {
       <section className="auth">
         <h1>Be a tournament director</h1>
         <p className="muted">
-          Create your account and apply in one step. It&apos;s free. Once you&apos;re approved, you can create tournaments for your club.
+          Bring your club&apos;s tournaments to Ordinal. Create your account and apply in one step. Applying is free. Once you&apos;re approved, you can create tournaments for your club.
         </p>
         <SignupForm returnTo="/apply" application={answers} submitLabel="Create account and apply">
           {questions}
@@ -131,7 +131,7 @@ export function ApplyPage() {
     <section className="auth">
       <h1>Be a tournament director</h1>
       <p className="muted">
-        Apply to be a Tournament Director. It&apos;s free. Once you&apos;re approved, you can create tournaments and leagues for your club, and give your helpers their roles.
+        Bring your club&apos;s tournaments to Ordinal. Applying is free. Once you&apos;re approved, you can create tournaments and leagues for your club, and give your helpers their roles.
       </p>
       {directs.length > 0 && (
         <p className="note">

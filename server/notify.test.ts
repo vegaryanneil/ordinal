@@ -152,6 +152,15 @@ describe("mobile number at sign-up", () => {
     expect((await signup("textsonly@example.test", { phone: "", textAlerts: true })).json.error).toMatch(/Add your mobile number/);
   });
 
+  it("the sign-up page is told whether this site can send texts", async () => {
+    expect((await new Client().req("GET", "/api/me")).json.texts).toBe(true);
+    const off = createServer(createApp(openDb(":memory:"), {}).app);
+    await new Promise<void>((r) => off.listen(0, "127.0.0.1", r));
+    const res = await fetch(`http://127.0.0.1:${(off.address() as AddressInfo).port}/api/me`);
+    expect((await res.json()).texts).toBe(false);
+    await new Promise((r) => off.close(r));
+  });
+
   it("asking for texts sends a code, and nothing else goes out until it's confirmed", async () => {
     const before = sms.sent.length;
     const r = await signup("eve@example.test", { phone: "(555) 301-0001", textAlerts: true });

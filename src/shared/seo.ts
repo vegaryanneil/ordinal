@@ -5,14 +5,14 @@
 export const SITE_NAME = "Ordinal";
 export const TAGLINE = "Pickleball tournament software";
 export const SITE_DESCRIPTION =
-  "Pickleball tournament software for players, directors and clubs: online registration and payments, brackets, automatic court calls with phone alerts, and live scores.";
+  "Run a pickleball tournament players remember. Online sign-ups, brackets, automatic court calls with phone alerts, and live scores.";
 
 // The landing page's feature lists. LandingPage renders these; the server repeats them as plain text for crawlers.
 export const PLAYER_FEATURES = [
   {
     icon: "bell",
     title: "Know when you're up",
-    body: "Get an alert on your phone with your court number as soon as your match is called. Sit in the shade, not by the desk.",
+    body: "Turn on alerts and your phone tells you your court number when your match is called. Sit in the shade, not by the desk.",
     tags: ["Phone alerts", "Court number"],
   },
   {
@@ -35,50 +35,50 @@ export const PLAYER_FEATURES = [
   },
 ];
 
-/** For organizers. The first is the landing page's featured card; tags are its highlights. */
+/** For tournament directors. The first is the landing page's featured card; tags are its highlights. */
 export const DIRECTOR_FEATURES = [
   {
     icon: "courts",
     title: "Courts that run themselves",
-    body: "When a court opens, Ordinal calls the next match and alerts the players. It skips anyone still playing or resting, so you can stop shouting names.",
+    body: "When a court opens, Ordinal calls the next match and alerts the players. It skips anyone still playing or resting. You shout fewer names, and fewer players ask when they're up.",
     tags: ["Automatic court calls", "Player alerts", "Courts per bracket"],
   },
   {
     icon: "bracket",
-    title: "The format you want",
-    body: "Run pools into playoffs, single or double elimination, or round robin. Seed by rating, then move teams up or down.",
+    title: "Brackets that feel fair",
+    body: "Run pools into playoffs, single or double elimination, or round robin. Seed by rating, then move teams up or down until it looks right.",
     tags: ["Pools to playoffs", "Double elimination", "Round robin"],
   },
   {
-    icon: "card",
-    title: "Sign-ups without the spreadsheet",
-    body: "Set your team limits, skill levels and ages once. Ordinal handles partner invites and waitlists, and card payments go to your club.",
-    tags: ["Skill and age rules", "Waitlists", "Card payments"],
+    icon: "partners",
+    title: "A strong first impression",
+    body: "Players sign up online, invite a partner and join the waitlist if it's full. You set the skill levels and ages once, and Ordinal checks them for you.",
+    tags: ["Skill and age rules", "Partner invites", "Waitlists"],
   },
   {
     icon: "clock",
     title: "Know when you'll finish",
-    body: "Play out the whole day before anyone arrives. Add a court or move a start time, and see when each bracket should end.",
+    body: "Play out the whole day before anyone arrives. Add a court or move a start time, and see when each bracket should end before you share the schedule.",
     tags: ["Finish-time forecast", "Try more courts"],
   },
   {
     icon: "check",
     title: "A calmer front desk",
-    body: "Check players in with one tap. They enter their own scores and the other team confirms, so you're not chasing score slips.",
+    body: "Check players in with one tap. They enter their own scores and the other team confirms, so you can greet people instead of chasing score slips.",
     tags: ["One-tap check-in", "Score confirmation", "Court board"],
   },
   {
     icon: "chart",
     title: "Numbers you can hand off",
-    body: "See sign-ups, money and payouts in one place. Your treasurer gets a spreadsheet, not a shoebox.",
+    body: "Show your club how the event did, with sign-ups, money and payouts in one place. Your treasurer gets a spreadsheet, not a shoebox.",
     tags: ["Live dashboard", "Spreadsheet export"],
   },
 ];
 
 export const HOST_STEPS = [
-  { title: "Apply to host", body: "It's free. Tell us about your club, and we'll set you up as its Tournament Director. Then add your helpers." },
+  { title: "Apply to be a director", body: "Applying is free. Tell us about your club, and we'll set you up as its Tournament Director. Then add your helpers." },
   { title: "Open sign-ups", body: "Pick your divisions, then share one link with your players." },
-  { title: "Run the day", body: "Draw the brackets and start. Ordinal calls the matches from there." },
+  { title: "Run the day", body: "Draw the brackets and start. Ordinal calls the matches from there, so you can be out with your players." },
 ];
 
 export interface PageMeta {

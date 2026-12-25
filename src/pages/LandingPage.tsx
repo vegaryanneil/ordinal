@@ -224,7 +224,7 @@ export function LandingPage() {
           </SiteLink>
           <nav className="lp-nav" aria-label="Main">
             <a href="#players" onClick={onJumpClick}>Players</a>
-            <a href="#organizers" onClick={onJumpClick}>Organizers</a>
+            <a href="#organizers" onClick={onJumpClick}>Directors</a>
             <DisplayMenu />
             {!signedIn && (
               <SiteLink to="/login" className="btn small ghost lp-signin">
@@ -250,8 +250,8 @@ export function LandingPage() {
               <p className="lp-eyebrow">Pickleball tournament software</p>
               <h1>You run the tournament. Ordinal runs the courts.</h1>
               <p className="lp-lede">
-                When a court opens, Ordinal calls the next match and alerts the players. It handles sign-ups, brackets and live scores too, so nobody
-                stands around asking who&apos;s next.
+                Players remember a well-run tournament. Ordinal calls each match, alerts the players and keeps the scores live, so you can give them a
+                day worth coming back for.
               </p>
               <div className="lp-ctas">
                 {/* Guests get the application first; "Host a tournament" would open the same page for them. */}
@@ -308,8 +308,8 @@ export function LandingPage() {
           </section>
 
           <section className="lp-section" id="organizers" aria-labelledby="lp-organizers">
-            <p className="lp-eyebrow">For organizers and clubs</p>
-            <h2 id="lp-organizers">Run the whole day from your phone.</h2>
+            <p className="lp-eyebrow">For directors and clubs</p>
+            <h2 id="lp-organizers">Run a tournament your players will talk about.</h2>
             <ul className="lp-org-features">
               {DIRECTOR_FEATURES.map((f, i) => (
                 <li key={f.title} className={`lp-org-feature${i === 0 ? " featured" : ""}`}>
@@ -341,8 +341,8 @@ export function LandingPage() {
               ))}
             </ol>
             <div className="lp-ctas">
-              <SiteLink to={HOST} className="btn primary">
-                Host a tournament
+              <SiteLink to={canCreate ? HOST : APPLY} className="btn primary">
+                {canCreate ? "Host a tournament" : "Be a tournament director"}
               </SiteLink>
               <SiteLink to={DEMO} className="btn">
                 Try the demo
@@ -351,7 +351,7 @@ export function LandingPage() {
           </section>
 
           <section className="lp-section lp-easy" aria-labelledby="lp-easy">
-            <h2 id="lp-easy">Made for bright courts and busy days</h2>
+            <h2 id="lp-easy">Easy for every player you invite</h2>
             <ul className="lp-org-features lp-easy-list">
               {[
                 { icon: "text", title: "Big text, one tap away.", body: "Left your glasses in the car? The Aa button makes everything larger." },
@@ -372,13 +372,13 @@ export function LandingPage() {
 
         <section className="lp-final" aria-labelledby="lp-final">
           <div className="lp-wrap">
-            <h2 id="lp-final">Make your next tournament the easy one.</h2>
+            <h2 id="lp-final">Your players are ready. Let&apos;s run a great one.</h2>
             <div className="lp-ctas">
-              <SiteLink to={APP} className="btn primary lp-cta">
-                Open Ordinal
+              <SiteLink to={canCreate ? HOST : APPLY} className="btn primary lp-cta">
+                {canCreate ? "Host a tournament" : "Be a tournament director"}
               </SiteLink>
-              <SiteLink to={signedIn ? HOST : "/signup"} className="btn lp-cta">
-                {signedIn ? "Host a tournament" : "Create an account"}
+              <SiteLink to={APP} className="btn lp-cta">
+                Open the app
               </SiteLink>
             </div>
           </div>

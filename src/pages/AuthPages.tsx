@@ -129,7 +129,7 @@ export function SignupForm({
   submitLabel?: string;
   children?: React.ReactNode;
 }) {
-  const { signup, notify } = useSession();
+  const { signup, notify, texts } = useSession();
   const navigate = useNavigate();
   // Came from a tournament page? Then a claim code can link this account to a player there.
   const tournamentId = /^\/t\/([^/?#]+)/.exec(returnTo)?.[1];
@@ -187,19 +187,23 @@ export function SignupForm({
         <input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(555) 123-4567" />
         <span className="muted small">You&apos;ll need one to sign up for events, so the tournament director can reach you.</span>
       </label>
-      <label className="toggle terms-agree small">
-        <input type="checkbox" checked={textAlerts && !!phone.trim()} disabled={!phone.trim()} onChange={(e) => setTextAlerts(e.target.checked)} />
-        <span>
-          <strong>Text me court calls and tournament updates.</strong> I agree to get automated texts from Ordinal Match Alerts at this number: when I&apos;m
-          called to a court, my match results and what&apos;s next, and waitlist spots for my team. Usually a few texts per match I play. Message and data
-          rates may apply. Reply STOP to opt out, HELP for help. Consent isn&apos;t a condition of any purchase. See the{" "}
-          <Link to={LEGAL_PATHS.texts} target="_blank">
-            Text Message Terms
-          </Link>
-          .
-        </span>
-      </label>
-      {textAlerts && phone.trim() && <p className="muted small">We&apos;ll text you a code to confirm your number. Enter it on your Account page to start texts.</p>}
+      {texts && (
+        <>
+          <label className="toggle terms-agree small">
+            <input type="checkbox" checked={textAlerts && !!phone.trim()} disabled={!phone.trim()} onChange={(e) => setTextAlerts(e.target.checked)} />
+            <span>
+              <strong>Text me court calls and tournament updates.</strong> I agree to get automated texts from Ordinal Match Alerts at this number: when I&apos;m
+              called to a court, my match results and what&apos;s next, and waitlist spots for my team. Usually a few texts per match I play. Message and data
+              rates may apply. Reply STOP to opt out, HELP for help. Consent isn&apos;t a condition of any purchase. See the{" "}
+              <Link to={LEGAL_PATHS.texts} target="_blank">
+                Text Message Terms
+              </Link>
+              .
+            </span>
+          </label>
+          {textAlerts && phone.trim() && <p className="muted small">We&apos;ll text you a code to confirm your number. Enter it on your Account page to start texts.</p>}
+        </>
+      )}
       {tournamentId && <label>
         Player claim code (optional)
         <input value={form.claimCode} onChange={set("claimCode")} placeholder="e.g. K7QM-3XPD" autoCapitalize="characters" />
