@@ -1,12 +1,11 @@
 import { Loading } from "../ui/Loading";
 import { emptyAddress } from "../shared/address";
 import { timeZoneOf } from "../shared/timezones";
-import { CLUB_ROLE_LABELS } from "../shared/clubs";
 import { useEffect, useState } from "react";
 import { useNavigate as useSiteNavigate } from "react-router-dom";
 import { Link, useNavigate } from "../nav";
 import type { DirectorEntry, StaffRole, TournamentInput } from "../shared/api";
-import { ROLE_LABELS } from "../shared/permissions";
+import { ROLE_LABELS, roleNames } from "../shared/permissions";
 import { api, useStore } from "../store";
 import { EmptyState } from "../ui/components";
 import { TournamentFields } from "./TournamentsPage";
@@ -38,6 +37,8 @@ export function TournamentSettingsPage() {
   const canView = can("staff.view");
   const canEdit = can("tournament.edit");
   // Which staff roles this viewer may hand out or take away.
+  // A club's tournament is staffed from the club page instead; staff added here before that can still be removed.
+  const canAdd = (r: StaffRole) => !me.club && canAssign(r);
   const canAssign = (r: StaffRole) => can(r === "director" ? "staff.directors" : "staff.coDirectors");
 
   useEffect(() => {
@@ -64,7 +65,7 @@ export function TournamentSettingsPage() {
           ‹ Director
         </Link>
       </div>
-      {role && <p className="muted small">Your role here: {ROLE_LABELS[role]}</p>}
+      {role && <p className="muted small">Your role here: {roleNames(me.roles)}</p>}
 
       <form
         className="card form"
@@ -93,10 +94,19 @@ export function TournamentSettingsPage() {
 
       <h2 className="section-title">Staff</h2>
       <div className="card form">
-        <p className="muted small">
-          <strong>Tournament Directors</strong> control everything here, like fees, refunds and helpers. Only the site owner can add or remove
-          them. <strong>Co-Tournament Directors</strong> run game day: scores, courts, brackets and check-in.
-        </p>
+        {me.club ? (
+          <p className="muted small">
+            Staff come from {me.club.name}. A Tournament Director can add people and pick their roles on the club&apos;s page.{" "}
+            <Link to={`/clubs/${me.club.slug}`} className="btn small ghost">
+              Open the club&apos;s page
+            </Link>
+          </p>
+        ) : (
+          <p className="muted small">
+            <strong>Tournament Directors</strong> control everything here, like fees, refunds and helpers. Only the site owner can add or remove
+            them. <strong>Co-Tournament Directors</strong> run game day: scores, courts, brackets and check-in.
+          </p>
+        )}
         {directors === null ? (
           <Loading inline label="Loading directors…" />
         ) : (
@@ -109,17 +119,17 @@ export function TournamentSettingsPage() {
                   <span>
                     <strong>{d.name}</strong> <span className="muted small">{d.email}</span>
                     {self && <span className="muted small"> (you)</span>}
-                    <br />
-                    <span className="pill">{ROLE_LABELS[d.role]}</span>
-                    {d.clubRole && me.club && (
-                      <span className="muted small">
-                        {" "}
-                        · {CLUB_ROLE_LABELS[d.clubRole]} of <Link to={`/clubs/${me.club.slug}`}>{me.club.name}</Link>
-                      </span>
-                    )}
+                    <span className="role-pills">
+                      {d.roles.map((r) => (
+                        <span key={r} className="pill">
+                          {ROLE_LABELS[r]}
+                        </span>
+                      ))}
+                    </span>
+                    {me.club && !d.viaClub && <span className="muted small">Added to this tournament only</span>}
                   </span>
                   <span className="row gap">
-                    {can("staff.directors") && !lastLead && !d.clubRole && (
+                    {can("staff.directors") && !me.club && !lastLead && (
                       <select
                         className="staff-role-select"
                         aria-label={`Role for ${d.name}`}
@@ -132,7 +142,7 @@ export function TournamentSettingsPage() {
                         <option value="co_director">{ROLE_LABELS.co_director}</option>
                       </select>
                     )}
-                    {canAssign(d.role) && !lastLead && !d.clubRole && (
+                    {canAssign(d.role) && !lastLead && !d.viaClub && (
                       <button
                         type="button"
                         className="btn small ghost danger"
@@ -154,7 +164,7 @@ export function TournamentSettingsPage() {
             })}
           </ul>
         )}
-        {(canAssign("co_director") || canAssign("director")) && (
+        {(canAdd("co_director") || canAdd("director")) && (
           <>
             <form
               className="row add-director"

@@ -339,7 +339,7 @@ export function PrivacyPage() {
             <strong>Sign-ups:</strong> the divisions you enter, your partner, whether you&apos;ve paid, and your place on any waitlist.
           </li>
           <li>
-            <strong>Organizers and clubs:</strong> details about your events and club, like flyers, logos and sponsor images. Also the staff you add, and
+            <strong>Organizers and clubs:</strong> details about your events and club, like flyers, logos and sponsor images. Also your application to be a Tournament Director, the staff you add and their roles, and
             the players you list in an event (usually just names).
           </li>
           <li>

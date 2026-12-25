@@ -6,7 +6,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import type { IncomingMessage, Server } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import type { TournamentState } from "../src/engine/types";
-import { SERVICE_FEE_CENTS, type Me, type Permission, type PublicUser, type StateMessage } from "../src/shared/api";
+import { SERVICE_FEE_CENTS, type DirectorApplication, type Me, type Permission, type PublicUser, type StateMessage } from "../src/shared/api";
 import {
   AttemptLimiter,
   consumeEmailToken,
@@ -44,10 +44,11 @@ import {
   myClubs,
   pendingInvitesFor,
   removeMember,
-  setMemberRole,
+  setMemberRoles,
   updateClub,
 } from "./clubs";
-import { CLUB_ROLE_LABELS } from "../src/shared/clubs";
+import { applyToDirect, clubChoices, decideApplication, myApplication, ownerAddresses, pendingApplications, pendingCount, readApplication, withdrawApplication } from "./applications";
+import { clubRoleNames } from "../src/shared/clubs";
 import type { DB } from "./db";
 import { listNoShows, trackNoShows } from "./noShows";
 import { checkInUndrawn, mySelfCheckIns, selfCheckIn, staffCode } from "./selfCheckin";
@@ -72,6 +73,7 @@ import {
   listUsers,
   requirePerm,
   roleIn,
+  rolesIn,
   setSiteRole,
   siteRoleOf,
   audit,
@@ -283,6 +285,7 @@ const OPEN_API: RegExp[] = [
   /^\/api\/auth\//,
   /^\/api\/me$/,
   /^\/api\/landing$/,
+  /^\/api\/applications\/clubs$/, // club names, for the application form new people fill in
   /^\/api\/dev\//,
   /^\/api\/invites\/[^/]+$/,
   /^\/api\/club-invites\/[^/]+$/,
@@ -432,12 +435,14 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     user: req.user ?? null,
     siteRole: siteRoleOf(db, req.user?.id),
     role: tid ? roleIn(db, tid, req.user?.id) : null,
+    roles: tid ? rolesIn(db, tid, req.user?.id) : [],
     isDirector: !!tid && isDirector(db, tid, req.user?.id),
     runsEvents: runsEvents(db, req.user?.id),
     playerId: linkedPlayerId(db, tid, req.user?.id),
     clubs: myClubs(db, req.user?.id),
     club: tid ? clubForTournament(db, tid) : null,
     mail: mail?.name ?? null,
+    ...(siteRoleOf(db, req.user?.id) === "owner" ? { pendingApplications: pendingCount(db) } : {}),
   });
 
   const sendVerifyEmail = (req: Request, user: PublicUser) => {
@@ -447,9 +452,28 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   };
   const emailLimiter = new AttemptLimiter(5, 60 * 60_000);
 
+  // ---- Tournament Director applications ----
+  /** Tells the site's owners someone applied. Waits until the person has confirmed their email. */
+  const tellOwners = (req: Request, name: string, a: DirectorApplication) => {
+    if (mail) for (const to of ownerAddresses(db)) sendQuietly(mail, emails.directorApplication(to, { name, club: a.clubName, isNew: !a.club, about: a.about, url: `${baseUrl(req)}/admin` }));
+  };
+  const sendApplication = (req: Request, u: PublicUser, input: unknown) => {
+    const a = applyToDirect(db, u.id, input);
+    audit(db, "", u.id, { type: "applyToDirect", id: a.id, club: a.clubName }, null);
+    if (isEmailVerified(db, u.id)) tellOwners(req, u.name, a);
+    return a;
+  };
+  const confirmEmail = (req: Request, userId: string) => {
+    const already = isEmailVerified(db, userId);
+    markEmailVerified(db, userId);
+    const a = already ? null : myApplication(db, userId);
+    if (a?.status !== "pending") return;
+    tellOwners(req, (db.prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string }).name, a);
+  };
+
   // ---- Auth ----
   app.post("/api/auth/signup", async (req: Req, res) => {
-    const { email = "", name = "", password = "", claimCode, tournamentId, acceptTerms, gender, phone, textAlerts } = req.body ?? {};
+    const { email = "", name = "", password = "", claimCode, tournamentId, acceptTerms, gender, phone, textAlerts, application } = req.body ?? {};
     if (gender != null && gender !== "" && gender !== "male" && gender !== "female") return res.status(400).json({ ok: false, error: "Choose male, female or prefer not to say." });
     if (![email, name, password].every((v) => typeof v === "string")) return res.status(400).json({ ok: false, error: "Invalid request." });
     if (acceptTerms !== true) return res.status(400).json({ ok: false, error: "Tick the box to agree to the Terms of Service and Privacy Policy." });
@@ -463,6 +487,13 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     if (/@courtside\.test$/i.test(email.trim())) return res.status(400).json({ ok: false, error: "That email domain is reserved for the demo. Use your own email." });
     const phoneErr = signupPhoneProblem(phone, textAlerts);
     if (phoneErr) return res.status(400).json({ ok: false, error: phoneErr });
+    if (application != null) {
+      try {
+        readApplication(db, application);
+      } catch (e) {
+        return fail(res, e);
+      }
+    }
     if (findUserByEmail(db, email)) return res.status(409).json({ ok: false, error: "An account with that email already exists. Sign in instead." });
     const user = await createUser(db, email, name, password);
     db.prepare("UPDATE users SET terms_version = ?, terms_accepted_at = ?, gender = ? WHERE id = ?").run(TERMS_VERSION, Date.now(), gender || null, user.id);
@@ -481,6 +512,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     const { token, maxAgeMs } = createSession(db, user.id);
     setSessionCookie(res, token, maxAgeMs);
     sendVerifyEmail(req, user);
+    if (application != null) sendApplication(req, user, application);
     res.json({ ok: true, user, claimError });
   });
 
@@ -517,7 +549,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.post("/api/auth/verify", (req: Req, res) => {
     const t = consumeEmailToken(db, req.body?.token, "verify");
     if (!t) return res.status(400).json({ ok: false, error: "This link has expired or was already used. Sign in and send a new one from your account page." });
-    markEmailVerified(db, t.userId);
+    confirmEmail(req, t.userId);
     if (ownerEmails.length) applyOwnerEmails(db, ownerEmails); // a confirmed owner address gets its role now
     res.json({ ok: true, email: t.email });
   });
@@ -551,7 +583,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     const t = consumeEmailToken(db, token, "reset");
     if (!t) return res.status(400).json({ ok: false, error: "This reset link has expired or was already used. Ask for a new one." });
     await setPassword(db, t.userId, password); // also signs out every other device
-    markEmailVerified(db, t.userId); // the link proves they read this inbox
+    confirmEmail(req, t.userId); // the link proves they read this inbox
     if (ownerEmails.length) applyOwnerEmails(db, ownerEmails);
     deleteSession(db, req.sessionToken); // whoever was signed in on this browser before is signed out
     const s = createSession(db, t.userId);
@@ -905,6 +937,32 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     }
   });
 
+  app.get("/api/admin/applications", (req: Req, res) => {
+    if (!ownerOnly(req, res)) return;
+    res.json({ ok: true, applications: pendingApplications(db, req.user!.id, !!mail), clubs: clubChoices(db) });
+  });
+  app.post("/api/admin/applications/:id", (req: Req, res) => {
+    if (!ownerOnly(req, res)) return;
+    try {
+      const { application: a, user } = decideApplication(db, req.user!.id, req.params.id, req.body, !!mail);
+      audit(db, "", req.user!.id, { type: "decideApplication", id: a.id, userId: user.id, status: a.status, club: a.club?.slug ?? null }, null);
+      if (mail)
+        sendQuietly(
+          mail,
+          emails.applicationAnswer(user.email, {
+            name: user.name,
+            club: a.clubName,
+            approved: a.status === "approved",
+            note: a.note,
+            url: a.status === "approved" && a.club ? `${baseUrl(req)}/clubs/${a.club.slug}` : `${baseUrl(req)}/apply`,
+          }),
+        );
+      res.json({ ok: true, applications: pendingApplications(db, req.user!.id, !!mail), clubs: clubChoices(db) });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+
   // ---- Clubs (organizations) ----
   const clubLimiter = new AttemptLimiter(5, 60 * 60_000);
   const inviteLimiter = new AttemptLimiter(30, 60 * 60_000);
@@ -918,16 +976,31 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     }
   };
 
+  // Applying to be a Tournament Director; the site owner answers above. New people apply as they sign up (/api/auth/signup).
+  app.get("/api/applications/clubs", (_req, res) => {
+    res.json({ ok: true, clubs: clubChoices(db) });
+  });
+  app.get("/api/applications/mine", signedIn((_req, u) => ({ application: myApplication(db, u.id), clubs: clubChoices(db) })));
+  app.post(
+    "/api/applications",
+    signedIn((req, u) => ({ application: sendApplication(req, u, req.body) })),
+  );
+  app.delete("/api/applications/mine", signedIn((_req, u) => (withdrawApplication(db, u.id), { application: myApplication(db, u.id) })));
+
   app.get("/api/clubs/mine", signedIn((_req, u) => ({ clubs: myClubs(db, u.id), invites: pendingInvitesFor(db, u.email) })));
   app.post(
     "/api/clubs",
     signedIn((req, u) => {
+      // Everyone else applies first (/apply), and the owner's yes starts the club.
+      if (siteRoleOf(db, u.id) !== "owner") throw new HttpError(403, "Apply to be a Tournament Director first. Your club starts once you're approved.");
       if (!clubLimiter.allow(u.id)) throw new HttpError(429, "Too many new clubs. Try again later.");
       const club = createClub(db, u.id, req.body);
       audit(db, "", u.id, { type: "createClub", slug: club.slug }, null);
       return { club };
     }),
   );
+  /** Writes a change that already went through to the audit log, and passes its result along. */
+  const audited = <T,>(u: PublicUser, action: unknown, result: T): T => (audit(db, "", u.id, action, null), result);
   app.get("/api/clubs/:slug", (req: Req, res) => {
     try {
       const club = clubDetail(db, req.params.slug, req.user?.id);
@@ -938,16 +1011,16 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     }
   });
   app.put("/api/clubs/:slug", signedIn((req, u) => ({ club: updateClub(db, req.params.slug, u.id, req.body) })));
-  app.put("/api/clubs/:slug/members/:userId", signedIn((req, u) => ({ members: setMemberRole(db, req.params.slug, u.id, req.params.userId, req.body?.role) })));
-  app.delete("/api/clubs/:slug/members/:userId", signedIn((req, u) => ({ members: removeMember(db, req.params.slug, u.id, req.params.userId) })));
+  app.put("/api/clubs/:slug/members/:userId", signedIn((req, u) => ({ members: audited(u, { type: "setMemberRoles", slug: req.params.slug, userId: req.params.userId, roles: req.body?.roles }, setMemberRoles(db, req.params.slug, u.id, req.params.userId, req.body?.roles)) })));
+  app.delete("/api/clubs/:slug/members/:userId", signedIn((req, u) => ({ members: audited(u, { type: "removeMember", slug: req.params.slug, userId: req.params.userId }, removeMember(db, req.params.slug, u.id, req.params.userId)) })));
   app.post(
     "/api/clubs/:slug/invites",
     signedIn((req, u) => {
       if (!inviteLimiter.allow(u.id)) throw new HttpError(429, "Too many invites. Try again later.");
-      const inv = inviteToClub(db, req.params.slug, u.id, req.body?.email, req.body?.role);
+      const inv = inviteToClub(db, req.params.slug, u.id, req.body?.email, req.body?.roles);
       const url = `${baseUrl(req)}/clubs/join/${inv.token}`;
-      if (mail) sendQuietly(mail, emails.clubInvite(inv.email, { inviter: inv.inviter, club: inv.club.name, role: CLUB_ROLE_LABELS[inv.role], url }));
-      audit(db, "", u.id, { type: "inviteToClub", slug: inv.club.slug, email: inv.email, role: inv.role }, null);
+      if (mail) sendQuietly(mail, emails.clubInvite(inv.email, { inviter: inv.inviter, club: inv.club.name, role: clubRoleNames(inv.roles), url }));
+      audit(db, "", u.id, { type: "inviteToClub", slug: inv.club.slug, email: inv.email, roles: inv.roles }, null);
       // Without email, admins copy the link themselves.
       return { invites: inv.invites, link: mail ? null : url };
     }),

@@ -6,12 +6,12 @@ import { useStore } from "../store";
 import { MatchCard, minutesAgo } from "../ui/components";
 
 export function CourtsPage() {
-  const { state, resolver, viewer, perform, now, notify } = useStore();
+  const { state, resolver, can, perform, now, notify } = useStore();
   const venue = useVenueTime();
   const [params] = useSearchParams();
   const tv = params.get("tv") === "1";
-  const isDirector = viewer.role === "director";
-  // Court board: directors drag matches between courts and the queue (or tap "Move", then a court).
+  const isDirector = can("courts");
+  // Court board: directors and scorekeepers drag matches between courts and the queue (or tap "Move", then a court).
   const board = isDirector && !tv;
   const [dragging, setDragging] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);

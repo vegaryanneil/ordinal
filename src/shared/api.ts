@@ -64,9 +64,11 @@ export interface Me {
   guest?: boolean;
   /** Site-wide role (owner / may create tournaments). */
   siteRole: SiteRole;
-  /** Role in the current tournament (owner = site owner). */
+  /** Their strongest role in the current tournament (owner = site owner). */
   role: TournamentRole;
-  /** Any staff role here (owner, director or co-director): runs the day. */
+  /** Every role they hold in the current tournament; what they can do adds up. */
+  roles: Exclude<TournamentRole, null>[];
+  /** Owner, director or co-director here: runs the whole day. */
   isDirector: boolean;
   /** Runs events anywhere: site owner or Tournament Director, any club role, or staff of any tournament. Shows the director guide. */
   runsEvents?: boolean;
@@ -75,6 +77,8 @@ export interface Me {
   clubs?: MyClub[];
   /** The club hosting the current tournament (for its branding). */
   club?: ClubBrand | null;
+  /** Site owners only: Tournament Director applications waiting for an answer. */
+  pendingApplications?: number;
   /** How this site sends email: "resend" (real), "outbox" (test inbox at /dev/mail) or null (off). */
   mail?: "resend" | "outbox" | null;
 }
@@ -261,9 +265,11 @@ export interface DirectorEntry {
   userId: Id;
   name: string;
   email: string;
+  /** Their strongest role here. */
   role: StaffRole;
-  /** Set when the role comes from the hosting club (managed on the club page, not here). */
-  clubRole?: ClubRole;
+  roles: StaffRole[];
+  /** Their roles come from the hosting club (managed on the club page, not here). */
+  viaClub?: boolean;
 }
 
 /** A user as the site owner sees them. */
@@ -273,6 +279,7 @@ export interface AdminUser {
   email: string;
   siteRole: SiteRole;
   createdAt: number;
+  clubs: { slug: string; name: string; roles: ClubRole[] }[];
   tournaments: { id: Id; name: string; role: Exclude<TournamentRole, "owner" | null> }[];
 }
 
@@ -487,37 +494,67 @@ export interface ClubBrand {
 }
 
 export interface MyClub extends ClubBrand {
-  role: ClubRole;
+  roles: ClubRole[];
 }
 
 export interface ClubMember {
   userId: Id;
   name: string;
   email: string;
-  role: ClubRole;
+  roles: ClubRole[];
 }
 
 export interface ClubInviteInfo {
   id: Id;
   email: string;
-  role: ClubRole;
+  roles: ClubRole[];
   expiresAt: number;
 }
 
 export interface PendingClubInvite {
   id: Id;
-  role: ClubRole;
+  roles: ClubRole[];
   club: ClubBrand;
 }
 
 export interface ClubDetail extends ClubBrand {
-  /** The signed-in user's role here, or null. */
-  myRole: ClubRole | null;
+  /** The signed-in user's roles here (empty if not a member). */
+  myRoles: ClubRole[];
+  /** Which roles the viewer may give members (empty = none). */
+  assignable: ClubRole[];
   tournaments: TournamentSummary[];
-  /** Members only. */
+  /** Members only. Everyone for the people who run the club; just yourself for other members. */
   members: ClubMember[] | null;
-  /** Admins only: invites not yet accepted. */
+  /** For those who can give roles: invites not yet accepted. */
   invites: ClubInviteInfo[] | null;
+}
+
+// ---- Tournament Director applications ----
+
+export type ApplicationStatus = "pending" | "approved" | "declined";
+
+/** Someone asking to run tournaments, for a new club or one that's already here. */
+export interface DirectorApplication {
+  id: Id;
+  /** The existing club they want to direct, or null for a new one. */
+  club: ClubBrand | null;
+  /** The club's name (what they typed, for a new one). */
+  clubName: string;
+  about: string;
+  status: ApplicationStatus;
+  /** What the site owner wrote when answering. */
+  note: string;
+  createdAt: number;
+  decidedAt: number | null;
+}
+
+/** An application as the site owner sees it. */
+export interface AdminApplication extends DirectorApplication {
+  user: { id: Id; name: string; email: string };
+  /** They've confirmed their email address (or this site doesn't send email). Needed before a yes. */
+  emailConfirmed: boolean;
+  /** Tournament Directors the existing club already has. */
+  directors: string[];
 }
 
 // ---- Club payouts (Stripe Connect) ----

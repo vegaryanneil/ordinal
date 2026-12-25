@@ -89,7 +89,7 @@ export function CheckInPage() {
       <div className="page-head">
         <h1>Check-in</h1>
         <Link to="/director" className="small">
-          ‹ Director
+          ‹ {can("brackets.create") ? "Director" : "Game day"}
         </Link>
       </div>
 
@@ -102,9 +102,11 @@ export function CheckInPage() {
                 ? "Post it at the desk. Players tap Check in on their tournament page and type it in. Everyone uses the same code. Each day there's a new code, and everyone checks in again."
                 : `A 5-digit code shows here on days with play${today.nextDay ? `. The next one is ${formatDateRange(today.nextDay)}` : ""}.`}
             </p>
-            <Link to="/director/start-times" className="btn small">
-              Set start times
-            </Link>
+            {can("brackets.create") && (
+              <Link to="/director/start-times" className="btn small">
+                Set start times
+              </Link>
+            )}
           </div>
           {today.code && <output aria-label={`Code ${today.code.split("").join(" ")}`}>{today.code}</output>}
         </div>
@@ -245,7 +247,7 @@ export function CheckInPage() {
         </ul>
       )}
 
-      {here > 0 && (
+      {here > 0 && can("checkin.reset") && (
         <p>
           <button
             type="button"

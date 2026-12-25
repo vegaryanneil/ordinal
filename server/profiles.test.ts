@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { achievementsFor, bracketKind, isTripleCrown, medalCounts } from "../src/shared/achievements";
 import { createApp } from "./app";
 import { createUser, findUserByEmail, markEmailVerified } from "./auth";
+import { createClub } from "./clubs";
 import { openDb, type DB } from "./db";
 import { announceRegistration, discoverEvents, listClubs, setFollowClub } from "./discovery";
 import { OutboxMailer } from "./mail";
@@ -182,7 +183,7 @@ describe("profile and follow routes", () => {
     base = `http://localhost:${(server.address() as AddressInfo).port}`;
     await req("ann", "POST", "/api/auth/login", { email: "ann@example.test", password: PW });
     await req("bob", "POST", "/api/auth/login", { email: "bob@example.test", password: PW });
-    await req("ann", "POST", "/api/clubs", { name: "Harbor Paddle", color: "#0f766e" });
+    createClub(db, annId, { name: "Harbor Paddle", color: "#0f766e" });
   });
   afterAll(() => server.close());
 

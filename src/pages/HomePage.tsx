@@ -8,7 +8,7 @@ import { MatchCard, formatMinutes } from "../ui/components";
 import { eventProgress, playerMatches, sortForPlayer } from "../ui/helpers";
 
 export function HomePage() {
-  const { tid, state, resolver, viewer, following, now, me: account } = useStore();
+  const { tid, state, resolver, viewer, can, following, now, me: account } = useStore();
   // Reload when the desk checks this player in (or clears it), or a start time moves.
   const myself = account.playerId ? state.players[account.playerId] : undefined;
   const checkIns = useSelfCheckIns(`${myself?.checkedInAt ?? ""}|${state.startDate}|${state.events.map((e) => e.callFrom ?? "").join()}`);
@@ -61,9 +61,9 @@ export function HomePage() {
         </div>
       )}
 
-      {viewer.role === "director" && needsAttention.length > 0 && (
+      {can("scores.any") && needsAttention.length > 0 && (
         <Link to="/director" className="card alert">
-          {needsAttention.length} match{needsAttention.length > 1 ? "es need" : " needs"} a director: disputes or corrected scores ›
+          {needsAttention.length} match{needsAttention.length > 1 ? "es need" : " needs"} staff: disputes or corrected scores ›
         </Link>
       )}
 

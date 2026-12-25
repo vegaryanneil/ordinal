@@ -5,6 +5,7 @@ import type { LeagueDetail } from "../src/shared/league";
 import { deletionBlockers } from "./accountDeletion";
 import { createApp } from "./app";
 import { createUser } from "./auth";
+import { createClub } from "./clubs";
 import { openDb, type DB } from "./db";
 import { OutboxMailer } from "./mail";
 import { TestProvider, type CheckoutRequest, type RefundOptions } from "./payments";
@@ -54,7 +55,7 @@ beforeAll(async () => {
     };
     expect((await c[n]("POST", "/api/auth/login", { email: `${n}@example.test`, password: PW })).ok).toBe(true);
   }
-  expect((await c.org("POST", "/api/clubs", { name: "River Club", color: "#0f766e" })).ok).toBe(true);
+  createClub(db, ids.org, { name: "River Club", color: "#0f766e" });
 });
 afterAll(() => server.close());
 

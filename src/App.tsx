@@ -18,6 +18,7 @@ import { LogoMark, Wordmark } from "./ui/Logo";
 import { NewTournamentPage, SiteAccountPage, TournamentsPage } from "./pages/TournamentsPage";
 import { TournamentSettingsPage } from "./pages/TournamentSettingsPage";
 import { AdminPage } from "./pages/AdminPage";
+import { ApplyPage } from "./pages/ApplyPage";
 import { ROLE_LABELS } from "./shared/permissions";
 import { AccountPage, DevMailPage, ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage, VerifyEmailBanner, VerifyEmailPage } from "./pages/AuthPages";
 import { HomePage } from "./pages/HomePage";
@@ -135,7 +136,7 @@ function AccountMenu() {
         // Your name opens your player profile; its Account button comes back to this tournament's account page (claim codes, your role here).
         <SiteLink to="/u/me" state={{ accountPath: tid ? `/t/${encodeURIComponent(tid)}/account` : "/account" }} className="btn small ghost" title="Your player profile">
           {me.user.name.split(" ")[0]}
-          {me.role && me.role !== "player" ? ` · ${me.role === "co_director" ? "Co-Director" : ROLE_LABELS[me.role]}` : ""}
+          {me.role && me.role !== "player" ? ` · ${me.role === "co_director" ? "Co-Director" : me.roles.includes("checkin_desk") && me.roles.includes("scorekeeper") ? "Staff" : ROLE_LABELS[me.role]}` : ""}
         </SiteLink>
       ) : (
         <Link to="/login" state={{ from: location.pathname + location.search }} className="btn small primary">
@@ -218,7 +219,7 @@ function ScrollTabs({ children }: { children: React.ReactNode }) {
 }
 
 function TournamentLayout() {
-  const { state, viewer, me } = useStore();
+  const { state, can, me } = useStore();
   useEffect(() => {
     if (state.name) document.title = `${state.name} · Ordinal`;
   }, [state.name]);
@@ -258,7 +259,7 @@ function TournamentLayout() {
             <NavLink to="/following">Following</NavLink>
             <NavLink to="/courts">Courts</NavLink>
             <NavLink to="/register">Register</NavLink>
-            {viewer.role === "director" && <NavLink to="/director">Director</NavLink>}
+            {(can("checkin") || can("scores.any")) && <NavLink to="/director">{can("brackets.create") ? "Director" : "Game day"}</NavLink>}
           </ScrollTabs>
           <GlobalSearch />
         </div>
@@ -274,7 +275,7 @@ function TournamentLayout() {
 }
 
 /** Phone-only menu button for the site header: holds the links that don't fit on one row. */
-function SiteMenu({ owner, guide }: { owner: boolean; guide: boolean }) {
+function SiteMenu({ owner, guide, applications }: { owner: boolean; guide: boolean; applications: number }) {
   const [open, setOpen] = useState(false);
   const location = useRRLocation();
   const button = useRef<HTMLButtonElement>(null);
@@ -328,7 +329,7 @@ function SiteMenu({ owner, guide }: { owner: boolean; guide: boolean }) {
         )}
         {owner && (
           <SiteLink to="/admin" aria-current={current("/admin")}>
-            Users &amp; roles
+            Users &amp; roles{applications > 0 && ` (${applications} new)`}
           </SiteLink>
         )}
       </div>
@@ -338,7 +339,7 @@ function SiteMenu({ owner, guide }: { owner: boolean; guide: boolean }) {
 
 /** Header for pages that aren't inside one tournament. */
 function SiteLayout() {
-  const { user, siteRole, runsEvents } = useSession();
+  const { user, siteRole, runsEvents, pendingApplications } = useSession();
   const location = useRRLocation();
   // Keep the tab title right as you move around (the server sets it for the first page).
   useEffect(() => {
@@ -369,7 +370,7 @@ function SiteLayout() {
               )}
               {siteRole === "owner" && (
                 <SiteLink to="/admin" className="btn small ghost">
-                  Users &amp; roles
+                  Users &amp; roles{pendingApplications > 0 && ` (${pendingApplications} new)`}
                 </SiteLink>
               )}
             </nav>
@@ -383,7 +384,7 @@ function SiteLayout() {
                 Sign in
               </SiteLink>
             ) : null}
-            <SiteMenu owner={siteRole === "owner"} guide={!!user && runsEvents} />
+            <SiteMenu owner={siteRole === "owner"} guide={!!user && runsEvents} applications={pendingApplications} />
           </div>
         </div>
       </header>
@@ -504,6 +505,13 @@ function Home() {
   return <LandingPage />;
 }
 
+/** "Host a tournament": directors go straight to a new one, everyone else applies first. */
+function HostRedirect() {
+  const { user, canCreate } = useSession();
+  if (user === undefined) return <Loading />;
+  return <Navigate to={canCreate ? "/new" : "/apply"} replace />;
+}
+
 /** Links from before there were several tournaments point at the demo. */
 function LegacyRedirect() {
   const l = useRRLocation();
@@ -529,6 +537,9 @@ const router = createBrowserRouter([
         children: [
           { path: "/login", element: <LoginPage /> },
           { path: "/signup", element: <SignupPage /> },
+          // Open to everyone: new people make their account on the application itself.
+          { path: "/apply", element: <ApplyPage /> },
+          { path: "/host", element: <HostRedirect /> },
           { path: "/forgot", element: <ForgotPasswordPage /> },
           { path: "/reset/:token", element: <ResetPasswordPage /> },
           { path: "/verify/:token", element: <VerifyEmailPage /> },

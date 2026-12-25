@@ -1,22 +1,26 @@
 import { Loading } from "../ui/Loading";
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "../nav";
+import { Link, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
-import type { AdminUser, SiteRole } from "../shared/api";
+import type { AdminApplication, AdminUser, SiteRole } from "../shared/api";
+import { clubRoleNames } from "../shared/clubs";
 import { ROLE_LABELS, SITE_ROLE_LABELS } from "../shared/permissions";
 
-// Site owner only: every account, its site role, and its roles in tournaments.
-// Tournament Director / Co-Director roles for a specific tournament are given
-// on that tournament's Settings page (owners can open any tournament's).
+// Site owner only: answer Tournament Director applications, and see every
+// account with its clubs and roles. Everyone else's roles are given inside a
+// club, on the club's page (owners can open any club's).
 
 const SITE_ROLES: { value: string; label: string; help: string }[] = [
-  { value: "none", label: SITE_ROLE_LABELS.none, help: "Plays, registers and follows. Can be made staff in a specific tournament." },
-  { value: "director", label: SITE_ROLE_LABELS.director, help: "Can also create tournaments, and is Tournament Director of the ones they create." },
-  { value: "owner", label: SITE_ROLE_LABELS.owner, help: "Can do anything in any tournament, and sets each person's role." },
+  { value: "none", label: SITE_ROLE_LABELS.none, help: "What every new account is. Clubs can give them roles." },
+  { value: "owner", label: SITE_ROLE_LABELS.owner, help: "Can do anything in any tournament, and approves Tournament Directors." },
 ];
 
 export function AdminPage() {
-  const { user, siteRole, refreshUser, notify } = useSession();
+  const { user, siteRole, pendingApplications, refreshUser, notify } = useSession();
+  // In the address, so a refresh or the Back button keeps your tab.
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "accounts" ? "accounts" : "applications";
+  const [waiting, setWaiting] = useState<number | null>(null); // from the open list, which is newer than the session's count
   const [q, setQ] = useState("");
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +42,7 @@ export function AdminPage() {
   if (siteRole !== "owner") return <p className="empty">Only the site owner can manage users and roles.</p>;
 
   const setRole = async (u: AdminUser, value: string) => {
-    if (value === "owner" && !confirm(`Make ${u.name} an owner? Owners have full control of every tournament and can change anyone's role, including yours.`))
+    if (value === "owner" && !confirm(`Make ${u.name} an owner? Owners have full control of every tournament and club, and can change anyone's role, including yours.`))
       return;
     if (u.id === user?.id && value !== "owner" && !confirm("Remove your own owner role? You'll lose access to this page.")) return;
     const { data } = await api<{ ok: boolean; users?: AdminUser[]; error?: string }>("PUT", `/api/admin/users/${encodeURIComponent(u.id)}`, {
@@ -51,21 +55,11 @@ export function AdminPage() {
     if (u.id === user?.id) await refreshUser();
   };
 
-  return (
-    <section>
-      <div className="page-head">
-        <h1>Users and roles</h1>
-      </div>
-      <div className="card role-guide">
-        <p className="small">
-          <strong>Owner</strong>: can do everything and sets roles. <strong>Tournament Director</strong>: makes tournaments and runs them, including
-          setup, fees, refunds and helpers. <strong>Co-Tournament Director</strong>: runs game day in one tournament (scores, courts, brackets and
-          check-in). They can&apos;t change setup, refunds or staff. <strong>Player</strong>: enters and checks their own scores.
-        </p>
-        <p className="muted small">
-          To give someone a role in one tournament, open it and go to Director › Tournament settings.
-        </p>
-      </div>
+  const accounts = (
+    <>
+      <p className="muted small">
+        Every new account is a <strong>Player / spectator</strong>. To change someone&apos;s club roles yourself, open their club.
+      </p>
       <input type="search" className="admin-search" placeholder="Search by name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search users" />
       {error && <p className="note error" role="alert">{error}</p>}
       {!users && !error && <Loading inline label="Loading accounts…" />}
@@ -80,6 +74,11 @@ export function AdminPage() {
                   {u.id === user?.id && <span className="muted small"> (you)</span>}
                 </strong>
                 <span className="muted small">{u.email}</span>
+                {u.clubs.map((c) => (
+                  <span key={c.slug} className="small">
+                    <Link to={`/clubs/${encodeURIComponent(c.slug)}`}>{c.name}</Link> <span className="muted">({clubRoleNames(c.roles)})</span>
+                  </span>
+                ))}
                 {u.tournaments.length > 0 && (
                   <span className="small">
                     {u.tournaments.map((t, i) => (
@@ -99,12 +98,146 @@ export function AdminPage() {
                       {r.label}
                     </option>
                   ))}
+                  {u.siteRole === "director" && <option value="director">Tournament Director, no club (old)</option>}
                 </select>
               </label>
             </li>
           ))}
         </ul>
       )}
+    </>
+  );
+
+  return (
+    <section>
+      <div className="page-head">
+        <h1>Users and roles</h1>
+      </div>
+      <div className="tabs sub" role="tablist" aria-label="Users and roles">
+        {(["applications", "accounts"] as const).map((k) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => setParams({ tab: k }, { replace: true })}>
+            {k === "accounts" ? "Accounts" : `Applications (${waiting ?? pendingApplications})`}
+          </button>
+        ))}
+      </div>
+      {tab === "applications" ? <Applications onLoaded={setWaiting} onAnswered={() => load(q)} /> : accounts}
     </section>
+  );
+}
+
+/** People waiting to hear if they can be a Tournament Director, first to apply at the top (the server sorts them). */
+function Applications({ onLoaded, onAnswered }: { onLoaded: (waiting: number) => void; onAnswered: () => void }) {
+  const { refreshUser, notify } = useSession();
+  const [list, setList] = useState<AdminApplication[] | null>(null);
+  const [clubs, setClubs] = useState<{ slug: string; name: string }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  type Res = { ok: true; applications: AdminApplication[]; clubs: { slug: string; name: string }[] } | { ok: false; error: string };
+  const take = (data: Res) => {
+    if (!data.ok) return setError(data.error), false;
+    setError(null);
+    setList(data.applications);
+    onLoaded(data.applications.length);
+    setClubs(data.clubs);
+    return true;
+  };
+  useEffect(() => {
+    api<Res>("GET", "/api/admin/applications").then(
+      ({ data }) => take(data),
+      () => setError("Can't reach the server."),
+    );
+  }, []);
+  const answer = async (a: AdminApplication, body: { approve: boolean; club: string | null; note: string }) => {
+    const { data } = await api<Res>("POST", `/api/admin/applications/${encodeURIComponent(a.id)}`, body);
+    if (!take(data)) return;
+    notify(body.approve ? `${a.user.name} is now a Tournament Director` : `Rejected ${a.user.name}'s application`);
+    onAnswered();
+    await refreshUser();
+  };
+  return (
+    <>
+      <h2 className="visually-hidden">Tournament Director applications</h2>
+      <p className="muted small">
+        People asking to be a Tournament Director, first to apply at the top. If you approve someone, they become Tournament Director of one club and can give its members other roles.
+      </p>
+      {error && <p className="note error" role="alert">{error}</p>}
+      {!list && !error && <Loading inline label="Loading applications…" />}
+      {list?.length === 0 && <p className="muted">No pending applications.</p>}
+      {list && list.length > 0 && (
+        <ul className="event-list">
+          {list.map((a) => (
+            <ApplicationCard key={a.id} a={a} clubs={clubs} onAnswer={(body) => answer(a, body)} />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function ApplicationCard({
+  a,
+  clubs,
+  onAnswer,
+}: {
+  a: AdminApplication;
+  clubs: { slug: string; name: string }[];
+  onAnswer: (body: { approve: boolean; club: string | null; note: string }) => Promise<void>;
+}) {
+  const [club, setClub] = useState(a.club?.slug ?? "");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const target = club ? (clubs.find((c) => c.slug === club)?.name ?? a.clubName) : a.clubName;
+  const send = async (approve: boolean) => {
+    const what = approve ? `Make ${a.user.name} a Tournament Director of ${target}${club ? "" : " (a new club)"}?` : `Reject ${a.user.name}'s application?`;
+    if (!confirm(what)) return;
+    setBusy(true);
+    await onAnswer({ approve, club: club || null, note });
+    setBusy(false);
+  };
+  return (
+    <li className="card form application">
+      <div>
+        <strong>{a.user.name}</strong> <span className="muted small">{a.user.email}{!a.emailConfirmed && " (not confirmed yet)"}</span>
+        <br />
+        <span className="small">
+          {a.club ? (
+            <>
+              Wants to direct <Link to={`/clubs/${encodeURIComponent(a.club.slug)}`}>{a.club.name}</Link>, run by {a.directors.join(", ") || "no one yet"}
+            </>
+          ) : (
+            <>
+              Wants to start a new club, <strong>{a.clubName}</strong>
+            </>
+          )}
+          <br />
+          <span className="muted">
+            Applied <time dateTime={new Date(a.createdAt).toISOString()}>{new Date(a.createdAt).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}</time>
+          </span>
+        </span>
+      </div>
+      <p className="application-about">{a.about}</p>
+      <label>
+        Club to put them in
+        <select value={club} onChange={(e) => setClub(e.target.value)}>
+          <option value="">New club: {a.clubName}</option>
+          {clubs.map((c) => (
+            <option key={c.slug} value={c.slug}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Note to them (optional)
+        <input maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <div className="row gap wrap">
+        <button type="button" className="btn small primary" disabled={busy} onClick={() => send(true)}>
+          Approve<span className="visually-hidden"> {a.user.name}</span>
+        </button>
+        <button type="button" className="btn small ghost danger" disabled={busy} onClick={() => send(false)}>
+          Reject<span className="visually-hidden"> {a.user.name}</span>
+        </button>
+      </div>
+    </li>
   );
 }

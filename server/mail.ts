@@ -167,13 +167,38 @@ export const emails = {
       footer: "You get these because you turned on match emails. Turn them off on your Account page in Ordinal.",
     }),
 
+  directorApplication: (to: string, a: { name: string; club: string; isNew: boolean; about: string; url: string }) =>
+    layout({
+      to,
+      subject: `${a.name} wants to run tournaments on Ordinal`,
+      heading: "New Tournament Director application",
+      lines: [`${a.name} applied to be a Tournament Director ${a.isNew ? `of a new club, ${a.club}` : `of ${a.club}`}.`, ...(a.about ? [a.about] : [])],
+      button: { label: "Review it", url: a.url },
+      footer: "You get this because you're a site owner on Ordinal.",
+    }),
+
+  applicationAnswer: (to: string, a: { name: string; club: string; approved: boolean; note: string; url: string }) =>
+    layout({
+      to,
+      subject: a.approved ? `You're approved: ${a.club}` : "About your Tournament Director application",
+      heading: a.approved ? "You're a Tournament Director" : "We couldn't approve this one",
+      lines: [
+        a.approved
+          ? `Hi ${a.name}, you're now a Tournament Director of ${a.club}. You can create tournaments and leagues, and invite people to help.`
+          : `Hi ${a.name}, we didn't approve your application for ${a.club}. You can still play, sign up for events and follow along.`,
+        ...(a.note ? [`A note from us: ${a.note}`] : []),
+      ],
+      button: { label: a.approved ? "Open your club" : "See your application", url: a.url },
+      footer: "You get this because you applied to be a Tournament Director on Ordinal.",
+    }),
+
   clubInvite: (to: string, i: { inviter: string; club: string; role: string; url: string }) =>
     layout({
       to,
       subject: `${i.inviter} invited you to ${i.club} on Ordinal`,
       heading: `Join ${i.club}`,
       lines: [
-        `${i.inviter} invited you to help run ${i.club}'s tournaments as ${i.role}.`,
+        `${i.inviter} invited you to join ${i.club}. Your role: ${i.role}.`,
         "Open the link to accept. Sign in (or create an account) with this email address.",
       ],
       button: { label: "View invite", url: i.url },

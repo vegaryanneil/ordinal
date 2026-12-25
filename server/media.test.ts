@@ -2,7 +2,8 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app";
-import { createUser } from "./auth";
+import { createUser, findUserByEmail } from "./auth";
+import { createClub } from "./clubs";
 import { openDb, type DB } from "./db";
 import { OutboxMailer } from "./mail";
 import { cleanFileName } from "./media";
@@ -51,7 +52,7 @@ beforeAll(async () => {
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
   await req("ann", "POST", "/api/auth/login", { email: "ann@example.test", password: PW });
   await req("bob", "POST", "/api/auth/login", { email: "bob@example.test", password: PW });
-  await req("ann", "POST", "/api/clubs", { name: "Harbor Paddle", color: "#0f766e" });
+  createClub(db, findUserByEmail(db, "ann@example.test")!.id, { name: "Harbor Paddle", color: "#0f766e" });
   tid = (await req("ann", "POST", "/api/tournaments", { name: "Harbor Open", courts: 2, club: "harbor-paddle", address: ADDR })).json.tournament.id;
 });
 afterAll(() => server.close());

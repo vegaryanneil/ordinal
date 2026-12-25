@@ -1577,6 +1577,48 @@ button.link {
 .staff-role-select {
   max-width: 14rem;
 }
+.role-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.member-row + .member-row {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.member-row .director-row {
+  flex-wrap: wrap;
+}
+.member-row .btn {
+  white-space: nowrap;
+}
+.role-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0 8px;
+}
+.role-picker {
+  gap: 0;
+}
+.role-picker legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+.role-picker .check-row {
+  flex-direction: row;
+  align-items: flex-start;
+  padding: 8px 0;
+}
+.role-picker .check-row > span > span {
+  display: block;
+}
+.application-about {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 /* ---- Many tournaments ---- */
 .all-tournaments {

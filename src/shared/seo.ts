@@ -76,7 +76,7 @@ export const DIRECTOR_FEATURES = [
 ];
 
 export const HOST_STEPS = [
-  { title: "Start your club", body: "It's free and takes about a minute. Add co-directors and desk staff to help." },
+  { title: "Apply to host", body: "It's free. Tell us about your club, and we'll set you up as its Tournament Director. Then add your helpers." },
   { title: "Open sign-ups", body: "Pick your divisions, then share one link with your players." },
   { title: "Run the day", body: "Draw the brackets and start. Ordinal calls the matches from there." },
 ];
@@ -138,6 +138,8 @@ const PRIVATE_TITLES: [RegExp, string][] = [
   [/^\/account$/, "Account"],
   [/^\/guide$/, "Director guide"],
   [/^\/admin$/, "Site admin"],
+  [/^\/host$/, "Host a tournament"],
+  [/^\/apply$/, "Be a Tournament Director"],
   [/^\/clubs\/new$/, "Start a club"],
   [/^\/clubs\//, "Club"],
 ];
@@ -145,7 +147,7 @@ const PRIVATE_TITLES: [RegExp, string][] = [
 /** Every address the web app answers; anything else is a real 404. */
 const KNOWN_PATHS: RegExp[] = [
   /^\/$/,
-  /^\/(login|signup|forgot|terms|privacy|text-terms|prize-rules|tournaments|find|leagues|new|account|guide|admin|following|courts|register|ratings)$/,
+  /^\/(login|signup|forgot|terms|privacy|text-terms|prize-rules|tournaments|find|leagues|new|host|apply|account|guide|admin|following|courts|register|ratings)$/,
   /^\/(reset|verify|invite|u)\/[^/]+$/,
   /^\/clubs\/(new|join\/[^/]+|[^/]+)$/,
   /^\/leagues\/(new|join\/[^/]+|[^/]+)$/,

@@ -2,8 +2,8 @@ import { Loading } from "../ui/Loading";
 import { useEffect, useRef, useState } from "react";
 import { Link as SiteLink, useParams } from "react-router-dom";
 import { Link, useLocation, useNavigate } from "../nav";
-import { api, useSession } from "../session";
-import { ROLE_LABELS } from "../shared/permissions";
+import { api, useSession, type SignupInput } from "../session";
+import { roleNames } from "../shared/permissions";
 import { useStore } from "../store";
 import { LEGAL, LEGAL_PATHS } from "../shared/legal";
 
@@ -105,9 +105,32 @@ export function LoginPage() {
 }
 
 export function SignupPage() {
-  const { signup, notify } = useSession();
   const navigate = useNavigate();
   const returnTo = useReturnTo();
+  return (
+    <section className="auth">
+      <h1>Create an account</h1>
+      <SignupForm returnTo={returnTo} onDone={() => navigate(returnTo, { replace: true })} />
+    </section>
+  );
+}
+
+/** The new-account form. The Tournament Director application adds its own questions (children) and sends the answers along. */
+export function SignupForm({
+  returnTo,
+  onDone,
+  application,
+  submitLabel = "Create account",
+  children,
+}: {
+  returnTo: string;
+  onDone?: () => void;
+  application?: SignupInput["application"];
+  submitLabel?: string;
+  children?: React.ReactNode;
+}) {
+  const { signup, notify } = useSession();
+  const navigate = useNavigate();
   // Came from a tournament page? Then a claim code can link this account to a player there.
   const tournamentId = /^\/t\/([^/?#]+)/.exec(returnTo)?.[1];
   const [form, setForm] = useState({ name: "", email: "", password: "", claimCode: "" });
@@ -120,96 +143,94 @@ export function SignupPage() {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   return (
-    <section className="auth">
-      <h1>Create an account</h1>
-      <form
-        className="card form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          const input = { ...form, gender, phone, textAlerts: textAlerts && !!phone.trim(), acceptTerms: agreed };
-          const res = await signup(tournamentId ? { ...input, tournamentId: decodeURIComponent(tournamentId) } : { ...input, claimCode: "" });
-          setBusy(false);
-          if (!res.ok) return setError(res.error);
-          // Account was created even if the claim code didn't work
-          if (res.message) {
-            notify(`Account created, but the claim code didn't work: ${res.message}`);
-            navigate(tournamentId ? `/t/${tournamentId}/account` : "/account", { replace: true });
-          } else navigate(returnTo, { replace: true });
-        }}
-      >
-        <label>
-          Name
-          <input autoComplete="name" required value={form.name} onChange={set("name")} />
-        </label>
-        <label>
-          Email
-          <input type="email" autoComplete="email" required value={form.email} onChange={set("email")} />
-        </label>
-        <label>
-          Password (at least 8 characters)
-          <input type="password" autoComplete="new-password" minLength={8} required value={form.password} onChange={set("password")} />
-        </label>
-        <label>
-          Gender (optional)
-          <select value={gender} onChange={(e) => setGender(e.target.value as typeof gender)}>
-            <option value="">Prefer not to say</option>
-            <option value="male">Male</option>
-            <option value="female">Female</option>
-          </select>
-          <span className="muted small">
-            Used only to point you to men&apos;s, women&apos;s and mixed divisions. You can still enter any division. You can change this later on your Account page.
-          </span>
-        </label>
-        <label>
-          Mobile number (optional for now)
-          <input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(555) 123-4567" />
-          <span className="muted small">You&apos;ll need one to sign up for events, so the tournament director can reach you.</span>
-        </label>
-        <label className="toggle terms-agree small">
-          <input type="checkbox" checked={textAlerts && !!phone.trim()} disabled={!phone.trim()} onChange={(e) => setTextAlerts(e.target.checked)} />
-          <span>
-            <strong>Text me court calls and tournament updates.</strong> I agree to get automated texts from Ordinal Match Alerts at this number: when I&apos;m
-            called to a court, my match results and what&apos;s next, and waitlist spots for my team. Usually a few texts per match I play. Message and data
-            rates may apply. Reply STOP to opt out, HELP for help. Consent isn&apos;t a condition of any purchase. See the{" "}
-            <Link to={LEGAL_PATHS.texts} target="_blank">
-              Text Message Terms
-            </Link>
-            .
-          </span>
-        </label>
-        {textAlerts && phone.trim() && <p className="muted small">We&apos;ll text you a code to confirm your number. Enter it on your Account page to start texts.</p>}
-        {tournamentId && <label>
-          Player claim code (optional)
-          <input value={form.claimCode} onChange={set("claimCode")} placeholder="e.g. K7QM-3XPD" autoCapitalize="characters" />
-          <span className="muted small">Playing in this tournament? The director can give you a code that links this account to your player profile.</span>
-        </label>}
-        <label className="toggle terms-agree small">
-          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
-          <span>
-            I agree to the{" "}
-            <Link to={LEGAL_PATHS.terms} target="_blank">
-              Terms of Service
-            </Link>{" "}
-            and have read the{" "}
-            <Link to={LEGAL_PATHS.privacy} target="_blank">
-              Privacy Policy
-            </Link>
-            . I&apos;m at least {LEGAL.minAge}, and if I&apos;m under 18, a parent or guardian has agreed too.
-          </span>
-        </label>
-        {error && <p className="note error" role="alert">{error}</p>}
-        <button type="submit" className="btn primary" disabled={busy || !agreed}>
-          {busy ? "Creating…" : "Create account"}
-        </button>
-        <p className="muted small auth-switch">
-          Already have an account?{" "}
-          <Link className="btn small ghost" to="/login" state={{ from: returnTo }}>
-            Sign in
+    <form
+      className="card form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        const input = { ...form, gender, phone, textAlerts: textAlerts && !!phone.trim(), acceptTerms: agreed, application };
+        const res = await signup(tournamentId ? { ...input, tournamentId: decodeURIComponent(tournamentId) } : { ...input, claimCode: "" });
+        setBusy(false);
+        if (!res.ok) return setError(res.error);
+        // Account was created even if the claim code didn't work
+        if (res.message) {
+          notify(`Account created, but the claim code didn't work: ${res.message}`);
+          navigate(tournamentId ? `/t/${tournamentId}/account` : "/account", { replace: true });
+        } else onDone?.();
+      }}
+    >
+      <label>
+        Name
+        <input autoComplete="name" required value={form.name} onChange={set("name")} />
+      </label>
+      <label>
+        Email
+        <input type="email" autoComplete="email" required value={form.email} onChange={set("email")} />
+      </label>
+      <label>
+        Password (at least 8 characters)
+        <input type="password" autoComplete="new-password" minLength={8} required value={form.password} onChange={set("password")} />
+      </label>
+      <label>
+        Gender (optional)
+        <select value={gender} onChange={(e) => setGender(e.target.value as typeof gender)}>
+          <option value="">Prefer not to say</option>
+          <option value="male">Male</option>
+          <option value="female">Female</option>
+        </select>
+        <span className="muted small">
+          Used only to point you to men&apos;s, women&apos;s and mixed divisions. You can still enter any division. You can change this later on your Account page.
+        </span>
+      </label>
+      <label>
+        Mobile number (optional for now)
+        <input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(555) 123-4567" />
+        <span className="muted small">You&apos;ll need one to sign up for events, so the tournament director can reach you.</span>
+      </label>
+      <label className="toggle terms-agree small">
+        <input type="checkbox" checked={textAlerts && !!phone.trim()} disabled={!phone.trim()} onChange={(e) => setTextAlerts(e.target.checked)} />
+        <span>
+          <strong>Text me court calls and tournament updates.</strong> I agree to get automated texts from Ordinal Match Alerts at this number: when I&apos;m
+          called to a court, my match results and what&apos;s next, and waitlist spots for my team. Usually a few texts per match I play. Message and data
+          rates may apply. Reply STOP to opt out, HELP for help. Consent isn&apos;t a condition of any purchase. See the{" "}
+          <Link to={LEGAL_PATHS.texts} target="_blank">
+            Text Message Terms
           </Link>
-        </p>
-      </form>
-    </section>
+          .
+        </span>
+      </label>
+      {textAlerts && phone.trim() && <p className="muted small">We&apos;ll text you a code to confirm your number. Enter it on your Account page to start texts.</p>}
+      {tournamentId && <label>
+        Player claim code (optional)
+        <input value={form.claimCode} onChange={set("claimCode")} placeholder="e.g. K7QM-3XPD" autoCapitalize="characters" />
+        <span className="muted small">Playing in this tournament? The director can give you a code that links this account to your player profile.</span>
+      </label>}
+      {children}
+      <label className="toggle terms-agree small">
+        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
+        <span>
+          I agree to the{" "}
+          <Link to={LEGAL_PATHS.terms} target="_blank">
+            Terms of Service
+          </Link>{" "}
+          and have read the{" "}
+          <Link to={LEGAL_PATHS.privacy} target="_blank">
+            Privacy Policy
+          </Link>
+          . I&apos;m at least {LEGAL.minAge}, and if I&apos;m under 18, a parent or guardian has agreed too.
+        </span>
+      </label>
+      {error && <p className="note error" role="alert">{error}</p>}
+      <button type="submit" className="btn primary" disabled={busy || !agreed}>
+        {busy ? "Sending…" : submitLabel}
+      </button>
+      <p className="muted small auth-switch">
+        Already have an account?{" "}
+        <Link className="btn small ghost" to="/login" state={{ from: returnTo }}>
+          Sign in
+        </Link>
+      </p>
+    </form>
   );
 }
 
@@ -243,7 +264,7 @@ export function AccountPage() {
         </p>
         {me.role && me.role !== "player" && (
           <p className="pill pill-ready">
-            {ROLE_LABELS[me.role]} · {state.name}
+            {roleNames(me.roles)} · {state.name}
           </p>
         )}
         <p className="muted small">

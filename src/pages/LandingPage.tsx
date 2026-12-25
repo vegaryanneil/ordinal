@@ -10,11 +10,12 @@ import { Wordmark } from "../ui/Logo";
 import { jumpTo, onJumpClick } from "../ui/jump";
 
 // The front door for people who aren't signed in: what Ordinal is, and two ways in.
-// Players go find a tournament; organizers start a club and host one.
+// Players go find a tournament; organizers apply, then host one.
 
 const APP = "/tournaments";
 const FIND = "/find";
-const HOST = "/clubs/new";
+const HOST = "/host"; // directors land on a new tournament, everyone else on the application
+const APPLY = "/apply";
 const DEMO = `/t/${DEMO_TOURNAMENT_ID}`;
 
 /** Line icons for the organizer features: 24px, drawn in the current text color. */
@@ -200,7 +201,7 @@ function CourtCallPreview() {
 const STEPS = HOST_STEPS;
 
 export function LandingPage() {
-  const { user } = useSession();
+  const { user, canCreate } = useSession();
   const signedIn = !!user;
   // A shared link like /#organizers: jump there once the page has rendered, and again
   // once the tournament cards above have loaded and pushed the section down.
@@ -259,6 +260,11 @@ export function LandingPage() {
                 <SiteLink to={HOST} className="btn lp-cta">
                   Host a tournament
                 </SiteLink>
+                {!canCreate && (
+                  <SiteLink to={APPLY} className="btn lp-cta">
+                    Be a tournament director
+                  </SiteLink>
+                )}
               </div>
               <div className="lp-fine">
                 <SiteLink className="btn small ghost" to={DEMO}>
@@ -369,7 +375,7 @@ export function LandingPage() {
                 Open Ordinal
               </SiteLink>
               <SiteLink to={signedIn ? HOST : "/signup"} className="btn lp-cta">
-                {signedIn ? "Start a club" : "Create an account"}
+                {signedIn ? "Host a tournament" : "Create an account"}
               </SiteLink>
             </div>
           </div>

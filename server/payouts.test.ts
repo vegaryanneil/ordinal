@@ -3,7 +3,8 @@ import type { AddressInfo } from "node:net";
 import type Stripe from "stripe";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app";
-import { createUser } from "./auth";
+import { createUser, findUserByEmail } from "./auth";
+import { createClub } from "./clubs";
 import { openDb, type DB } from "./db";
 import { platformFeeFromEnv, providerFromEnv, StripeProvider, TestProvider, type CheckoutRequest, type RefundOptions } from "./payments";
 
@@ -67,8 +68,8 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
   [admin, staff, pat] = await Promise.all(["admin", "staff", "pat"].map((u) => Client.as(`${u}@example.test`)));
-  await admin.req("POST", "/api/clubs", { name: "River Club", color: "#0f766e" });
-  const inv = await admin.req("POST", "/api/clubs/river-club/invites", { email: "staff@example.test", role: "staff" });
+  createClub(db, findUserByEmail(db, "admin@example.test")!.id, { name: "River Club", color: "#0f766e" });
+  const inv = await admin.req("POST", "/api/clubs/river-club/invites", { email: "staff@example.test", roles: ["co_director"] });
   expect(inv.json.ok).toBe(true);
   const pending = (await staff.req("GET", "/api/clubs/mine")).json.invites;
   await staff.req("POST", `/api/club-invites/pending/${pending[0].id}/accept`, {});

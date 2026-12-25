@@ -23,10 +23,10 @@ import { dispatch, startLabel } from "../src/engine/scheduler";
 import { finishOnCourt, settle } from "../src/engine/settle";
 import { addEvent, addPlayers, emptyTournament, removeEvent } from "../src/engine/tournament";
 import type { GameScore, Player, ScoringRules, Settings, TournamentState } from "../src/engine/types";
-import { can, isStaff, type Permission, type SiteRole, type StaffRole, type TournamentRole } from "../src/shared/permissions";
+import { can, runsTheDay, STAFF_ROLES, topRole, type Permission, type SiteRole, type StaffRole, type TournamentRole } from "../src/shared/permissions";
 import { DEMO_TOURNAMENT_ID, type AdminUser, type BracketSignup, type ClientAction, type DirectorEntry, type NewEventInput, type PlayerRosterEntry, type PublicUser, type TournamentInput, type TournamentSummary } from "../src/shared/api";
 import { stmt, tx, type DB } from "./db";
-import { canCreateInSomeClub, clubForNewTournament, clubsByTournament, clubStaffFor, clubStaffRoleIn, clubStaffRolesOf } from "./clubs";
+import { canCreateInSomeClub, clubForNewTournament, clubForTournament, clubsByTournament, clubStaffFor, clubStaffRolesIn, clubStaffRolesOf, parseRoles } from "./clubs";
 
 export class HttpError extends Error {
   constructor(
@@ -276,13 +276,13 @@ function tournamentSlug(name: string) {
 /** Creates an empty tournament; the creator becomes its director. */
 export function createNewTournament(db: DB, user: PublicUser, raw: unknown, now = Date.now(), allow: () => boolean = () => true): TournamentSummary {
   const clubSlug = raw && typeof raw === "object" ? (raw as { club?: unknown }).club : undefined;
-  // In a club: its admins and directors. Without one: site-wide Tournament Directors and the owner.
+  // In a club: its Tournament Directors. Without one: the site owner, and accounts still holding the old site-wide director role.
   const clubId = clubSlug ? clubForNewTournament(db, user.id, clubSlug) : null;
   const sr = siteRoleOf(db, user.id);
   if (!clubId && sr !== "owner" && sr !== "director")
     throw new HttpError(
       403,
-      canCreateInSomeClub(db, user.id) ? "Pick which of your clubs hosts this tournament." : "Start a club first; its tournaments are run by the club's admins and directors.",
+      canCreateInSomeClub(db, user.id) ? "Pick which of your clubs hosts this tournament." : "Apply to be a Tournament Director first. Once you're approved, you can create tournaments for your club.",
     );
   const input = checkTournamentInput(raw, false) as TournamentInput;
   if (!allow()) throw new HttpError(429, "Too many new tournaments. Try again later.");
@@ -413,7 +413,7 @@ function listContext(db: DB, userId: string | undefined) {
       const own = staff.get(tid) ?? null;
       const clubId = clubs.get(tid)?.clubId;
       const viaClub = clubId ? (clubRoles.get(clubId) ?? null) : null;
-      return own === "director" || viaClub === "director" ? "director" : (own ?? viaClub);
+      return topRole([own, viaClub]) as StaffRole | null;
     },
   };
 }
@@ -524,7 +524,7 @@ export function tournamentSignups(db: DB, id: string): BracketSignup[] {
 
 /** Every tournament on this server, the user's own first, then newest first. */
 export function listTournaments(db: DB, userId: string | undefined): TournamentSummary[] {
-  const rank = (t: TournamentSummary) => (t.role === "director" ? 0 : t.role === "co_director" ? 1 : t.role === "player" ? 2 : 3);
+  const rank = (t: TournamentSummary) => (!t.role ? 9 : t.role === "player" ? 5 : STAFF_ROLES.indexOf(t.role));
   const out: TournamentSummary[] = [];
   const ctx = listContext(db, userId);
   for (const r of listTournamentVersions(db)) {
@@ -535,18 +535,20 @@ export function listTournaments(db: DB, userId: string | undefined): TournamentS
 }
 
 export function listDirectors(db: DB, tournamentId: string): DirectorEntry[] {
-  return (
-    db
-      .prepare(
-        "SELECT u.id AS userId, u.name, u.email, d.role FROM tournament_directors d JOIN users u ON u.id = d.user_id WHERE d.tournament_id = ? ORDER BY d.role = 'co_director', u.name",
-      )
-      .all(tournamentId) as unknown as DirectorEntry[]
-  )
-    .map((d) => ({ ...d }))
-    .concat(clubStaffFor(db, tournamentId).filter((c) => !assignedStaffRole(db, tournamentId, c.userId)))
-    .sort((a, b) => Number(a.role === "co_director") - Number(b.role === "co_director") || a.name.localeCompare(b.name));
+  const own = db
+    .prepare("SELECT u.id AS userId, u.name, u.email, d.role FROM tournament_directors d JOIN users u ON u.id = d.user_id WHERE d.tournament_id = ? ORDER BY u.name")
+    .all(tournamentId) as { userId: string; name: string; email: string; role: StaffRole }[];
+  return own
+    .map((d): DirectorEntry => ({ ...d, roles: [d.role] }))
+    .concat(
+      clubStaffFor(db, tournamentId)
+        .filter((c) => !assignedStaffRole(db, tournamentId, c.userId))
+        .map((c) => ({ ...c, role: c.roles[0], viaClub: true })),
+    )
+    .sort((a, b) => STAFF_ROLES.indexOf(a.role) - STAFF_ROLES.indexOf(b.role) || a.name.localeCompare(b.name));
 }
 
+/** What can be given in one tournament: only used where no club hosts it. */
 export function checkStaffRole(v: unknown): StaffRole {
   if (v === "director" || v === "co_director") return v;
   throw new HttpError(400, "Choose Tournament Director or Co-Tournament Director.");
@@ -555,14 +557,15 @@ export function checkStaffRole(v: unknown): StaffRole {
 /** Who may give or take away a staff role: Tournament Directors only by the owner. */
 const staffPerm = (role: StaffRole): Permission => (role === "director" ? "staff.directors" : "staff.coDirectors");
 
-const leadCount = (db: DB, tid: string) =>
-  (db.prepare("SELECT COUNT(*) AS n FROM tournament_directors WHERE tournament_id = ? AND role = 'director'").get(tid) as { n: number }).n +
-  clubStaffFor(db, tid).filter((c) => c.role === "director" && !assignedStaffRole(db, tid, c.userId)).length;
+const leadCount = (db: DB, tid: string) => listDirectors(db, tid).filter((d) => d.roles.includes("director")).length;
 
 /** Gives the account with this email a staff role here (or changes their role). */
 export function addDirectorByEmail(db: DB, tournamentId: string, actorId: string, emailRaw: unknown, roleRaw: unknown = "co_director"): DirectorEntry {
   const role = checkStaffRole(roleRaw);
   requirePerm(db, tournamentId, actorId, staffPerm(role), role === "director" ? "add Tournament Directors (only the site owner can)" : "add co-directors");
+  // A club's events are staffed by its own members, with the roles they hold in the club.
+  const club = clubForTournament(db, tournamentId);
+  if (club) throw new HttpError(400, `${club.name} runs this tournament, so give people their roles on the club's page.`);
   const email = typeof emailRaw === "string" ? emailRaw.trim().toLowerCase() : "";
   if (!email || email.length > 200) throw new HttpError(400, "Enter their email address.");
   const u = db.prepare("SELECT id, name, email FROM users WHERE lower(email) = ?").get(email) as { id: string; name: string; email: string } | undefined;
@@ -573,14 +576,14 @@ export function addDirectorByEmail(db: DB, tournamentId: string, actorId: string
     if (leadCount(db, tournamentId) <= 1) throw new HttpError(400, "A tournament needs at least one Tournament Director.");
   }
   addDirector(db, tournamentId, u.id, role);
-  return { userId: u.id, name: u.name, email: u.email, role };
+  return { userId: u.id, name: u.name, email: u.email, role, roles: [role] };
 }
 
 export function removeDirector(db: DB, tournamentId: string, actorId: string, userId: unknown) {
   if (typeof userId !== "string") throw new HttpError(400, "Invalid request.");
   const role = assignedStaffRole(db, tournamentId, userId);
   if (!role) {
-    if (clubStaffRoleIn(db, tournamentId, userId)) throw new HttpError(400, "Their role comes from the club. Change it on the club's page.");
+    if (clubStaffRolesIn(db, tournamentId, userId).length) throw new HttpError(400, "Their role comes from the club. Change it on the club's page.");
     throw new HttpError(404, "That person isn't on this tournament's staff.");
   }
   requirePerm(db, tournamentId, actorId, staffPerm(role), role === "director" ? "remove Tournament Directors (only the site owner can)" : "remove co-directors");
@@ -602,12 +605,14 @@ export function listUsers(db: DB, query: unknown): AdminUser[] {
   const names = new Map((db.prepare("SELECT id, state_json FROM tournaments").all() as { id: string; state_json: string }[]).map((t) => [t.id, JSON.parse(t.state_json).name as string]));
   const staff = db.prepare("SELECT tournament_id, role FROM tournament_directors WHERE user_id = ?");
   const plays = db.prepare("SELECT tournament_id FROM player_links WHERE user_id = ?");
+  const clubs = db.prepare("SELECT c.slug, c.name, m.roles FROM club_members m JOIN clubs c ON c.id = m.club_id WHERE m.user_id = ? ORDER BY c.name");
   return users.map((u) => ({
     id: u.id,
     name: u.name,
     email: u.email,
     siteRole: u.site_role === "owner" || u.site_role === "director" ? u.site_role : null,
     createdAt: u.created_at,
+    clubs: (clubs.all(u.id) as { slug: string; name: string; roles: string }[]).map((c) => ({ slug: c.slug, name: c.name, roles: parseRoles(c.roles) })),
     tournaments: [
       ...(staff.all(u.id) as { tournament_id: string; role: string }[]).map((r) => ({
         id: r.tournament_id,
@@ -625,6 +630,8 @@ export function setSiteRole(db: DB, actorId: string, userId: unknown, roleRaw: u
   const role: SiteRole = roleRaw === "owner" || roleRaw === "director" ? roleRaw : roleRaw === null || roleRaw === "none" ? null : (() => {
     throw new HttpError(400, "Unknown role.");
   })();
+  // Tournament Directors belong to a club now: they apply, and the owner approves them into it.
+  if (role === "director" && siteRoleOf(db, userId) !== "director") throw new HttpError(400, "Make someone a Tournament Director by approving their application, or on their club's page.");
   if (siteRoleOf(db, userId) === "owner" && role !== "owner") {
     const owners = (db.prepare("SELECT COUNT(*) AS n FROM users WHERE site_role = 'owner'").get() as { n: number }).n;
     if (owners <= 1) throw new HttpError(400, "The site needs at least one owner. Make someone else owner first.");
@@ -702,13 +709,13 @@ function newClaimCode(): string {
 
 // ---- Roles -----------------------------------------------------------------
 
-/** Signed in and runs events somewhere: site owner or Tournament Director, any club role, or staff of any tournament. */
+/** Signed in and helps run events somewhere: site owner or Tournament Director, any club role but Player, or staff of any tournament. */
 export function runsEvents(db: DB, userId: string | undefined): boolean {
   if (!userId) return false;
   const role = siteRoleOf(db, userId);
   if (role === "owner" || role === "director") return true;
   return !!db
-    .prepare("SELECT 1 FROM club_members WHERE user_id = ? UNION ALL SELECT 1 FROM tournament_directors WHERE user_id = ? LIMIT 1")
+    .prepare("SELECT 1 FROM club_members WHERE user_id = ? AND roles <> 'player' UNION ALL SELECT 1 FROM tournament_directors WHERE user_id = ? LIMIT 1")
     .get(userId, userId);
 }
 
@@ -726,30 +733,30 @@ function assignedStaffRole(db: DB, tournamentId: string, userId: string): StaffR
   return row ? (row.role === "co_director" ? "co_director" : "director") : null;
 }
 
-/** A user's staff role here: given in this tournament or through the club hosting it, whichever is higher. */
-export function staffRoleOf(db: DB, tournamentId: string, userId: string | undefined): StaffRole | null {
-  if (!userId) return null;
+/**
+ * Every role a user holds in a tournament: given here, through the club hosting
+ * it, and as a player. What they can do is all of these added together.
+ */
+export function rolesIn(db: DB, tournamentId: string, userId: string | undefined): Exclude<TournamentRole, null>[] {
+  if (!userId) return [];
+  if (siteRoleOf(db, userId) === "owner") return ["owner"];
   const own = assignedStaffRole(db, tournamentId, userId);
-  const viaClub = clubStaffRoleIn(db, tournamentId, userId);
-  return own === "director" || viaClub === "director" ? "director" : (own ?? viaClub);
+  const viaClub = clubStaffRolesIn(db, tournamentId, userId);
+  return [...STAFF_ROLES.filter((r) => r === own || viaClub.includes(r)), ...(linkedPlayerId(db, tournamentId, userId) ? (["player"] as const) : [])];
 }
 
-/** A user's effective role in a tournament: site owner, then staff role, then linked player. */
-export function roleIn(db: DB, tournamentId: string, userId: string | undefined): TournamentRole {
-  if (!userId) return null;
-  if (siteRoleOf(db, userId) === "owner") return "owner";
-  return staffRoleOf(db, tournamentId, userId) ?? (linkedPlayerId(db, tournamentId, userId) ? "player" : null);
-}
+/** The strongest of them: site owner, then staff, then player. */
+export const roleIn = (db: DB, tournamentId: string, userId: string | undefined): TournamentRole => topRole(rolesIn(db, tournamentId, userId));
 
 /** Throws 401/403 unless the user has this permission in the tournament. */
 export function requirePerm(db: DB, tournamentId: string, userId: string | undefined, perm: Permission, what = "do that") {
   if (!userId) throw new HttpError(401, "Sign in first.");
-  if (!can(roleIn(db, tournamentId, userId), perm)) throw new HttpError(403, `Your role in this tournament can't ${what}.`);
+  if (!can(rolesIn(db, tournamentId, userId), perm)) throw new HttpError(403, `Your role in this tournament can't ${what}.`);
 }
 
-/** Any staff role (owner, director, co-director): the people who run the day. */
+/** Owner, director or co-director: the people who run the whole day. */
 export function isDirector(db: DB, tournamentId: string, userId: string | undefined): boolean {
-  return isStaff(roleIn(db, tournamentId, userId));
+  return runsTheDay(rolesIn(db, tournamentId, userId));
 }
 
 export function linkedPlayerId(db: DB, tournamentId: string, userId: string | undefined): string | null {
@@ -908,7 +915,7 @@ const ACTION_PERM: Record<ClientAction["type"], Permission> = {
   updateTournament: "tournament.edit",
   resetDemo: "tournament.delete",
   checkIn: "checkin",
-  resetCheckIns: "checkin",
+  resetCheckIns: "checkin.reset",
 };
 
 export interface Applied {
@@ -937,20 +944,24 @@ export function applyAction(db: DB, tournamentId: string, user: PublicUser | nul
   if (!loaded) throw new HttpError(404, "Tournament not found.");
   if (!user) throw new HttpError(401, "Sign in to do that.");
 
-  const role = roleIn(db, tournamentId, user.id);
-  const director = isStaff(role);
+  const roles = rolesIn(db, tournamentId, user.id);
   const playerId = linkedPlayerId(db, tournamentId, user.id);
   const perm = ACTION_PERM[action.type];
   if (!perm) throw new HttpError(400, "Unknown action.");
-  if (!can(role, perm)) {
-    if (!role) throw new HttpError(403, "Link your account to your player profile first (use the claim code from the director).");
-    throw new HttpError(403, role === "player" ? "Only tournament directors can do that." : "Your role in this tournament can't do that. Ask the Tournament Director.");
+  if (!can(roles, perm)) {
+    if (!roles.length) throw new HttpError(403, "Link your account to your player profile first (use the claim code from the director).");
+    throw new HttpError(403, roles.every((r) => r === "player") ? "Only tournament directors can do that." : "Your role in this tournament can't do that. Ask the Tournament Director.");
   }
   // Whether results change players' ratings is the Tournament Director's call, not desk staff's.
-  if (action.type === "updateSettings" && (action.settings as Partial<Settings> | undefined)?.countsForOrs !== undefined && !can(role, "tournament.edit"))
+  if (action.type === "updateSettings" && (action.settings as Partial<Settings> | undefined)?.countsForOrs !== undefined && !can(roles, "tournament.edit"))
     throw new HttpError(403, "Only the Tournament Director can change whether matches count toward ORS.");
 
-  const actor: Actor | null = director
+  // The random scores button is for trying out the demo, never for a real event.
+  if (action.type === "simulateOnCourt" && tournamentId !== DEMO_TOURNAMENT_ID) throw new HttpError(400, "Random scores only work in the demo tournament.");
+
+  // On scores, someone who can enter any score acts as staff; a player acts for their own team.
+  // Everything else was allowed above by a staff role.
+  const actor: Actor | null = perm !== "scores.own" || can(roles, "scores.any")
     ? { role: "director", name: user.name }
     : playerId
       ? { role: "player", playerId, name: loaded.state.players[playerId]?.name ?? user.name }

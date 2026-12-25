@@ -9,7 +9,7 @@ import { useStore } from "../store";
 import { CourtBlockPicker, EmptyState } from "../ui/components";
 
 export function NewEventPage() {
-  const { state, viewer, perform, notify } = useStore();
+  const { state, can, perform, notify } = useStore();
   const venue = useVenueTime();
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
@@ -59,7 +59,7 @@ export function NewEventPage() {
     return { total: built.matches.length, byStage };
   }, [teamsText, format, pools, advance, thirdPlace, gfReset, doubleRR]);
 
-  if (viewer.role !== "director") return <EmptyState>Only tournament directors can create brackets.</EmptyState>;
+  if (!can("brackets.create")) return <EmptyState>Only tournament directors can create brackets.</EmptyState>;
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -58,7 +58,7 @@ const get = async (who = "org"): Promise<LeagueDetail> => (await c[who].req("GET
 
 describe("leagues", () => {
   it("only organizers can create one, with a night for every week", async () => {
-    expect((await c.ann.req("POST", "/api/leagues", input)).json.error).toMatch(/Start a club first/);
+    expect((await c.ann.req("POST", "/api/leagues", input)).json.error).toMatch(/Apply to be a Tournament Director/);
     expect((await c.org.req("POST", "/api/leagues", { ...input, weeks: 0 })).json.error).toBe("Weeks must be 1–26.");
     // Day and time are picked, not typed: at least one day, HH:MM, and AM or PM.
     expect((await c.org.req("POST", "/api/leagues", { ...input, days: [] })).json.error).toMatch(/at least one day/);

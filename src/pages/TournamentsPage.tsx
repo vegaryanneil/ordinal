@@ -32,7 +32,7 @@ export function useTournaments() {
   return { list, error };
 }
 
-const ROLE_LABEL = { director: "Tournament Director", co_director: "Co-Director", player: "Playing" } as const;
+const ROLE_LABEL = { director: "Tournament Director", co_director: "Co-Director", checkin_desk: "Check-in Desk", scorekeeper: "Scorekeeper", player: "Playing" } as const;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const SIGNUP_STATUS = { drawn: null, open: "Registering", closed: "Registration closed" } as const;
@@ -163,9 +163,9 @@ export function TournamentCard({ t, timing, following, extra }: { t: TournamentS
           </details>
         )}
         <div className="t-card-actions">
-          {t.role === "director" || t.role === "co_director" ? (
+          {t.role && t.role !== "player" ? (
             <Link to={`${path}/director`} className="btn small">
-              Manage<span className="visually-hidden"> {t.name}</span>
+              {t.role === "director" || t.role === "co_director" ? "Manage" : "Game day"}<span className="visually-hidden"> {t.name}</span>
             </Link>
           ) : registering && !t.entered ? (
             <Link to={`${path}/register`} className="btn primary small">
@@ -250,11 +250,11 @@ export function TournamentsPage() {
             Find events
           </Link>
           {user ? (
-            <Link to={canCreate ? "/new" : "/clubs/new"} className="btn primary small">
-              {canCreate ? "New tournament" : "Start a club"}
+            <Link to={canCreate ? "/new" : "/apply"} className="btn primary small">
+              {canCreate ? "New tournament" : "Run a tournament"}
             </Link>
           ) : (
-            <Link to="/login" state={{ from: "/clubs/new" }} className="btn small">
+            <Link to="/login" state={{ from: "/apply" }} className="btn small">
               Sign in to run a tournament
             </Link>
           )}
@@ -295,9 +295,9 @@ export function TournamentsPage() {
       )}
       {user && !canCreate && (
         <p className="muted small">
-          Want to run a tournament? Start a club: it takes a minute, and you can invite your directors and staff.{" "}
-          <Link className="btn small ghost" to="/clubs/new">
-            Start a club
+          Want to run a tournament? Apply to be a Tournament Director. It&apos;s free.{" "}
+          <Link className="btn small ghost" to="/apply">
+            Apply
           </Link>
         </p>
       )}
@@ -423,7 +423,7 @@ export function NewTournamentPage() {
   const { user, siteRole, clubs } = useSession();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const hosts = clubs.filter((c) => c.role !== "staff");
+  const hosts = clubs.filter((c) => c.roles.includes("director"));
   const siteDirector = canCreateTournaments(siteRole);
   const wanted = params.get("club");
   const [club, setClub] = useState<string>("");
@@ -448,9 +448,9 @@ export function NewTournamentPage() {
   if (!siteDirector && hosts.length === 0)
     return (
       <p className="empty">
-        Tournaments are run by clubs. Start a club, or ask a club admin to make you one of its directors.{" "}
-        <Link className="btn small ghost" to="/clubs/new">
-          Start a club
+        Only Tournament Directors can create tournaments. Apply to be one, for a new club or one already here.{" "}
+        <Link className="btn small ghost" to="/apply">
+          Apply
         </Link>
       </p>
     );
@@ -492,7 +492,7 @@ export function NewTournamentPage() {
         <label className="check-row">
           <input type="checkbox" checked={standard} onChange={(e) => setStandard(e.target.checked)} /> Start with the standard divisions ({STANDARD_BRACKETS.length}: doubles, mixed and singles, 2.5 to 5.0+, open and 50+)
         </label>
-        <p className="muted small">{host ? `${host.name}'s admins and directors run it as Tournament Directors; its staff as co-directors.` : "You'll be its Tournament Director."} You can remove the divisions you won't run, or add your own, under Registration.</p>
+        <p className="muted small">{host ? `${host.name}'s members help run it, with the roles they have in the club.` : "You'll be its Tournament Director."} You can remove the divisions you won't run, or add your own, under Registration.</p>
         {error && <p className="note error" role="alert">{error}</p>}
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? "Creating…" : "Create tournament"}

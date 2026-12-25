@@ -1,20 +1,36 @@
 // Clubs (organizations): roles, labels and the brand colours offered when
 // starting one. Shared by the server (validation) and the app (forms, badges).
 
-export const CLUB_ROLES = ["admin", "director", "staff"] as const;
+/** What a member can be in a club, in the order they're listed. A member can hold any mix of them. */
+export const CLUB_ROLES = ["director", "admin", "co_director", "checkin_desk", "scorekeeper", "player"] as const;
 export type ClubRole = (typeof CLUB_ROLES)[number];
 
+/** The roles a club's Tournament Directors can give. "director" only comes from the site owner's approval. */
+export const ASSIGNABLE_CLUB_ROLES: ClubRole[] = CLUB_ROLES.filter((r) => r !== "director");
+
 export const CLUB_ROLE_LABELS: Record<ClubRole, string> = {
-  admin: "Admin",
-  director: "Director",
-  staff: "Staff",
+  director: "Tournament Director",
+  admin: "Club Admin",
+  co_director: "Co-Tournament Director",
+  checkin_desk: "Check-in Desk",
+  scorekeeper: "Scorekeeper",
+  player: "Player",
 };
 
 export const CLUB_ROLE_HELP: Record<ClubRole, string> = {
-  admin: "Runs the club: settings, colors, members and invites. Tournament Director of every club tournament.",
-  director: "Creates and runs the club's tournaments as Tournament Director.",
-  staff: "Helps run every club tournament as Co-Tournament Director: scores, courts and the front desk.",
+  director: "Creates and runs the club's tournaments and leagues, and gives members their roles. Approved by Ordinal.",
+  admin: "Looks after the club's name, colors and payouts. No tournament tools.",
+  co_director: "Runs game day at every club tournament, including brackets, sign-ups and desk payments.",
+  checkin_desk: "Sees the daily code and checks players in. No phone numbers or payments.",
+  scorekeeper: "Enters and corrects scores, and sends matches to courts. Good for referees too.",
+  player: "A club member with no staff tools.",
 };
+
+/** "Check-in Desk and Scorekeeper", in the usual order. */
+export function clubRoleNames(roles: readonly ClubRole[]): string {
+  const names = CLUB_ROLES.filter((r) => roles.includes(r)).map((r) => CLUB_ROLE_LABELS[r]);
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
 
 export const CLUB_COLORS = ["#2f47c9", "#0f766e", "#15803d", "#b45309", "#c2410c", "#be123c", "#7e22ce", "#334155"];
 

@@ -6,35 +6,38 @@ import { useEffect, useState } from "react";
 import { Link } from "../nav";
 import type { Settings } from "../engine/types";
 import { DEMO_TOURNAMENT_ID, type PlayerRosterEntry } from "../shared/api";
-import { ROLE_LABELS } from "../shared/permissions";
+import { roleNames } from "../shared/permissions";
 import { useStore } from "../store";
 import { EmptyState, MatchCard } from "../ui/components";
 import { eventProgress } from "../ui/helpers";
 
 export function DirectorPage() {
-  const { tid, state, resolver, viewer, perform, notify, me, role, can, ratings } = useStore();
+  const { tid, state, resolver, perform, notify, me, can, ratings } = useStore();
   const venue = useVenueTime();
   const [roster, setRoster] = useState<PlayerRosterEntry[] | null>(null);
   const [rosterFilter, setRosterFilter] = useState("");
-  const isDirector = viewer.role === "director";
+  // Directors and co-directors see everything here; desk helpers and scorekeepers see only their own tools.
+  const isDirector = can("brackets.create");
+  const helper = !isDirector && (can("checkin") || can("scores.any"));
+  const seesCodes = can("players.codes");
 
   useEffect(() => {
-    if (!isDirector) return;
+    if (!seesCodes) return;
     fetch(`/api/tournaments/${encodeURIComponent(tid)}/roster`, { credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : []))
       .then(setRoster)
       .catch(() => setRoster([]));
     // refresh when players change (e.g. a new bracket adds players)
-  }, [isDirector, tid, Object.keys(state.players).length]);
+  }, [seesCodes, tid, Object.keys(state.players).length]);
 
-  if (!isDirector)
+  if (!isDirector && !helper)
     return (
       <EmptyState>
         {me.user ? (
-          "Your account isn't a director for this tournament."
+          "Your account isn't on this tournament's staff."
         ) : (
           <>
-            <p>Directors need to sign in.</p>
+            <p>Staff need to sign in.</p>
             <Link className="btn small primary" to="/login">
               Sign in
             </Link>
@@ -59,32 +62,45 @@ export function DirectorPage() {
     <section>
       <div className="page-head">
         <h1>
-          Director <span className="muted small">· {role ? ROLE_LABELS[role] : ""}</span>
+          {isDirector ? "Director" : "Game day"} <span className="muted small">· {roleNames(me.roles)}</span>
         </h1>
         <span className="row gap">
-          <Link to="/director/check-in" className="btn small">
-            Check-in
-            {state.settings.requireCheckIn && ` (${Object.values(state.players).filter((p) => p.checkedInAt).length}/${Object.keys(state.players).length})`}
-          </Link>
-          <Link to="/director/start-times" className="btn small">
-            Start times
-          </Link>
+          {can("checkin") && (
+            <Link to="/director/check-in" className="btn small">
+              Check-in
+              {state.settings.requireCheckIn && ` (${Object.values(state.players).filter((p) => p.checkedInAt).length}/${Object.keys(state.players).length})`}
+            </Link>
+          )}
+          {helper && can("courts") && (
+            <Link to="/courts" className="btn small">
+              Courts
+            </Link>
+          )}
+          {isDirector && (
+            <Link to="/director/start-times" className="btn small">
+              Start times
+            </Link>
+          )}
           {can("registration.desk") && (
             <Link to="/director/dashboard" className="btn small">
               Dashboard
             </Link>
           )}
-          <Link to="/director/simulator" className="btn small">
-            Schedule simulator
-          </Link>
+          {isDirector && (
+            <Link to="/director/simulator" className="btn small">
+              Schedule simulator
+            </Link>
+          )}
           {can("tournament.edit") && (
             <Link to="/director/promo" className="btn small">
               Flyer and sponsors
             </Link>
           )}
-          <Link to="/director/settings" className="btn small">
-            Tournament settings
-          </Link>
+          {can("staff.view") && (
+            <Link to="/director/settings" className="btn small">
+              Tournament settings
+            </Link>
+          )}
           <Link to="/guide" className="btn small">
             Guide &amp; FAQ
           </Link>
@@ -100,7 +116,18 @@ export function DirectorPage() {
         </p>
       )}
 
-      {state.events.length === 0 && (
+      {helper && (
+        <p className="muted">
+          {[
+            can("checkin") && "Open Check-in for today's code and to mark who's here.",
+            can("scores.any") && "To enter a score or send a match to a court, use the buttons on any match, or open Courts.",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        </p>
+      )}
+
+      {isDirector && state.events.length === 0 && (
         <div className="card hero">
           <h2>Get {state.name} ready</h2>
           <p className="muted">
@@ -118,183 +145,195 @@ export function DirectorPage() {
         </div>
       )}
 
-      <h2 className="section-title">Needs you ({attention.length})</h2>
-      {attention.length ? (
-        <div className="match-grid">
-          {attention.map((v) => (
-            <MatchCard key={v.def.id} v={v} showEvent />
-          ))}
-        </div>
-      ) : (
-        <p className="muted">No disputes or corrected scores to fix.</p>
-      )}
-
-      <h2 className="section-title">Waiting for the other team to confirm ({unconfirmed.length})</h2>
-      {unconfirmed.length ? (
-        <div className="match-grid">
-          {unconfirmed.map((v) => (
-            <MatchCard key={v.def.id} v={v} showEvent />
-          ))}
-        </div>
-      ) : (
-        <p className="muted">Nothing waiting.</p>
-      )}
-
-      <h2 className="section-title">Settings</h2>
-      <div className="card settings">
-        <label className="toggle">
-          <input type="checkbox" checked={state.settings.autoDispatch} onChange={(e) => setSetting("autoDispatch", e.target.checked)} />
-          Automatically send ready matches to free courts
-        </label>
-        <label>
-          Minimum rest between matches (minutes)
-          <input
-            type="number"
-            min={0}
-            max={120}
-            defaultValue={state.settings.restMinutes}
-            key={`rest-${state.settings.restMinutes}`}
-            onBlur={(e) => setSetting("restMinutes", Math.max(0, Number(e.target.value)))}
-          />
-        </label>
-        <label>
-          Auto-confirm player scores after (minutes)
-          <input
-            type="number"
-            min={1}
-            max={120}
-            defaultValue={state.settings.autoConfirmMinutes}
-            key={`ac-${state.settings.autoConfirmMinutes}`}
-            onBlur={(e) => setSetting("autoConfirmMinutes", Math.max(1, Number(e.target.value)))}
-          />
-        </label>
-        <div className="row wrap ors-setting">
-          <label className="toggle">
-            <input
-              type="checkbox"
-              checked={state.settings.countsForOrs !== false}
-              disabled={!can("tournament.edit")}
-              onChange={(e) => {
-                const on = e.target.checked;
-                if (!on && !confirm("Turn off ORS for this tournament? Its matches will stop changing players' ratings, including matches already played.")) return;
-                setSetting("countsForOrs", on);
-              }}
-            />
-            Matches count toward players&apos; ORS
-          </label>
-          <HelpTip label="About counting matches toward ORS" title="Counting toward ORS">
-            <ul>
-              <li>On (the default): every final match in this tournament changes the players&apos; ORS.</li>
-              <li>Off: no match here changes anyone&apos;s rating. Use it for fun events, practice, or mixed-up formats.</li>
-              <li>Changing it re-rates everyone within a few seconds, including matches already played.</li>
-              <li>Only the Tournament Director can change this.</li>
-            </ul>
-          </HelpTip>
-        </div>
-      </div>
-
-      <div className="page-head">
-        <h2>Brackets</h2>
-        <div className="row gap">
-          <Link to="/director/registration" className="btn small">
-            Registration &amp; payments
-          </Link>
-          <Link to="/director/new-event" className="btn small primary">
-            + New bracket
-          </Link>
-        </div>
-      </div>
-      <ul className="event-list compact">
-        {state.events.map((e) => {
-          const p = eventProgress(resolver, e.id);
-          return (
-            <li key={e.id} className="event-row static">
-              <div className="event-row-main">
-                <Link to={`/events/${e.id}`}>
-                  <strong>{e.name}</strong>
-                </Link>
-                <span className="muted small">
-                  {e.formatLabel} · {venue.start(e) || "no start time"} · {p.done}/{p.total} played
-                </span>
-              </div>
-              {can("brackets.delete") && (
-                <button
-                  type="button"
-                  className="btn small ghost danger"
-                  onClick={() => {
-                    if (window.confirm(`Delete ${e.name} and all its scores? This can't be undone.`)) run({ type: "removeEvent", eventId: e.id });
-                  }}
-                >
-                  Delete
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-
-      <div className="page-head">
-        <h2>Players and claim codes</h2>
-      </div>
-      <p className="muted small">
-        Give each player their code. They enter it when they create an account (or under Account) to link it to their player profile, so they can
-        enter and confirm their own scores.
-      </p>
-      <input
-        type="search"
-        className="roster-filter"
-        placeholder="Filter players"
-        aria-label="Filter players"
-        value={rosterFilter}
-        onChange={(e) => setRosterFilter(e.target.value)}
-      />
-      {roster === null ? (
-        <Loading inline label="Loading players…" />
-      ) : (
-        <table className="standings card roster">
-          <thead>
-            <tr>
-              <th>Player</th>
-              <th>Claim code</th>
-              <th>Account</th>
-            </tr>
-          </thead>
-          <tbody>
-            {roster
-              .filter((r) => r.name.toLowerCase().includes(rosterFilter.toLowerCase()))
-              .map((r) => (
-                <tr key={r.playerId}>
-                  <td>
-                    <Link to={`/players/${r.playerId}`}>{r.name}</Link>
-                    <PlayerRatingTag ratings={ratings[r.playerId]} />
-                  </td>
-                  <td>
-                    <code>{r.claimCode}</code>
-                  </td>
-                  <td className="small">{r.claimedBy ? `Linked (${r.claimedBy})` : <span className="muted">Not linked</span>}</td>
-                </tr>
+      {can("scores.any") && (
+        <>
+          <h2 className="section-title">Needs you ({attention.length})</h2>
+          {attention.length ? (
+            <div className="match-grid">
+              {attention.map((v) => (
+                <MatchCard key={v.def.id} v={v} showEvent />
               ))}
-          </tbody>
-        </table>
+            </div>
+          ) : (
+            <p className="muted">No disputes or corrected scores to fix.</p>
+          )}
+
+          <h2 className="section-title">Waiting for the other team to confirm ({unconfirmed.length})</h2>
+          {unconfirmed.length ? (
+            <div className="match-grid">
+              {unconfirmed.map((v) => (
+                <MatchCard key={v.def.id} v={v} showEvent />
+              ))}
+            </div>
+          ) : (
+            <p className="muted">Nothing waiting.</p>
+          )}
+        </>
       )}
 
-      <h2 className="section-title">{tid === DEMO_TOURNAMENT_ID ? "Demo tools" : "Testing tools"}</h2>
-      <div className="row gap wrap">
-        <button type="button" className="btn" onClick={() => run({ type: "simulateOnCourt" })}>
-          Finish on-court matches at random
-        </button>
-        {tid === DEMO_TOURNAMENT_ID && can("tournament.delete") && (
-          <button
-            type="button"
-            className="btn ghost danger"
-            onClick={() => {
-              if (window.confirm("Reset the demo tournament? All scores and brackets will be replaced for everyone.")) run({ type: "resetDemo" });
-            }}
-          >
-            Reset demo
-          </button>
-        )}
-      </div>
+      {isDirector && (
+        <>
+          <h2 className="section-title">Settings</h2>
+          <div className="card settings">
+            <label className="toggle">
+              <input type="checkbox" checked={state.settings.autoDispatch} onChange={(e) => setSetting("autoDispatch", e.target.checked)} />
+              Automatically send ready matches to free courts
+            </label>
+            <label>
+              Minimum rest between matches (minutes)
+              <input
+                type="number"
+                min={0}
+                max={120}
+                defaultValue={state.settings.restMinutes}
+                key={`rest-${state.settings.restMinutes}`}
+                onBlur={(e) => setSetting("restMinutes", Math.max(0, Number(e.target.value)))}
+              />
+            </label>
+            <label>
+              Auto-confirm player scores after (minutes)
+              <input
+                type="number"
+                min={1}
+                max={120}
+                defaultValue={state.settings.autoConfirmMinutes}
+                key={`ac-${state.settings.autoConfirmMinutes}`}
+                onBlur={(e) => setSetting("autoConfirmMinutes", Math.max(1, Number(e.target.value)))}
+              />
+            </label>
+            <div className="row wrap ors-setting">
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={state.settings.countsForOrs !== false}
+                  disabled={!can("tournament.edit")}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    if (!on && !confirm("Turn off ORS for this tournament? Its matches will stop changing players' ratings, including matches already played.")) return;
+                    setSetting("countsForOrs", on);
+                  }}
+                />
+                Matches count toward players&apos; ORS
+              </label>
+              <HelpTip label="About counting matches toward ORS" title="Counting toward ORS">
+                <ul>
+                  <li>On (the default): every final match in this tournament changes the players&apos; ORS.</li>
+                  <li>Off: no match here changes anyone&apos;s rating. Use it for fun events, practice, or mixed-up formats.</li>
+                  <li>Changing it re-rates everyone within a few seconds, including matches already played.</li>
+                  <li>Only the Tournament Director can change this.</li>
+                </ul>
+              </HelpTip>
+            </div>
+          </div>
+
+          <div className="page-head">
+            <h2>Brackets</h2>
+            <div className="row gap">
+              <Link to="/director/registration" className="btn small">
+                Registration &amp; payments
+              </Link>
+              <Link to="/director/new-event" className="btn small primary">
+                + New bracket
+              </Link>
+            </div>
+          </div>
+          <ul className="event-list compact">
+            {state.events.map((e) => {
+              const p = eventProgress(resolver, e.id);
+              return (
+                <li key={e.id} className="event-row static">
+                  <div className="event-row-main">
+                    <Link to={`/events/${e.id}`}>
+                      <strong>{e.name}</strong>
+                    </Link>
+                    <span className="muted small">
+                      {e.formatLabel} · {venue.start(e) || "no start time"} · {p.done}/{p.total} played
+                    </span>
+                  </div>
+                  {can("brackets.delete") && (
+                    <button
+                      type="button"
+                      className="btn small ghost danger"
+                      onClick={() => {
+                        if (window.confirm(`Delete ${e.name} and all its scores? This can't be undone.`)) run({ type: "removeEvent", eventId: e.id });
+                      }}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="page-head">
+            <h2>Players and claim codes</h2>
+          </div>
+          <p className="muted small">
+            Give each player their code. They enter it when they create an account (or under Account) to link it to their player profile, so they can
+            enter and confirm their own scores.
+          </p>
+          <input
+            type="search"
+            className="roster-filter"
+            placeholder="Filter players"
+            aria-label="Filter players"
+            value={rosterFilter}
+            onChange={(e) => setRosterFilter(e.target.value)}
+          />
+          {roster === null ? (
+            <Loading inline label="Loading players…" />
+          ) : (
+            <table className="standings card roster">
+              <thead>
+                <tr>
+                  <th>Player</th>
+                  <th>Claim code</th>
+                  <th>Account</th>
+                </tr>
+              </thead>
+              <tbody>
+                {roster
+                  .filter((r) => r.name.toLowerCase().includes(rosterFilter.toLowerCase()))
+                  .map((r) => (
+                    <tr key={r.playerId}>
+                      <td>
+                        <Link to={`/players/${r.playerId}`}>{r.name}</Link>
+                        <PlayerRatingTag ratings={ratings[r.playerId]} />
+                      </td>
+                      <td>
+                        <code>{r.claimCode}</code>
+                      </td>
+                      <td className="small">{r.claimedBy ? `Linked (${r.claimedBy})` : <span className="muted">Not linked</span>}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          )}
+
+          {tid === DEMO_TOURNAMENT_ID && (
+            <>
+              <h2 className="section-title">Demo tools</h2>
+              <div className="row gap wrap">
+                <button type="button" className="btn" onClick={() => run({ type: "simulateOnCourt" })}>
+                  Finish on-court matches at random
+                </button>
+                {can("tournament.delete") && (
+                  <button
+                    type="button"
+                    className="btn ghost danger"
+                    onClick={() => {
+                      if (window.confirm("Reset the demo tournament? All scores and brackets will be replaced for everyone.")) run({ type: "resetDemo" });
+                    }}
+                  >
+                    Reset demo
+                  </button>
+                )}
+              </div>
+        </>
+      )}
+        </>
+      )}
     </section>
   );
 }

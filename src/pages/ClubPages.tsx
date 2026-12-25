@@ -1,9 +1,9 @@
 import { Loading } from "../ui/Loading";
 import { useCallback, useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
 import { formatMoney, type ClubBrand, type ClubDetail, type ClubInviteInfo, type ClubMember, type ClubPayouts, type ClubRole, type PendingClubInvite } from "../shared/api";
-import { CLUB_COLORS, CLUB_ROLE_HELP, CLUB_ROLE_LABELS, CLUB_ROLES, clubInitials, textOn } from "../shared/clubs";
+import { CLUB_COLORS, CLUB_ROLE_HELP, CLUB_ROLE_LABELS, CLUB_ROLES, clubInitials, clubRoleNames, textOn } from "../shared/clubs";
 import { TournamentSections } from "./TournamentsPage";
 
 // Clubs (organizations): start one, brand it, invite staff, and run its tournaments.
@@ -71,7 +71,7 @@ function BrandFields({ value, onChange }: { value: { name: string; tagline: stri
   );
 }
 
-function SignInFirst({ what }: { what: string }) {
+export function SignInFirst({ what }: { what: string }) {
   const location = useLocation();
   return (
     <div className="empty">
@@ -88,19 +88,19 @@ function SignInFirst({ what }: { what: string }) {
   );
 }
 
-/** /clubs/new */
+/** /clubs/new: site owners only. Everyone else applies, and the owner's yes starts their club. */
 export function NewClubPage() {
-  const { user, refreshUser } = useSession();
+  const { user, siteRole, refreshUser } = useSession();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", tagline: "", color: CLUB_COLORS[0] });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (user === undefined) return <Loading />;
-  if (!user) return <SignInFirst what="start a club" />;
+  if (!user || siteRole !== "owner") return <Navigate to="/apply" replace />;
   return (
     <section className="auth">
       <h1>Start a club</h1>
-      <p className="muted">A club runs tournaments together. You&apos;ll be its admin, and you can invite directors and staff next.</p>
+      <p className="muted">A club runs tournaments together. You&apos;ll be its Tournament Director, and you can invite people next.</p>
       <form
         className="card form"
         onSubmit={async (e) => {
@@ -150,7 +150,7 @@ export function ClubPage() {
 
   if (error) return <p className="empty">{error}</p>;
   if (!club) return <Loading />;
-  const runs = club.myRole === "admin" || club.myRole === "director";
+  const runs = club.myRoles.includes("director");
 
   return (
     <section>
@@ -159,7 +159,7 @@ export function ClubPage() {
         <div>
           <h1>{club.name}</h1>
           {club.tagline && <p className="muted">{club.tagline}</p>}
-          {club.myRole && <span className="pill">You: {CLUB_ROLE_LABELS[club.myRole]}</span>}
+          {club.myRoles.length > 0 && <span className="pill">You: {clubRoleNames(club.myRoles)}</span>}
           {follow && (
             <p className="club-follow small">
               {user ? (
@@ -190,8 +190,8 @@ export function ClubPage() {
         <TournamentSections list={club.tournaments} />
       )}
 
-      {club.myRole === "admin" && <PayoutsCard slug={club.slug} name={club.name} />}
-      {club.myRole === "admin" && (
+      {club.myRoles.includes("admin") && <PayoutsCard slug={club.slug} name={club.name} />}
+      {(club.myRoles.includes("admin") || club.assignable.length > 0) && (
         <BrandCard
           club={club}
           onSaved={(b) => {
@@ -205,7 +205,11 @@ export function ClubPage() {
         <MembersCard
           club={club}
           me={user?.id}
-          onChange={(members) => setClub({ ...club, members })}
+          onChange={(members) => {
+            setClub({ ...club, members });
+            load(); // changing your own roles can change what you see here
+            refreshUser();
+          }}
           onLeft={async () => {
             await refreshUser();
             notify(`You left ${club.name}`);
@@ -244,76 +248,140 @@ function BrandCard({ club, onSaved }: { club: ClubDetail; onSaved: (b: ClubBrand
   );
 }
 
-function RoleHelp() {
+/** Tick any mix of roles. */
+function RolePicker({ legend, value, allowed, onChange }: { legend: string; value: ClubRole[]; allowed: ClubRole[]; onChange: (r: ClubRole[]) => void }) {
   return (
-    <ul className="muted small role-help">
-      {CLUB_ROLES.map((r) => (
-        <li key={r}>
-          <strong>{CLUB_ROLE_LABELS[r]}</strong>: {CLUB_ROLE_HELP[r]}
-        </li>
+    <fieldset className="plain-fieldset role-picker">
+      <legend>{legend}</legend>
+      {CLUB_ROLES.filter((r) => allowed.includes(r)).map((r) => (
+        <label key={r} className="check-row">
+          <input type="checkbox" checked={value.includes(r)} onChange={(e) => onChange(e.target.checked ? [...value, r] : value.filter((x) => x !== r))} />
+          <span>
+            <strong>{CLUB_ROLE_LABELS[r]}</strong>
+            <span className="muted small">{CLUB_ROLE_HELP[r]}</span>
+          </span>
+        </label>
       ))}
-    </ul>
+    </fieldset>
   );
 }
 
+const RolePills = ({ roles }: { roles: ClubRole[] }) => (
+  <span className="role-pills">
+    {roles.map((r) => (
+      <span key={r} className="pill">
+        {CLUB_ROLE_LABELS[r]}
+      </span>
+    ))}
+  </span>
+);
+
 function MembersCard({ club, me, onChange, onLeft }: { club: ClubDetail; me?: string; onChange: (m: ClubMember[]) => void; onLeft: () => void }) {
   const [error, setError] = useState<string | null>(null);
-  const admin = club.myRole === "admin";
-  const admins = club.members!.filter((m) => m.role === "admin").length;
+  const [editing, setEditing] = useState<{ userId: string; roles: ClubRole[] } | null>(null);
+  const directors = club.members!.filter((m) => m.roles.includes("director")).length;
+  const assigns = club.assignable.length > 0;
+  const setsDirectors = club.assignable.includes("director");
+  // Someone without the full list only gets their own row, so don't call it the member count.
+  const full = assigns || club.myRoles.includes("admin") || club.myRoles.includes("co_director");
   const call = async (method: "PUT" | "DELETE", userId: string, body: object = {}) => {
     const { data } = await api<Res<{ members: ClubMember[] }>>(method, `/api/clubs/${encodeURIComponent(club.slug)}/members/${encodeURIComponent(userId)}`, body);
-    if (!data.ok) return setError(data.error), false;
+    if (!data.ok) return setError(data.error), null;
     setError(null);
-    onChange(data.members);
-    return true;
+    return data.members;
   };
   return (
     <>
       <h2 className="section-title">
-        Members <span className="muted section-count">{club.members!.length}</span>
+        {full ? (
+          <>
+            Members <span className="muted section-count">{club.members!.length}</span>
+          </>
+        ) : (
+          "Your roles"
+        )}
       </h2>
       <div className="card form">
-        <RoleHelp />
+        {assigns && (
+          <p className="muted small">
+            Give each person any mix of roles. They only work in {club.name}.{!setsDirectors && " To add another Tournament Director, ask them to apply."}
+          </p>
+        )}
         <ul className="plain-list">
           {club.members!.map((m) => {
             const self = m.userId === me;
-            const lastAdmin = m.role === "admin" && admins <= 1;
+            const director = m.roles.includes("director");
+            const lastDirector = director && directors <= 1;
+            const canRemove = full && !lastDirector && (self || (assigns && (!director || setsDirectors)));
+            const edit = editing?.userId === m.userId ? editing : null;
             return (
-              <li key={m.userId} className="row director-row">
-                <span>
-                  <strong>{m.name}</strong> <span className="muted small">{m.email}</span>
-                  {self && <span className="muted small"> (you)</span>}
-                  <br />
-                  {!admin || lastAdmin ? <span className="pill">{CLUB_ROLE_LABELS[m.role]}</span> : null}
-                </span>
-                <span className="row gap">
-                  {admin && !lastAdmin && (
-                    <select className="staff-role-select" aria-label={`Role for ${m.name}`} value={m.role} onChange={(e) => call("PUT", m.userId, { role: e.target.value })}>
-                      {CLUB_ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {CLUB_ROLE_LABELS[r]}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  {(admin || self) && !lastAdmin && (
-                    <button
-                      type="button"
-                      className="btn small ghost danger"
-                      onClick={async () => {
-                        if (!confirm(self ? `Leave ${club.name}? You'll lose access to its tournaments' tools.` : `Remove ${m.name} from ${club.name}?`)) return;
-                        if ((await call("DELETE", m.userId)) && self) onLeft();
-                      }}
-                    >
-                      {self ? "Leave" : "Remove"}
-                    </button>
-                  )}
-                </span>
+              <li key={m.userId} className="member-row">
+                <div className="row director-row">
+                  <span>
+                    <strong>{m.name}</strong> <span className="muted small">{m.email}</span>
+                    {self && <span className="muted small"> (you)</span>}
+                    <RolePills roles={m.roles} />
+                  </span>
+                  <span className="row gap">
+                    {assigns && !edit && (
+                      <button type="button" className="btn small" onClick={() => setEditing({ userId: m.userId, roles: m.roles })}>
+                        Change roles<span className="visually-hidden"> for {m.name}</span>
+                      </button>
+                    )}
+                    {(canRemove || (self && !full)) && !edit && (
+                      <button
+                        type="button"
+                        className="btn small ghost danger"
+                        onClick={async () => {
+                          if (!confirm(self ? `Leave ${club.name}? You'll lose access to its tournaments' tools.` : `Remove ${m.name} from ${club.name}?`)) return;
+                          const members = await call("DELETE", m.userId);
+                          if (!members) return;
+                          if (self) onLeft();
+                          else onChange(members);
+                        }}
+                      >
+                        {self ? "Leave" : "Remove"}
+                        {!self && <span className="visually-hidden"> {m.name}</span>}
+                      </button>
+                    )}
+                  </span>
+                </div>
+                {edit && (
+                  <form
+                    className="role-edit"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const members = await call("PUT", m.userId, { roles: edit.roles });
+                      if (!members) return;
+                      setEditing(null);
+                      onChange(members);
+                    }}
+                  >
+                    <RolePicker legend={`Roles for ${m.name}`} value={edit.roles} allowed={club.assignable} onChange={(roles) => setEditing({ ...edit, roles })} />
+                    {director && !setsDirectors && <p className="muted small">They stay a Tournament Director. Only Ordinal can change that.</p>}
+                    {error && <p className="note error" role="alert">{error}</p>}
+                    <span className="row gap">
+                      <button type="submit" className="btn small primary" disabled={edit.roles.length === 0}>
+                        Save roles
+                      </button>
+                      <button
+                        type="button"
+                        className="btn small ghost"
+                        onClick={() => {
+                          setEditing(null);
+                          setError(null);
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  </form>
+                )}
               </li>
             );
           })}
         </ul>
-        {error && <p className="note error" role="alert">{error}</p>}
+        {error && !editing && <p className="note error" role="alert">{error}</p>}
       </div>
     </>
   );
@@ -322,7 +390,7 @@ function MembersCard({ club, me, onChange, onLeft }: { club: ClubDetail; me?: st
 function InvitesCard({ club, onChange }: { club: ClubDetail; onChange: (i: ClubInviteInfo[]) => void }) {
   const { mail } = useSession();
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<ClubRole>("staff");
+  const [roles, setRoles] = useState<ClubRole[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<{ email: string; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -335,32 +403,21 @@ function InvitesCard({ club, onChange }: { club: ClubDetail; onChange: (i: ClubI
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
-          const { data } = await api<Res<{ invites: ClubInviteInfo[]; link: string | null }>>("POST", path, { email, role });
+          const { data } = await api<Res<{ invites: ClubInviteInfo[]; link: string | null }>>("POST", path, { email, roles });
           setBusy(false);
           if (!data.ok) return setError(data.error);
           setError(null);
           setLink(data.link ? { email, url: data.link } : null);
           setEmail("");
+          setRoles([]);
           onChange(data.invites);
         }}
       >
-        <div className="field-pair">
-          <label>
-            Email
-            <input type="email" required maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
-          </label>
-          <label>
-            Role
-            <select value={role} onChange={(e) => setRole(e.target.value as ClubRole)}>
-              {CLUB_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {CLUB_ROLE_LABELS[r]}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <span className="muted small">{CLUB_ROLE_HELP[role]}</span>
+        <label>
+          Email
+          <input type="email" required maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
+        </label>
+        <RolePicker legend="Roles (pick one or more)" value={roles} allowed={club.assignable} onChange={setRoles} />
         {mail === "outbox" && (
           <span className="muted small">
             Test mode: invite emails go to the test inbox.{" "}
@@ -381,7 +438,7 @@ function InvitesCard({ club, onChange }: { club: ClubDetail; onChange: (i: ClubI
             </div>
           </div>
         )}
-        <button type="submit" className="btn primary" disabled={busy}>
+        <button type="submit" className="btn primary" disabled={busy || roles.length === 0}>
           {busy ? "Sending…" : "Send invite"}
         </button>
         {club.invites!.length > 0 && (
@@ -391,8 +448,7 @@ function InvitesCard({ club, onChange }: { club: ClubDetail; onChange: (i: ClubI
               {club.invites!.map((i) => (
                 <li key={i.id} className="row director-row">
                   <span>
-                    {i.email} <span className="pill">{CLUB_ROLE_LABELS[i.role]}</span>
-                    <br />
+                    {i.email} <RolePills roles={i.roles} />
                     <span className="muted small">Expires {new Date(i.expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
                   </span>
                   <button
@@ -420,7 +476,7 @@ export function ClubJoinPage() {
   const { token = "" } = useParams();
   const { user, refreshUser, notify } = useSession();
   const navigate = useNavigate();
-  const [invite, setInvite] = useState<{ club: ClubBrand; role: ClubRole; email: string; matches: boolean } | null>(null);
+  const [invite, setInvite] = useState<{ club: ClubBrand; roles: ClubRole[]; email: string; matches: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const path = `/api/club-invites/${encodeURIComponent(token)}`;
@@ -440,8 +496,15 @@ export function ClubJoinPage() {
             {invite.club.tagline && <span className="muted small"> · {invite.club.tagline}</span>}
           </span>
         </div>
-        <h1>Join as {CLUB_ROLE_LABELS[invite.role]}</h1>
-        <p className="muted">{CLUB_ROLE_HELP[invite.role]}</p>
+        <h1>Join {invite.club.name}</h1>
+        <p>Your {invite.roles.length > 1 ? "roles" : "role"}:</p>
+        <ul className="muted small role-help">
+          {invite.roles.map((r) => (
+            <li key={r}>
+              <strong>{CLUB_ROLE_LABELS[r]}</strong>: {CLUB_ROLE_HELP[r]}
+            </li>
+          ))}
+        </ul>
         {!user ? (
           <SignInFirst what={`accept (use ${invite.email})`} />
         ) : !invite.matches ? (
@@ -501,7 +564,7 @@ export function MyClubsCard() {
           <span className="club-preview">
             <ClubBadge club={i.club} size={32} />
             <span>
-              <strong>{i.club.name}</strong> invited you as {CLUB_ROLE_LABELS[i.role]}
+              <strong>{i.club.name}</strong> invited you as {clubRoleNames(i.roles)}
             </span>
           </span>
           <span className="row gap">
@@ -521,16 +584,16 @@ export function MyClubsCard() {
             <li key={c.slug} className="club-preview">
               <ClubBadge club={c} size={32} />
               <span>
-                <Link to={`/clubs/${c.slug}`}>{c.name}</Link> <span className="muted small">· {CLUB_ROLE_LABELS[c.role]}</span>
+                <Link to={`/clubs/${c.slug}`}>{c.name}</Link> <span className="muted small">· {clubRoleNames(c.roles)}</span>
               </span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="muted small">Run tournaments with a club: invite directors and staff, and brand every event.</p>
+        <p className="muted small">Want to run tournaments? Apply to be a Tournament Director for your club.</p>
       )}
-      <Link to="/clubs/new" className="btn small">
-        Start a club
+      <Link to="/apply" className="btn small">
+        {clubs.some((c) => c.roles.includes("director")) ? "Apply for another club" : "Apply to run tournaments"}
       </Link>
     </div>
   );

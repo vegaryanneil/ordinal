@@ -575,14 +575,14 @@ function HowItWorks({ l }: { l: Pick<LeagueSummary, "format"> & { gamesTo?: numb
 export function NewLeaguePage() {
   const { user, siteRole, clubs } = useSession();
   const navigate = useNavigate();
-  const hosts = clubs.filter((c) => c.role !== "staff");
+  const hosts = clubs.filter((c) => c.roles.includes("director"));
   const siteDirector = canCreateTournaments(siteRole);
   const [club, setClub] = useState(hosts[0]?.slug ?? "");
   if (user === undefined) return <Loading />;
   if (!user || (!siteDirector && hosts.length === 0))
     return (
       <p className="empty">
-        Leagues are run by clubs. <Link className="btn small ghost" to="/clubs/new">Start a club</Link>, or ask a club admin to make you one of its directors.
+        Only Tournament Directors can create leagues. <Link className="btn small ghost" to="/apply">Apply to be one</Link>
       </p>
     );
   return (

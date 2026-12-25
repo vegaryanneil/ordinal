@@ -250,9 +250,9 @@ export function seedDemoClub(db: DB, now = Date.now()) {
     admin.id,
     now,
   );
-  db.prepare("INSERT INTO club_members (club_id, user_id, role, added_at) VALUES (?, ?, 'admin', ?)").run(id, admin.id, now);
+  db.prepare("INSERT INTO club_members (club_id, user_id, role, roles, added_at) VALUES (?, ?, 'admin', 'director,admin', ?)").run(id, admin.id, now);
   const staff = findUserByEmail(db, "cohost@courtside.test");
-  if (staff) db.prepare("INSERT INTO club_members (club_id, user_id, role, added_at) VALUES (?, ?, 'staff', ?)").run(id, staff.id, now);
+  if (staff) db.prepare("INSERT INTO club_members (club_id, user_id, role, roles, added_at) VALUES (?, ?, 'staff', 'co_director', ?)").run(id, staff.id, now);
   db.prepare("UPDATE tournaments SET club_id = ? WHERE id IN ('lakeside-spring-open', 'autumn-invitational') AND club_id IS NULL").run(id);
   testPayouts();
   return true;

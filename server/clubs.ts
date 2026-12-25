@@ -1,26 +1,49 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ClubBrand, ClubDetail, ClubInviteInfo, ClubMember, ClubRole, MyClub, PendingClubInvite } from "../src/shared/api";
-import { CLUB_ROLES } from "../src/shared/clubs";
-import type { StaffRole } from "../src/shared/permissions";
+import { ASSIGNABLE_CLUB_ROLES, CLUB_ROLES } from "../src/shared/clubs";
+import { STAFF_ROLES, type StaffRole } from "../src/shared/permissions";
 import { stmt, tx, type DB } from "./db";
-import { HttpError, listTournaments } from "./tournaments";
+import { HttpError, listTournaments, siteRoleOf } from "./tournaments";
 
-// Clubs (organizations). Anyone signed in can start a club and becomes its
-// Admin. A club's tournaments are run by its members:
-//   admin    - club settings, branding, members and invites; Tournament Director on every club tournament
-//   director - creates and runs tournaments; Tournament Director on every club tournament
-//   staff    - Co-Tournament Director on every club tournament
-// Club roles only reach tournaments whose club_id is that club, so one club's
-// staff never get powers over another club's events or see its members.
+// Clubs (organizations). The site owner approves people to run one (see
+// applications.ts), which makes them its Tournament Director. The club's
+// Tournament Directors then give its members any mix of the other roles:
+//   director     - gives roles, creates tournaments and leagues; Tournament Director on every club tournament
+//   admin        - the club's name, branding and payouts; nothing on tournaments
+//   co_director, checkin_desk, scorekeeper - that staff role on every club tournament
+//   player       - a member with no staff tools
+// Only the site owner gives or takes away "director". Club roles only reach
+// tournaments whose club_id is that club, so one club's staff never get powers
+// over another club's events or see its members.
 
-export const MAX_CLUBS_PER_USER = 3;
 const INVITE_DAYS = 14;
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-/** The tournament staff role a club role gives on that club's tournaments. */
-export const clubStaffRole = (r: ClubRole): StaffRole => (r === "staff" ? "co_director" : "director");
-
 const isClubRole = (v: unknown): v is ClubRole => typeof v === "string" && (CLUB_ROLES as readonly string[]).includes(v);
+
+/** Stored roles ("director,admin") to a list, in the usual order. */
+export const parseRoles = (s: string): ClubRole[] => {
+  const held = new Set(s.split(","));
+  return CLUB_ROLES.filter((r) => held.has(r));
+};
+
+/** SQL: whether a "roles" column includes this role. */
+const has = (role: ClubRole, col = "roles") => `instr(',' || ${col} || ',', ',${role},') > 0`;
+
+/** The closest old single role, for an earlier version of the app reading this database. Never more than they have now. */
+const legacyRole = (roles: ClubRole[]) =>
+  roles.includes("director") ? (roles.includes("admin") ? "admin" : "director") : roles.includes("co_director") ? "staff" : "member";
+
+/** The tournament staff roles these club roles give on the club's tournaments. */
+export const clubStaffRoles = (roles: readonly ClubRole[]): StaffRole[] => STAFF_ROLES.filter((r) => roles.includes(r));
+
+/** A mix of roles from a form: known ones only, at least one, each once. */
+function checkRoles(v: unknown): ClubRole[] {
+  if (!Array.isArray(v) || v.length > 20 || !v.every(isClubRole)) throw new HttpError(400, "Pick their roles.");
+  const roles = CLUB_ROLES.filter((r) => v.includes(r));
+  if (!roles.length) throw new HttpError(400, "Pick at least one role.");
+  return roles;
+}
 
 // ---- Validation ----
 
@@ -70,19 +93,20 @@ function clubBySlug(db: DB, slug: unknown): ClubRow {
   return row;
 }
 
-export function clubRoleOf(db: DB, clubId: string, userId: string | undefined): ClubRole | null {
-  if (!userId) return null;
-  const r = db.prepare("SELECT role FROM club_members WHERE club_id = ? AND user_id = ?").get(clubId, userId) as { role: string } | undefined;
-  return r && isClubRole(r.role) ? r.role : null;
+/** Someone's roles in a club (empty = not a member). */
+export function clubRolesOf(db: DB, clubId: string, userId: string | undefined): ClubRole[] {
+  if (!userId) return [];
+  const r = db.prepare("SELECT roles FROM club_members WHERE club_id = ? AND user_id = ?").get(clubId, userId) as { roles: string } | undefined;
+  return r ? parseRoles(r.roles) : [];
 }
 
-/** The staff role a user gets in a tournament through the club that hosts it. */
-export function clubStaffRoleIn(db: DB, tournamentId: string, userId: string | undefined): StaffRole | null {
-  if (!userId) return null;
-  const r = stmt(db, "SELECT m.role FROM tournaments t INDEXED BY tournaments_meta JOIN club_members m ON m.club_id = t.club_id WHERE t.id = ? AND m.user_id = ?").get(tournamentId, userId) as
-    | { role: string }
+/** The staff roles a user gets in a tournament through the club that hosts it. */
+export function clubStaffRolesIn(db: DB, tournamentId: string, userId: string | undefined): StaffRole[] {
+  if (!userId) return [];
+  const r = stmt(db, "SELECT m.roles FROM tournaments t INDEXED BY tournaments_meta JOIN club_members m ON m.club_id = t.club_id WHERE t.id = ? AND m.user_id = ?").get(tournamentId, userId) as
+    | { roles: string }
     | undefined;
-  return r && isClubRole(r.role) ? clubStaffRole(r.role) : null;
+  return r ? clubStaffRoles(parseRoles(r.roles)) : [];
 }
 
 /** The hosting club of every club tournament, by tournament id (one query, for listing them all). */
@@ -94,21 +118,21 @@ export function clubsByTournament(db: DB): Map<string, { clubId: string; brand: 
   return new Map(rows.map((r) => [r.tid, { clubId: r.id, brand: brand(r) }]));
 }
 
-/** A user's staff role in each club they belong to, by club id. */
+/** A user's strongest staff role in each club they help, by club id. */
 export function clubStaffRolesOf(db: DB, userId: string): Map<string, StaffRole> {
-  const rows = stmt(db, "SELECT club_id, role FROM club_members WHERE user_id = ?").all(userId) as { club_id: string; role: string }[];
-  return new Map(rows.filter((r) => isClubRole(r.role)).map((r) => [r.club_id, clubStaffRole(r.role as ClubRole)]));
+  const rows = stmt(db, "SELECT club_id, roles FROM club_members WHERE user_id = ?").all(userId) as { club_id: string; roles: string }[];
+  return new Map(rows.map((r) => [r.club_id, clubStaffRoles(parseRoles(r.roles))[0]] as const).filter((r): r is readonly [string, StaffRole] => !!r[1]));
 }
 
-/** Club staff for a tournament, for its staff list. */
-export function clubStaffFor(db: DB, tournamentId: string): { userId: string; name: string; email: string; role: StaffRole; clubRole: ClubRole }[] {
+/** Club members with a staff role on a tournament, for its staff list. */
+export function clubStaffFor(db: DB, tournamentId: string): { userId: string; name: string; email: string; roles: StaffRole[] }[] {
   const rows = db
     .prepare(
-      `SELECT u.id AS userId, u.name, u.email, m.role FROM tournaments t JOIN club_members m ON m.club_id = t.club_id JOIN users u ON u.id = m.user_id
+      `SELECT u.id AS userId, u.name, u.email, m.roles FROM tournaments t JOIN club_members m ON m.club_id = t.club_id JOIN users u ON u.id = m.user_id
        WHERE t.id = ? ORDER BY u.name`,
     )
-    .all(tournamentId) as { userId: string; name: string; email: string; role: string }[];
-  return rows.filter((r) => isClubRole(r.role)).map((r) => ({ userId: r.userId, name: r.name, email: r.email, role: clubStaffRole(r.role as ClubRole), clubRole: r.role as ClubRole }));
+    .all(tournamentId) as { userId: string; name: string; email: string; roles: string }[];
+  return rows.map((r) => ({ ...r, roles: clubStaffRoles(parseRoles(r.roles)) })).filter((r) => r.roles.length > 0);
 }
 
 export function clubForTournament(db: DB, tournamentId: string): ClubBrand | null {
@@ -121,43 +145,50 @@ export function clubForTournament(db: DB, tournamentId: string): ClubBrand | nul
 export function myClubs(db: DB, userId: string | undefined): MyClub[] {
   if (!userId) return [];
   const rows = db
-    .prepare("SELECT c.id, c.slug, c.name, c.color, c.tagline, m.role FROM club_members m JOIN clubs c ON c.id = m.club_id WHERE m.user_id = ? ORDER BY c.name")
-    .all(userId) as (ClubRow & { role: string })[];
-  return rows.filter((r) => isClubRole(r.role)).map((r) => ({ ...brand(r), role: r.role as ClubRole }));
+    .prepare("SELECT c.id, c.slug, c.name, c.color, c.tagline, m.roles FROM club_members m JOIN clubs c ON c.id = m.club_id WHERE m.user_id = ? ORDER BY c.name")
+    .all(userId) as (ClubRow & { roles: string })[];
+  return rows.map((r) => ({ ...brand(r), roles: parseRoles(r.roles) }));
 }
 
-/** The club a new tournament goes into: the user must be one of its admins or directors. */
+/** The club a new tournament or league goes into: the user must be one of its Tournament Directors. */
 export function clubForNewTournament(db: DB, userId: string, slug: unknown): string {
   const club = clubBySlug(db, slug);
-  const role = clubRoleOf(db, club.id, userId);
-  if (role !== "admin" && role !== "director") throw new HttpError(403, `Only ${club.name}'s admins and directors can create its tournaments.`);
+  if (!clubRolesOf(db, club.id, userId).includes("director")) throw new HttpError(403, `Only ${club.name}'s Tournament Directors can create its events.`);
   return club.id;
 }
 
 export const canCreateInSomeClub = (db: DB, userId: string) =>
-  !!db.prepare("SELECT 1 FROM club_members WHERE user_id = ? AND role IN ('admin', 'director') LIMIT 1").get(userId);
+  !!db.prepare(`SELECT 1 FROM club_members WHERE user_id = ? AND ${has("director")} LIMIT 1`).get(userId);
 
 // ---- Clubs ----
 
-export function createClub(db: DB, userId: string, raw: unknown, now = Date.now()): ClubBrand {
+/**
+ * Starts a club with this person as its Tournament Director and Club Admin.
+ * Only called once the site owner has said yes: by approving an application, or
+ * by starting the club themself.
+ */
+export const createClub = (db: DB, userId: string, raw: unknown, now = Date.now()): ClubBrand => tx(db, () => insertClub(db, userId, raw, now));
+
+/** createClub for a caller that already has a transaction open. */
+export function insertClub(db: DB, userId: string, raw: unknown, now = Date.now()): ClubBrand {
   const input = checkClubInput(raw, false) as { name: string; color: string; tagline?: string };
-  const mine = (db.prepare("SELECT COUNT(*) AS n FROM clubs WHERE created_by = ?").get(userId) as { n: number }).n;
-  if (mine >= MAX_CLUBS_PER_USER) throw new HttpError(429, `You can start up to ${MAX_CLUBS_PER_USER} clubs.`);
   const id = randomUUID();
   const slug = slugFor(db, input.name);
-  tx(db, () => {
-    db.prepare("INSERT INTO clubs (id, slug, name, color, tagline, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
-      id,
-      slug,
-      input.name,
-      input.color,
-      input.tagline ?? "",
-      userId,
-      now,
-    );
-    db.prepare("INSERT INTO club_members (club_id, user_id, role, added_at) VALUES (?, ?, 'admin', ?)").run(id, userId, now);
-  });
+  db.prepare("INSERT INTO clubs (id, slug, name, color, tagline, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, slug, input.name, input.color, input.tagline ?? "", userId, now);
+  addClubRoles(db, id, userId, ["director", "admin"], now);
   return { slug, name: input.name, color: input.color, tagline: input.tagline ?? "" };
+}
+
+/** Adds roles to a member (or adds the member), keeping any they already have. No permission check: callers decide. */
+export function addClubRoles(db: DB, clubId: string, userId: string, roles: ClubRole[], now = Date.now()) {
+  saveRoles(db, clubId, userId, CLUB_ROLES.filter((r) => roles.includes(r) || clubRolesOf(db, clubId, userId).includes(r)), now);
+}
+
+function saveRoles(db: DB, clubId: string, userId: string, roles: ClubRole[], now = Date.now()) {
+  db.prepare(
+    `INSERT INTO club_members (club_id, user_id, role, roles, added_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (club_id, user_id) DO UPDATE SET role = excluded.role, roles = excluded.roles`,
+  ).run(clubId, userId, legacyRole(roles), roles.join(","), now);
 }
 
 export function updateClub(db: DB, slug: unknown, userId: string, raw: unknown): ClubBrand {
@@ -169,98 +200,134 @@ export function updateClub(db: DB, slug: unknown, userId: string, raw: unknown):
   return brand(next);
 }
 
-function requireClubAdmin(db: DB, club: ClubRow, userId: string | undefined) {
-  if (!userId) throw new HttpError(401, "Sign in first.");
-  if (clubRoleOf(db, club.id, userId) !== "admin") throw new HttpError(403, `Only ${club.name}'s admins can do that.`);
+/** Branding: the club's admins and Tournament Directors, and the site owner. */
+function requireClubAdmin(db: DB, club: ClubRow, userId: string) {
+  const roles = clubRolesOf(db, club.id, userId);
+  if (!roles.includes("admin") && !roles.includes("director") && siteRoleOf(db, userId) !== "owner")
+    throw new HttpError(403, `Only ${club.name}'s admins and Tournament Directors can do that.`);
 }
 
-/** Public club page; members also see the member list, admins the open invites. */
+/** Which roles this person may give and take away in this club: none unless they direct it or own the site. */
+function assignableBy(db: DB, clubId: string, userId: string | undefined): ClubRole[] {
+  if (!userId) return [];
+  if (siteRoleOf(db, userId) === "owner") return [...CLUB_ROLES];
+  return clubRolesOf(db, clubId, userId).includes("director") ? ASSIGNABLE_CLUB_ROLES : [];
+}
+
+function requireAssigner(db: DB, club: ClubRow, userId: string): ClubRole[] {
+  const roles = assignableBy(db, club.id, userId);
+  if (!roles.length) throw new HttpError(403, `Only ${club.name}'s Tournament Directors can do that.`);
+  return roles;
+}
+
+/** Public club page. The people who run it also see its members; those who give roles see open invites. */
 export function clubDetail(db: DB, slug: unknown, userId: string | undefined, now = Date.now()): ClubDetail {
   const club = clubBySlug(db, slug);
-  const myRole = clubRoleOf(db, club.id, userId);
+  const myRoles = clubRolesOf(db, club.id, userId);
+  const assignable = assignableBy(db, club.id, userId);
+  // Desk helpers, scorekeepers and players don't need everyone's email address.
+  const seesAll = assignable.length > 0 || myRoles.includes("admin") || myRoles.includes("co_director");
   const ids = new Set((db.prepare("SELECT id FROM tournaments WHERE club_id = ?").all(club.id) as { id: string }[]).map((r) => r.id));
   return {
     ...brand(club),
-    myRole,
+    myRoles,
+    assignable,
     tournaments: listTournaments(db, userId).filter((t) => ids.has(t.id)),
-    members: myRole ? listMembers(db, club.id) : null,
-    invites: myRole === "admin" ? listInvites(db, club.id, now) : null,
+    members: seesAll ? listMembers(db, club.id) : myRoles.length ? listMembers(db, club.id).filter((m) => m.userId === userId) : null,
+    invites: assignable.length ? listInvites(db, club.id, now) : null,
   };
 }
 
 function listMembers(db: DB, clubId: string): ClubMember[] {
-  const order = "CASE m.role WHEN 'admin' THEN 0 WHEN 'director' THEN 1 ELSE 2 END";
-  return db
-    .prepare(`SELECT u.id AS userId, u.name, u.email, m.role FROM club_members m JOIN users u ON u.id = m.user_id WHERE m.club_id = ? ORDER BY ${order}, u.name`)
-    .all(clubId) as unknown as ClubMember[];
+  const rows = db
+    .prepare("SELECT u.id AS userId, u.name, u.email, m.roles FROM club_members m JOIN users u ON u.id = m.user_id WHERE m.club_id = ? ORDER BY u.name")
+    .all(clubId) as { userId: string; name: string; email: string; roles: string }[];
+  const rank = (m: ClubMember) => (m.roles.length ? CLUB_ROLES.indexOf(m.roles[0]) : CLUB_ROLES.length);
+  return rows.map((r) => ({ ...r, roles: parseRoles(r.roles) })).sort((a, b) => rank(a) - rank(b)); // names stay in order within a rank
 }
 
-const adminCount = (db: DB, clubId: string) => (db.prepare("SELECT COUNT(*) AS n FROM club_members WHERE club_id = ? AND role = 'admin'").get(clubId) as { n: number }).n;
+/** The club's Tournament Directors' names. */
+export const clubDirectors = (db: DB, clubId: string): string[] =>
+  listMembers(db, clubId)
+    .filter((m) => m.roles.includes("director"))
+    .map((m) => m.name);
 
-export function setMemberRole(db: DB, slug: unknown, actorId: string, userId: unknown, roleRaw: unknown) {
+const directorCount = (db: DB, clubId: string) =>
+  (db.prepare(`SELECT COUNT(*) AS n FROM club_members WHERE club_id = ? AND ${has("director")}`).get(clubId) as { n: number }).n;
+
+/** Sets a member's roles. Tournament Directors can give any mix but Tournament Director, which is the site owner's to give and take. */
+export function setMemberRoles(db: DB, slug: unknown, actorId: string, userId: unknown, rolesRaw: unknown) {
   const club = clubBySlug(db, slug);
-  requireClubAdmin(db, club, actorId);
-  if (!isClubRole(roleRaw)) throw new HttpError(400, "Pick a role.");
-  const current = typeof userId === "string" ? clubRoleOf(db, club.id, userId) : null;
-  if (!current) throw new HttpError(404, "That person isn't in this club.");
-  if (current === "admin" && roleRaw !== "admin" && adminCount(db, club.id) <= 1) throw new HttpError(400, "A club needs at least one admin.");
-  db.prepare("UPDATE club_members SET role = ? WHERE club_id = ? AND user_id = ?").run(roleRaw, club.id, userId as string);
+  const allowed = requireAssigner(db, club, actorId);
+  const roles = checkRoles(rolesRaw);
+  const current = typeof userId === "string" ? clubRolesOf(db, club.id, userId) : [];
+  if (!current.length) throw new HttpError(404, "That person isn't in this club. Invite them first.");
+  if (current.includes("director") !== roles.includes("director")) {
+    if (!allowed.includes("director")) throw new HttpError(403, "Only the site owner can add or remove Tournament Directors. Ask them to apply.");
+    if (current.includes("director") && directorCount(db, club.id) <= 1) throw new HttpError(400, "A club needs at least one Tournament Director.");
+  }
+  saveRoles(db, club.id, userId as string, roles);
   return listMembers(db, club.id);
 }
 
-/** Admins remove anyone; any member can remove themself (leave). */
+/** Tournament Directors remove anyone but each other; any member can leave. */
 export function removeMember(db: DB, slug: unknown, actorId: string, userId: unknown) {
   const club = clubBySlug(db, slug);
-  if (actorId !== userId) requireClubAdmin(db, club, actorId);
-  const current = typeof userId === "string" ? clubRoleOf(db, club.id, userId) : null;
-  if (!current) throw new HttpError(404, "That person isn't in this club.");
-  if (current === "admin" && adminCount(db, club.id) <= 1) throw new HttpError(400, "A club needs at least one admin. Make someone else an admin first.");
+  const allowed = actorId === userId ? null : requireAssigner(db, club, actorId);
+  const current = typeof userId === "string" ? clubRolesOf(db, club.id, userId) : [];
+  if (!current.length) throw new HttpError(404, "That person isn't in this club.");
+  if (current.includes("director")) {
+    if (allowed && !allowed.includes("director")) throw new HttpError(403, "Only the site owner can remove a Tournament Director.");
+    if (directorCount(db, club.id) <= 1) throw new HttpError(400, "A club needs at least one Tournament Director. Ask the site owner to add another first.");
+  }
   db.prepare("DELETE FROM club_members WHERE club_id = ? AND user_id = ?").run(club.id, userId as string);
-  return listMembers(db, club.id);
+  return allowed ? listMembers(db, club.id) : []; // someone who just left doesn't get the list
 }
 
 // ---- Invites ----
 
 function listInvites(db: DB, clubId: string, now: number): ClubInviteInfo[] {
-  return db
-    .prepare("SELECT id, email, role, expires_at AS expiresAt FROM club_invites WHERE club_id = ? AND accepted_at IS NULL AND expires_at > ? ORDER BY created_at DESC")
-    .all(clubId, now) as unknown as ClubInviteInfo[];
+  const rows = db
+    .prepare("SELECT id, email, roles, expires_at AS expiresAt FROM club_invites WHERE club_id = ? AND accepted_at IS NULL AND expires_at > ? ORDER BY created_at DESC")
+    .all(clubId, now) as { id: string; email: string; roles: string; expiresAt: number }[];
+  return rows.map((r) => ({ ...r, roles: parseRoles(r.roles) }));
 }
 
 /** Creates (or renews) an invite and returns the raw link token, which is only shown once. */
-export function inviteToClub(db: DB, slug: unknown, actorId: string, emailRaw: unknown, roleRaw: unknown, now = Date.now()) {
+export function inviteToClub(db: DB, slug: unknown, actorId: string, emailRaw: unknown, rolesRaw: unknown, now = Date.now()) {
   const club = clubBySlug(db, slug);
-  requireClubAdmin(db, club, actorId);
+  const allowed = requireAssigner(db, club, actorId);
   const email = typeof emailRaw === "string" ? emailRaw.trim().toLowerCase() : "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new HttpError(400, "Enter a valid email address.");
-  if (!isClubRole(roleRaw)) throw new HttpError(400, "Pick a role.");
+  const roles = checkRoles(rolesRaw);
+  if (!roles.every((r) => allowed.includes(r))) throw new HttpError(403, "Only the site owner can add Tournament Directors. Ask them to apply.");
   const existing = db.prepare("SELECT 1 FROM club_members m JOIN users u ON u.id = m.user_id WHERE m.club_id = ? AND u.email = ?").get(club.id, email);
-  if (existing) throw new HttpError(409, "They're already in this club. Change their role in the member list.");
+  if (existing) throw new HttpError(409, "They're already in this club. Change their roles in the member list.");
   const open = (db.prepare("SELECT COUNT(*) AS n FROM club_invites WHERE club_id = ? AND accepted_at IS NULL AND expires_at > ?").get(club.id, now) as { n: number }).n;
   if (open >= 50) throw new HttpError(429, "This club has 50 open invites. Cancel some first.");
   const token = randomBytes(32).toString("base64url");
   tx(db, () => {
     db.prepare("DELETE FROM club_invites WHERE club_id = ? AND email = ? AND accepted_at IS NULL").run(club.id, email);
     db.prepare(
-      "INSERT INTO club_invites (id, club_id, email, role, token_hash, invited_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    ).run(randomUUID(), club.id, email, roleRaw, sha256(token), actorId, now, now + INVITE_DAYS * 86_400_000);
+      "INSERT INTO club_invites (id, club_id, email, role, roles, token_hash, invited_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(randomUUID(), club.id, email, legacyRole(roles), roles.join(","), sha256(token), actorId, now, now + INVITE_DAYS * 86_400_000);
   });
   const inviter = db.prepare("SELECT name FROM users WHERE id = ?").get(actorId) as { name: string };
-  return { token, email, role: roleRaw, club: brand(club), inviter: inviter.name, invites: listInvites(db, club.id, now) };
+  return { token, email, roles, club: brand(club), inviter: inviter.name, invites: listInvites(db, club.id, now) };
 }
 
 export function cancelInvite(db: DB, slug: unknown, actorId: string, inviteId: unknown, now = Date.now()) {
   const club = clubBySlug(db, slug);
-  requireClubAdmin(db, club, actorId);
+  requireAssigner(db, club, actorId);
   db.prepare("DELETE FROM club_invites WHERE id = ? AND club_id = ? AND accepted_at IS NULL").run(String(inviteId), club.id);
   return listInvites(db, club.id, now);
 }
 
-type InviteRow = { id: string; club_id: string; email: string; role: string; expires_at: number; accepted_at: number | null };
+type InviteRow = { id: string; club_id: string; email: string; roles: string; expires_at: number; accepted_at: number | null };
 
 function inviteByToken(db: DB, token: unknown, now: number): InviteRow {
   if (typeof token !== "string" || token.length < 20 || token.length > 100) throw new HttpError(404, "This invite link isn't valid.");
-  const row = db.prepare("SELECT id, club_id, email, role, expires_at, accepted_at FROM club_invites WHERE token_hash = ?").get(sha256(token)) as InviteRow | undefined;
+  const row = db.prepare("SELECT id, club_id, email, roles, expires_at, accepted_at FROM club_invites WHERE token_hash = ?").get(sha256(token)) as InviteRow | undefined;
   if (!row) throw new HttpError(404, "This invite link isn't valid. It may have been cancelled or replaced by a newer one.");
   if (row.accepted_at != null) throw new HttpError(410, "This invite has already been used.");
   if (row.expires_at < now) throw new HttpError(410, "This invite has expired. Ask the club for a new one.");
@@ -271,18 +338,12 @@ function inviteByToken(db: DB, token: unknown, now: number): InviteRow {
 export function describeInvite(db: DB, token: unknown, userEmail: string | undefined, now = Date.now()) {
   const inv = inviteByToken(db, token, now);
   const club = db.prepare("SELECT id, slug, name, color, tagline FROM clubs WHERE id = ?").get(inv.club_id) as ClubRow;
-  return { club: brand(club), role: inv.role as ClubRole, email: inv.email, matches: !!userEmail && userEmail.toLowerCase() === inv.email };
+  return { club: brand(club), roles: parseRoles(inv.roles), email: inv.email, matches: !!userEmail && userEmail.toLowerCase() === inv.email };
 }
 
 function join(db: DB, inv: InviteRow, userId: string, now: number) {
   tx(db, () => {
-    const current = clubRoleOf(db, inv.club_id, userId);
-    // Joining never lowers a role someone already has.
-    const rank = (r: ClubRole | null) => (r === "admin" ? 3 : r === "director" ? 2 : r === "staff" ? 1 : 0);
-    if (rank(inv.role as ClubRole) > rank(current))
-      db.prepare(
-        "INSERT INTO club_members (club_id, user_id, role, added_at) VALUES (?, ?, ?, ?) ON CONFLICT (club_id, user_id) DO UPDATE SET role = excluded.role",
-      ).run(inv.club_id, userId, inv.role, now);
+    addClubRoles(db, inv.club_id, userId, parseRoles(inv.roles), now); // never takes away a role someone already has
     db.prepare("UPDATE club_invites SET accepted_at = ? WHERE id = ?").run(now, inv.id);
   });
   const club = db.prepare("SELECT id, slug, name, color, tagline FROM clubs WHERE id = ?").get(inv.club_id) as ClubRow;
@@ -302,11 +363,11 @@ export function pendingInvitesFor(db: DB, email: string | undefined, now = Date.
   if (!email) return [];
   const rows = db
     .prepare(
-      `SELECT i.id, i.role, c.slug, c.name, c.color, c.tagline FROM club_invites i JOIN clubs c ON c.id = i.club_id
+      `SELECT i.id, i.roles, c.slug, c.name, c.color, c.tagline FROM club_invites i JOIN clubs c ON c.id = i.club_id
        WHERE i.email = ? AND i.accepted_at IS NULL AND i.expires_at > ? ORDER BY i.created_at DESC`,
     )
-    .all(email.toLowerCase(), now) as (ClubRow & { role: string })[];
-  return rows.map((r) => ({ id: r.id, role: r.role as ClubRole, club: brand(r) }));
+    .all(email.toLowerCase(), now) as (ClubRow & { roles: string })[];
+  return rows.map((r) => ({ id: r.id, roles: parseRoles(r.roles), club: brand(r) }));
 }
 
 /**
@@ -315,7 +376,7 @@ export function pendingInvitesFor(db: DB, email: string | undefined, now = Date.
  */
 export function acceptInviteById(db: DB, inviteId: unknown, user: { id: string; email: string; emailVerified?: boolean }, now = Date.now()): ClubBrand {
   const inv = db
-    .prepare("SELECT id, club_id, email, role, expires_at, accepted_at FROM club_invites WHERE id = ?")
+    .prepare("SELECT id, club_id, email, roles, expires_at, accepted_at FROM club_invites WHERE id = ?")
     .get(String(inviteId)) as InviteRow | undefined;
   if (!inv || inv.email !== user.email.toLowerCase() || inv.accepted_at != null || inv.expires_at < now) throw new HttpError(404, "That invite isn't available.");
   if (!user.emailVerified) throw new HttpError(403, "Confirm your email address first, or use the link in the invite email.");

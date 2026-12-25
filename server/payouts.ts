@@ -3,7 +3,7 @@ import { SERVICE_FEE_LABEL, type ClubPayouts, type PayoutState } from "../src/sh
 import type { DB } from "./db";
 import type { PaymentProvider } from "./payments";
 import { HttpError } from "./tournaments";
-import { clubRoleOf } from "./clubs";
+import { clubRolesOf } from "./clubs";
 
 // Club payouts through Stripe Connect: onboarding, status, and where a
 // tournament's or league's card payments go, and Ordinal's service fee.
@@ -34,7 +34,7 @@ function stateOf(r: ClubPayRow, provider: PaymentProvider | null): PayoutState {
 }
 
 function requireAdmin(db: DB, club: ClubPayRow, userId: string) {
-  if (clubRoleOf(db, club.id, userId) !== "admin") throw new HttpError(403, `Only ${club.name}'s admins can set up payouts.`);
+  if (!clubRolesOf(db, club.id, userId).includes("admin")) throw new HttpError(403, `Only ${club.name}'s admins can set up payouts.`);
 }
 
 function saveStatus(db: DB, clubId: string, s: { chargesEnabled: boolean; payoutsEnabled: boolean; detailsSubmitted: boolean }) {

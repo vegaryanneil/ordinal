@@ -381,8 +381,9 @@ describe("many tournaments", () => {
 
     const aliceId = users[0].id;
     expect((await alice.req("PUT", `/api/admin/users/${aliceId}`, { siteRole: "owner" })).status).toBe(403);
-    expect((await owner.req("PUT", `/api/admin/users/${aliceId}`, { siteRole: "director" })).json.ok).toBe(true);
-    expect((await alice.req("GET", "/api/me")).json.siteRole).toBe("director");
+    // Tournament Directors come from an approved application, not from here.
+    expect((await owner.req("PUT", `/api/admin/users/${aliceId}`, { siteRole: "director" })).status).toBe(400);
+    expect((await alice.req("GET", "/api/me")).json.siteRole).toBe(null);
     expect((await owner.req("PUT", `/api/admin/users/${aliceId}`, { siteRole: "none" })).json.ok).toBe(true);
     expect((await alice.req("POST", "/api/tournaments", { name: "Nope", venue: "", dates: "", courts: 1 })).status).toBe(403);
 

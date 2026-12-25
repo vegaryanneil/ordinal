@@ -8,7 +8,7 @@ import { LEGAL_PATHS } from "../shared/legal";
 import { DEMO_TOURNAMENT_ID, formatMoney, SERVICE_FEE_CENTS } from "../shared/api";
 
 // The director's quick start guide and FAQ (/guide). Only for signed-in people who run
-// events: site Tournament Directors and owners, club admins, directors and staff, and
+// events: owners, Tournament Directors, anyone with a staff role in a club, and
 // anyone on a tournament's staff (see `runsEvents` in /api/me). Everyone else gets a
 // short note instead. Loaded as its own chunk, so it isn't in the main app bundle.
 
@@ -28,7 +28,7 @@ const FAQS: Faq[] = [
     q: "Should I create the tournament under my club or with no club?",
     a: (
       <p>
-        Use your club if you have one. Then the club&apos;s admins and directors run it as Tournament Directors, and its staff help as co-directors. The
+        Use your club if you have one. Then the club&apos;s members help run it, with the roles they have in the club. The
         event shows the club&apos;s colors, and card payments go to the club&apos;s own Stripe account. With no club, players can&apos;t pay online, so
         you collect fees yourself. Only you and the helpers you add can run it.
       </p>
@@ -395,8 +395,8 @@ const FAQS: Faq[] = [
     q: "Can I delete my own account?",
     a: (
       <p>
-        Yes, from your Account page. As a director you&apos;ll be asked first to hand over any tournament you&apos;re the only Tournament Director of, any club
-        you&apos;re the only admin of, and any league you&apos;re still running.
+        Yes, from your Account page. As a director you&apos;ll be asked first to hand over any tournament or club you&apos;re the only
+        Tournament Director of, and any league you&apos;re still running.
       </p>
     ),
   },
@@ -404,23 +404,41 @@ const FAQS: Faq[] = [
   // ---- Staff, clubs and leagues
   {
     topic: "Staff, clubs and leagues",
-    q: "What's the difference between a Tournament Director and a co-director?",
+    q: "What can each role do?",
     a: (
-      <p>
-        Co-directors run game day. They handle scores, courts, brackets, start times, check-in, desk payments, drawing brackets and claim codes. Tournament
-        Directors can do all that too. They can also delete brackets, change the tournament&apos;s details, set up sign-ups and fees, give refunds, add
-        co-directors and delete the tournament.
-      </p>
+      <ul>
+        <li>
+          <strong>Tournament Director</strong>: everything, including setup, fees, refunds, deleting brackets and giving people roles.
+        </li>
+        <li>
+          <strong>Co-Tournament Director</strong>: game day. Scores, courts, brackets, start times, check-in, desk payments and claim codes.
+        </li>
+        <li>
+          <strong>Check-in Desk</strong>: sees the daily code and checks players in. No phone numbers, payments or scores.
+        </li>
+        <li>
+          <strong>Scorekeeper</strong>: enters and corrects any score, and sends matches to courts. Good for referees too.
+        </li>
+        <li>
+          <strong>Club Admin</strong>: the club&apos;s name, colors and payouts. No tournament tools.
+        </li>
+        <li>
+          <strong>Player</strong>: a club member with no staff tools.
+        </li>
+      </ul>
     ),
   },
   {
     topic: "Staff, clubs and leagues",
-    q: "How do I add a co-director?",
+    q: "How do I add helpers and pick their roles?",
     a: (
-      <p>
-        Go to Director › Tournament settings › Staff, and enter the email they use for Ordinal. They need to sign up first. To add another Tournament
-        Director to a tournament with no club, ask the site owner. For a club&apos;s tournament, make them a club admin or director instead.
-      </p>
+      <ul>
+        <li>Open your club&apos;s page and use <strong>Invite people</strong>. Enter their email and tick one or more roles.</li>
+        <li>To change someone&apos;s roles later, choose <strong>Change roles</strong> next to their name.</li>
+        <li>Roles add up. Someone can work check-in and keep score.</li>
+        <li>Roles cover all of your club&apos;s tournaments, and no other club&apos;s.</li>
+        <li>To add another Tournament Director, ask them to apply. Ordinal approves them.</li>
+      </ul>
     ),
   },
   {
@@ -438,10 +456,10 @@ const FAQS: Faq[] = [
   },
   {
     topic: "Staff, clubs and leagues",
-    q: "Why start a club?",
+    q: "What does a club do for me?",
     a: (
       <p>
-        A club lets a group run tournaments together. Invite your directors and staff once, and they can help run every event the club hosts. Each event
+        A club lets a group run tournaments together. Invite your helpers once, and they can help run every event the club hosts. Each event
         shows the club&apos;s colors and tagline. Players can follow the club to hear when sign-ups open. And the club gets paid into its own Stripe account.
       </p>
     ),
@@ -578,7 +596,7 @@ export function DirectorGuidePage() {
   return (
     <article className="guide">
       <h1>Director guide</h1>
-      <p className="muted">Everything you need to run a tournament on Ordinal, from setting it up to the last medal. Only directors and club staff see this page.</p>
+      <p className="muted">Everything you need to run a tournament on Ordinal, from setting it up to the last medal. Only directors and club helpers see this page.</p>
 
       <nav className="card guide-jump" aria-label="On this page">
         <a href="#quick-start">Quick start</a>

@@ -190,7 +190,7 @@ export function MatchCard({
   highlightPlayer?: Id;
   focused?: boolean;
 }) {
-  const { state, actor, perform, notify, now } = useStore();
+  const { state, actor, perform, notify, now, can } = useStore();
   const venue = useVenueTime();
   const [scoring, setScoring] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -291,7 +291,7 @@ export function MatchCard({
               Clear score
             </button>
           )}
-          {isDirector && v.status === "ready" && (
+          {can("courts") && v.status === "ready" && (
             <CourtPicker
               onPick={(courtId) => run({ type: "assignCourt", matchId: v.def.id, courtId })}
               courts={freeCourts(state)
@@ -299,7 +299,7 @@ export function MatchCard({
                 .sort((a, b) => Number(a.outside) - Number(b.outside))}
             />
           )}
-          {isDirector && v.status === "called" && (
+          {can("courts") && v.status === "called" && (
             <button type="button" className="btn small ghost" disabled={busy} onClick={() => run({ type: "unassignCourt", matchId: v.def.id })}>
               Take off court
             </button>
@@ -513,7 +513,7 @@ export function CourtBlockPicker({ value, onChange }: { value: string[]; onChang
  * (start now, pause, change time). Shown at the top of a bracket.
  */
 export function EventScheduleBar({ eventId }: { eventId: string }) {
-  const { state, now, viewer, perform, notify } = useStore();
+  const { state, now, can, perform, notify } = useStore();
   const venue = useVenueTime();
   const event = state.events.find((e) => e.id === eventId);
   const [editing, setEditing] = useState(false);
@@ -521,7 +521,7 @@ export function EventScheduleBar({ eventId }: { eventId: string }) {
   const [editingCourts, setEditingCourts] = useState(false);
   const [courts, setCourts] = useState<string[]>([]);
   if (!event) return null;
-  const isDirector = viewer.role === "director";
+  const isDirector = can("brackets.create");
   const waiting = !!event.callFrom && now < event.callFrom;
   const block = eventCourtIds(state, eventId);
   if (!event.paused && !waiting && !block && !isDirector) return null;

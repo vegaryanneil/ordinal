@@ -41,6 +41,8 @@ export interface SignupInput {
   phone?: string;
   /** Ticked "Text me court calls and tournament updates". */
   textAlerts?: boolean;
+  /** Applying to be a Tournament Director at the same time. */
+  application?: { club?: string; clubName: string; about: string };
 }
 
 interface Session {
@@ -52,7 +54,9 @@ interface Session {
   runsEvents: boolean;
   /** Clubs the signed-in user belongs to. */
   clubs: MyClub[];
-  /** May create tournaments: a site-wide Tournament Director, or an admin/director of a club. */
+  /** Site owners: Tournament Director applications waiting for an answer. */
+  pendingApplications: number;
+  /** May create tournaments: a Tournament Director of a club (or an account with the old site-wide role). */
   canCreate: boolean;
   /** How the site sends email (null = off). */
   mail: Me["mail"];
@@ -79,6 +83,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [siteRole, setSiteRole] = useState<SiteRole>(null);
   const [runsEvents, setRunsEvents] = useState(false);
   const [mail, setMail] = useState<Me["mail"]>(null);
+  const [pendingApplications, setPendingApplications] = useState(0);
   const [clubs, setClubs] = useState<MyClub[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
@@ -106,6 +111,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSiteRole(data?.siteRole ?? null);
       setRunsEvents(!!data?.runsEvents);
       setMail(data?.mail ?? null);
+      setPendingApplications(data?.pendingApplications ?? 0);
       setClubs(data?.clubs ?? []);
     } catch {
       setUser(null);
@@ -152,11 +158,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setGuest(false);
     setSiteRole(null);
+    setPendingApplications(0);
     setClubs([]);
   }, []);
 
-  const canCreate = canCreateTournaments(siteRole) || clubs.some((c) => c.role !== "staff");
-  return <Ctx.Provider value={{ user, siteRole, runsEvents, clubs, canCreate, mail, login, signup, logout, guest, continueAsGuest, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;
+  const canCreate = canCreateTournaments(siteRole) || clubs.some((c) => c.roles.includes("director"));
+  return <Ctx.Provider value={{ user, siteRole, pendingApplications, runsEvents, clubs, canCreate, mail, login, signup, logout, guest, continueAsGuest, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;
 }
 
 export function useSession(): Session {

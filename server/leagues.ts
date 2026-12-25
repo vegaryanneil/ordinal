@@ -40,7 +40,7 @@ import {
   type NewLeagueInput,
   type NightStatus,
 } from "../src/shared/league";
-import { canCreateInSomeClub, clubForNewTournament, clubRoleOf } from "./clubs";
+import { canCreateInSomeClub, clubForNewTournament, clubRolesOf } from "./clubs";
 import { tx, type DB } from "./db";
 import { emails, sendQuietly, type Mailer } from "./mail";
 import {
@@ -210,10 +210,10 @@ const userName = (db: DB, id: string) => (db.prepare("SELECT name FROM users WHE
 
 export function canManage(db: DB, l: LeagueRow, userId: string | undefined): boolean {
   if (!userId) return false;
-  if (l.created_by === userId || siteRoleOf(db, userId) === "owner") return true;
-  if (!l.club_id) return false;
-  const role = clubRoleOf(db, l.club_id, userId);
-  return role === "admin" || role === "director";
+  if (siteRoleOf(db, userId) === "owner") return true;
+  if (!l.club_id) return l.created_by === userId;
+  // A club's league is run by the club's directors, so whoever made it stops running it if they leave.
+  return clubRolesOf(db, l.club_id, userId).includes("director");
 }
 
 function mustManage(db: DB, l: LeagueRow, user: PublicUser | null | undefined) {
@@ -465,7 +465,7 @@ export function createLeague(db: DB, user: PublicUser, raw: unknown, now = Date.
   const clubId = clubSlug ? clubForNewTournament(db, user.id, clubSlug) : null;
   const sr = siteRoleOf(db, user.id);
   if (!clubId && sr !== "owner" && sr !== "director")
-    throw new HttpError(403, canCreateInSomeClub(db, user.id) ? "Pick which of your clubs runs this league." : "Start a club first; its leagues are run by the club's admins and directors.");
+    throw new HttpError(403, canCreateInSomeClub(db, user.id) ? "Pick which of your clubs runs this league." : "Apply to be a Tournament Director first. Once you're approved, you can create leagues for your club.");
   const input = checkLeagueInput(raw);
   const mine = (db.prepare("SELECT COUNT(*) AS n FROM leagues WHERE created_by = ?").get(user.id) as { n: number }).n;
   if (mine >= MAX_LEAGUES_PER_USER) throw new HttpError(429, `You can create up to ${MAX_LEAGUES_PER_USER} leagues.`);

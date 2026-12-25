@@ -130,7 +130,7 @@ function crawlerBody(path: string, origin: string): string {
     return wrap(
       `<h1>${esc(SITE_NAME)}: ${esc(TAGLINE.toLowerCase())}</h1>` +
         `<p><strong>You run the tournament. Ordinal runs the courts.</strong> ${esc(SITE_DESCRIPTION)}</p>` +
-        `<p><a href="/find">Find a tournament</a> · <a href="/clubs/new">Host a tournament</a> · <a href="/signup">Create an account</a></p>` +
+        `<p><a href="/find">Find a tournament</a> · <a href="/host">Host a tournament</a> · <a href="/apply">Be a tournament director</a> · <a href="/signup">Create an account</a></p>` +
         `<h2>For players</h2>${items(PLAYER_FEATURES)}` +
         `<h2>For organizers and clubs</h2>${items(DIRECTOR_FEATURES)}` +
         `<h2>How to host a tournament</h2><ol>${HOST_STEPS.map((s) => `<li><strong>${esc(s.title)}.</strong> ${esc(s.body)}</li>`).join("")}</ol>` +

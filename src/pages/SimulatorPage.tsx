@@ -67,7 +67,7 @@ function Delta({ before, after }: { before: number | null; after: number | null 
 export function SimulatorPage() {
   const { tid, state, now, can, perform, notify } = useStore();
   const venue = useVenueTime();
-  const staff = can("courts");
+  const staff = can("brackets.create");
 
   // What-if settings
   const [minutesPerGame, setMinutesPerGame] = useState(DEFAULT_TIMING.minutesPerGame);

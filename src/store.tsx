@@ -129,7 +129,7 @@ interface Store {
 }
 
 const Ctx = createContext<Store | null>(null);
-const NOBODY: Me = { user: null, siteRole: null, role: null, isDirector: false, playerId: null };
+const NOBODY: Me = { user: null, siteRole: null, role: null, roles: [], isDirector: false, playerId: null };
 
 /** Unpacks a gzipped live update. */
 async function gunzip(buf: ArrayBuffer): Promise<string> {
@@ -416,7 +416,8 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
   if (!state || !resolver) return <>{fallback(loadError ? "error" : "loading", loadError ?? "Loading tournament…")}</>;
 
   const viewer: Viewer = me.isDirector ? { role: "director" } : me.playerId ? { role: "player", playerId: me.playerId } : { role: "public" };
-  const actor: Actor | null = me.isDirector
+  // Scorekeepers score any match, like a director, even if they also play here.
+  const actor: Actor | null = can(me.roles, "scores.any")
     ? { role: "director", name: me.user?.name ?? "Director" }
     : me.playerId && state.players[me.playerId]
       ? { role: "player", playerId: me.playerId, name: state.players[me.playerId].name }
@@ -425,7 +426,7 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
   const value: Store = {
     tid,
     role: me.role,
-    can: (perm) => can(me.role, perm),
+    can: (perm) => can(me.roles, perm),
     state,
     ratings,
     resolver,

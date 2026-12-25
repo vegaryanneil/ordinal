@@ -43,22 +43,22 @@ export function deletionBlockers(db: DB, userId: string, today?: string): string
     .all(userId) as { tid: string; clubId: string | null }[];
   const others = db.prepare("SELECT COUNT(*) AS n FROM tournament_directors WHERE tournament_id = ? AND user_id <> ? AND role = 'director'");
   for (const { tid, clubId } of directing) {
-    if (clubId) continue; // the club's admins and directors run it too
+    if (clubId) continue; // the club's directors run it too
     const s = loadTournament(db, tid, { keep: false })?.state;
     if (!s || timingOf(s.startDate || null, s.endDate || s.startDate || null, today ?? todayAt(timeZoneOf(s))) === "completed") continue;
     if ((others.get(tid, userId) as { n: number }).n > 0) continue;
     out.push(`You're the only Tournament Director of ${s.name}. Add another director, or delete the tournament.`);
   }
 
-  // Clubs where they're the only admin.
+  // Clubs where they're the only Tournament Director.
   const clubs = db
     .prepare(
       `SELECT c.name FROM club_members m JOIN clubs c ON c.id = m.club_id
-       WHERE m.user_id = ? AND m.role = 'admin'
-         AND (SELECT COUNT(*) FROM club_members o WHERE o.club_id = m.club_id AND o.role = 'admin' AND o.user_id <> m.user_id) = 0`,
+       WHERE m.user_id = ? AND instr(',' || m.roles || ',', ',director,') > 0
+         AND (SELECT COUNT(*) FROM club_members o WHERE o.club_id = m.club_id AND instr(',' || o.roles || ',', ',director,') > 0 AND o.user_id <> m.user_id) = 0`,
     )
     .all(userId) as { name: string }[];
-  for (const c of clubs) out.push(`You're the only admin of ${c.name}. Make someone else an admin first.`);
+  for (const c of clubs) out.push(`You're the only Tournament Director of ${c.name}. Ask the site owner to add another first.`);
 
   // Leagues they organize that are still running.
   const leagues = db.prepare("SELECT name FROM leagues WHERE created_by = ? AND status <> 'closed'").all(userId) as { name: string }[];
@@ -109,6 +109,7 @@ export function deleteAccount(db: DB, userId: string, now = Date.now()) {
       "DELETE FROM phone_codes WHERE user_id = ?",
       "DELETE FROM notify_log WHERE user_id = ?",
       "DELETE FROM club_members WHERE user_id = ?",
+      "DELETE FROM director_applications WHERE user_id = ?",
       "DELETE FROM club_follows WHERE user_id = ?",
       "DELETE FROM self_checkins WHERE user_id = ?",
       "DELETE FROM tournament_directors WHERE user_id = ?",

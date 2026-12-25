@@ -294,7 +294,7 @@ export function openDb(path: string): DB {
     CREATE TABLE IF NOT EXISTS club_members (
       club_id TEXT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      role TEXT NOT NULL,                            -- admin | director | staff
+      role TEXT NOT NULL,                            -- the old single role; "roles" is the one that counts
       added_at INTEGER NOT NULL,
       PRIMARY KEY (club_id, user_id)
     );
@@ -361,6 +361,32 @@ function migrate(db: DB) {
     // Anyone already directing a tournament keeps the right to create them.
     db.exec("UPDATE users SET site_role = 'director' WHERE id IN (SELECT user_id FROM tournament_directors)");
   }
+  // Club members and invites hold any mix of roles (comma-separated; see src/shared/clubs.ts).
+  // The old single "role" is still written, so an earlier version of the app keeps working.
+  // Rows without "roles" come from before the change: admins ran every club tournament, so
+  // they stay Tournament Directors, and "staff" were co-directors.
+  for (const t of ["club_members", "club_invites"]) if (!cols(t).has("roles")) db.exec(`ALTER TABLE ${t} ADD COLUMN roles TEXT NOT NULL DEFAULT ''`);
+  db.exec(`UPDATE club_members SET roles = CASE role WHEN 'admin' THEN 'director,admin' WHEN 'director' THEN 'director' WHEN 'staff' THEN 'co_director' ELSE 'player' END WHERE roles = ''`);
+  // Invites nobody accepted yet can't make a Tournament Director: the site owner approves those now.
+  db.exec(`UPDATE club_invites SET roles = CASE role WHEN 'admin' THEN 'admin,co_director' WHEN 'director' THEN 'co_director' WHEN 'staff' THEN 'co_director' ELSE 'player' END WHERE roles = ''`);
+  db.exec(`
+    -- People asking to become a Tournament Director; the site owner answers (see server/applications.ts).
+    CREATE TABLE IF NOT EXISTS director_applications (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      club_id TEXT REFERENCES clubs(id) ON DELETE SET NULL, -- an existing club, or null for a new one
+      club_name TEXT NOT NULL,
+      about TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',        -- pending | approved | declined
+      note TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL,
+      decided_at INTEGER,
+      decided_by TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS director_applications_one_open ON director_applications (user_id) WHERE status = 'pending';
+    CREATE INDEX IF NOT EXISTS director_applications_status ON director_applications (status, created_at);
+  `);
+
   if (!cols("tournament_directors").has("role"))
     db.exec("ALTER TABLE tournament_directors ADD COLUMN role TEXT NOT NULL DEFAULT 'director'"); // 'director' | 'co_director'
   // One push subscription per device *per tournament* (it used to be one per device).
