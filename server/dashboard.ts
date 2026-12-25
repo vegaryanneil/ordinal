@@ -2,6 +2,8 @@ import type { DirectorDashboard } from "../src/shared/api";
 import type { DB } from "./db";
 import type { PaymentProvider } from "./payments";
 import { payoutTarget } from "./payouts";
+import { timeZoneOf, wallClock, zoneAbbr } from "../src/shared/timezones";
+import { loadTournament } from "./tournaments";
 import { adminView, getSettings, owedFor } from "./registration";
 
 // Director dashboard and CSV exports: revenue, sign-ups over time, payout status.
@@ -93,11 +95,16 @@ export function toCsv(header: string[], rows: unknown[][]): string {
   return "﻿" + [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 
-const iso = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "");
+/** "2026-12-05 09:00 CST", on the tournament's own clock. */
+const clockAt = (db: DB, tid: string) => {
+  const zone = timeZoneOf(loadTournament(db, tid)?.state ?? {});
+  return (ms: number | null | undefined) => (ms ? `${wallClock(ms, zone).replace("T", " ")} ${zoneAbbr(ms, zone)}` : "");
+};
 const amount = (cents: number) => (cents / 100).toFixed(2);
 
 /** One row per player per team, every division and state. */
 export function registrationsCsv(db: DB, tid: string, provider: PaymentProvider | null): string {
+  const iso = clockAt(db, tid);
   const admin = adminView(db, tid, provider);
   const rows: unknown[][] = [];
   for (const d of admin.divisions) {
@@ -124,13 +131,14 @@ export function registrationsCsv(db: DB, tid: string, provider: PaymentProvider 
     }
   }
   return toCsv(
-    ["Division", "Team", "State", "Confirmed", "Role", "Name", "Email", "Phone", "Player status", "Paid", "Division fee paid", "Registered (UTC)", "Withdrawn reason"],
+    ["Division", "Team", "State", "Confirmed", "Role", "Name", "Email", "Phone", "Player status", "Paid", "Division fee paid", "Registered", "Withdrawn reason"],
     rows,
   );
 }
 
 /** One row per item paid for: what, who, how, and whether it was refunded. */
 export function paymentsCsv(db: DB, tid: string): string {
+  const iso = clockAt(db, tid);
   const rows = db
     .prepare(
       `SELECT o.id AS order_id, o.paid_at, o.provider, o.currency, o.destination_account,
@@ -154,7 +162,7 @@ export function paymentsCsv(db: DB, tid: string): string {
     refunded_at: number | null;
   }[];
   return toCsv(
-    ["Paid (UTC)", "Receipt", "Player", "Email", "Item", "Amount", "Currency", "Method", "Status", "Refunded (UTC)", "Paid to"],
+    ["Paid", "Receipt", "Player", "Email", "Item", "Amount", "Currency", "Method", "Status", "Refunded", "Paid to"],
     rows.map((r) => [
       iso(r.paid_at),
       r.order_id.slice(0, 8).toUpperCase(),

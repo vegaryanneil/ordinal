@@ -246,11 +246,11 @@ export function LandingPage() {
         <section className="lp-hero">
           <div className="lp-wrap lp-hero-grid">
             <div className="lp-hero-copy">
-              <p className="lp-eyebrow">Pickleball tournaments</p>
-              <h1>Less waiting around. More pickleball.</h1>
+              <p className="lp-eyebrow">Pickleball tournament software</p>
+              <h1>You run the tournament. Ordinal runs the courts.</h1>
               <p className="lp-lede">
-                Ordinal runs the whole tournament: sign-ups, brackets, court calls and live scores. Players always know when and where they&apos;re
-                playing, and directors get their Saturday back.
+                When a court opens, Ordinal calls the next match and alerts the players. It handles sign-ups, brackets and live scores too, so nobody
+                stands around asking who&apos;s next.
               </p>
               <div className="lp-ctas">
                 <SiteLink to={FIND} className="btn primary lp-cta">
@@ -262,7 +262,7 @@ export function LandingPage() {
               </div>
               <div className="lp-fine">
                 <SiteLink className="btn small ghost" to={DEMO}>
-                  Look around a live demo tournament
+                  See a live demo tournament
                 </SiteLink>
                 <InstallButton className="btn small ghost" />
               </div>
@@ -276,7 +276,7 @@ export function LandingPage() {
 
           <section className="lp-section" id="players" aria-labelledby="lp-players">
             <p className="lp-eyebrow">For players</p>
-            <h2 id="lp-players">Spend the day playing, not checking the board.</h2>
+            <h2 id="lp-players">Always know when and where you play next.</h2>
             <ul className="lp-org-features lp-org-features-4">
               {PLAYER_FEATURES.map((f) => (
                 <li key={f.title} className="lp-org-feature">
@@ -294,13 +294,13 @@ export function LandingPage() {
               ))}
             </ul>
             <SiteLink to={FIND} className="btn primary">
-              Browse tournaments
+              Find your next tournament
             </SiteLink>
           </section>
 
           <section className="lp-section" id="organizers" aria-labelledby="lp-organizers">
             <p className="lp-eyebrow">For organizers and clubs</p>
-            <h2 id="lp-organizers">Everything the desk does, minus the clipboard.</h2>
+            <h2 id="lp-organizers">Run the whole day from your phone.</h2>
             <ul className="lp-org-features">
               {DIRECTOR_FEATURES.map((f, i) => (
                 <li key={f.title} className={`lp-org-feature${i === 0 ? " featured" : ""}`}>
@@ -342,12 +342,12 @@ export function LandingPage() {
           </section>
 
           <section className="lp-section lp-easy" aria-labelledby="lp-easy">
-            <h2 id="lp-easy">Easy to read courtside</h2>
+            <h2 id="lp-easy">Made for bright courts and busy days</h2>
             <ul className="lp-org-features lp-easy-list">
               {[
-                { icon: "text", title: "Big text, one tap away.", body: "The Aa button makes everything larger." },
-                { icon: "sun", title: "High contrast for bright sun.", body: "Readable on an outdoor court at noon." },
-                { icon: "phone", title: "Works on any phone.", body: "Nothing to download; add it to your home screen if you like." },
+                { icon: "text", title: "Big text, one tap away.", body: "Left your glasses in the car? The Aa button makes everything larger." },
+                { icon: "sun", title: "High contrast for bright sun.", body: "Read your court number outdoors, even at noon." },
+                { icon: "phone", title: "Nothing to download.", body: "It opens in any phone's browser. Add it to your home screen for one-tap access." },
               ].map((f) => (
                 <li key={f.title} className="lp-org-feature">
                   <span className="lp-org-icon" aria-hidden="true">
@@ -363,7 +363,7 @@ export function LandingPage() {
 
         <section className="lp-final" aria-labelledby="lp-final">
           <div className="lp-wrap">
-            <h2 id="lp-final">Ready for your next tournament?</h2>
+            <h2 id="lp-final">Make your next tournament the easy one.</h2>
             <div className="lp-ctas">
               <SiteLink to={APP} className="btn primary lp-cta">
                 Open Ordinal

@@ -143,7 +143,7 @@ export function setCourtAvailable(s: TournamentState, courtId: Id, available: bo
 export function setEventSchedule(
   s: TournamentState,
   eventId: Id,
-  change: { callFrom?: number | null; paused?: boolean; courtIds?: Id[] | null },
+  change: { callFrom?: number | null; startsAt?: string; paused?: boolean; courtIds?: Id[] | null },
 ): { ok: true; state: TournamentState } | { ok: false; error: string } {
   const i = s.events.findIndex((e) => e.id === eventId);
   if (i < 0) return { ok: false, error: "Bracket not found." };
@@ -152,6 +152,7 @@ export function setEventSchedule(
     if (change.callFrom === null) delete e.callFrom;
     else e.callFrom = change.callFrom;
   }
+  if (change.startsAt !== undefined) e.startsAt = change.startsAt;
   if (change.paused !== undefined) {
     if (change.paused) e.paused = true;
     else delete e.paused;

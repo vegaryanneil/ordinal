@@ -323,6 +323,22 @@ export function openDb(path: string): DB {
       PRIMARY KEY (tournament_id, match_id, player_id)
     );
 
+    -- The desk's 5-digit code for players checking themselves in: one per tournament per day (see server/selfCheckin.ts).
+    CREATE TABLE IF NOT EXISTS checkin_codes (
+      tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+      day TEXT NOT NULL,                             -- YYYY-MM-DD at the venue
+      code TEXT NOT NULL,
+      PRIMARY KEY (tournament_id, day)
+    );
+    -- Players who checked in before their bracket was drawn. Drawing it copies this onto their player record.
+    CREATE TABLE IF NOT EXISTS self_checkins (
+      tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (tournament_id, user_id, day)
+    );
+
     CREATE TABLE IF NOT EXISTS app_kv (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL

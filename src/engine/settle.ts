@@ -1,12 +1,13 @@
 import { autoConfirm, submitScore } from "./actions";
+import { dropOldCheckIns } from "./checkin";
 import { Resolver } from "./resolve";
 import { dispatch } from "./scheduler";
 import { randomScore } from "./scoring";
 import type { TournamentState } from "./types";
 
-/** Runs the automatic steps after every change: auto-confirm, then fill free courts. */
+/** Runs the automatic steps after every change: end old check-ins, auto-confirm, then fill free courts. */
 export function settle(s: TournamentState, now: number): TournamentState {
-  let next = autoConfirm(s, now);
+  let next = autoConfirm(dropOldCheckIns(s, now), now);
   if (next.settings.autoDispatch) next = dispatch(next, now).state;
   return next;
 }

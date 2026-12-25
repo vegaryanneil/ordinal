@@ -1,3 +1,4 @@
+import { useVenueTime } from "../ui/venueTime";
 import { Loading } from "../ui/Loading";
 import { HelpTip } from "../ui/HelpTip";
 import { PlayerRatingTag } from "../ui/Ratings";
@@ -12,6 +13,7 @@ import { eventProgress } from "../ui/helpers";
 
 export function DirectorPage() {
   const { tid, state, resolver, viewer, perform, notify, me, role, can, ratings } = useStore();
+  const venue = useVenueTime();
   const [roster, setRoster] = useState<PlayerRosterEntry[] | null>(null);
   const [rosterFilter, setRosterFilter] = useState("");
   const isDirector = viewer.role === "director";
@@ -63,6 +65,9 @@ export function DirectorPage() {
           <Link to="/director/check-in" className="btn small">
             Check-in
             {state.settings.requireCheckIn && ` (${Object.values(state.players).filter((p) => p.checkedInAt).length}/${Object.keys(state.players).length})`}
+          </Link>
+          <Link to="/director/start-times" className="btn small">
+            Start times
           </Link>
           {can("registration.desk") && (
             <Link to="/director/dashboard" className="btn small">
@@ -209,7 +214,7 @@ export function DirectorPage() {
                   <strong>{e.name}</strong>
                 </Link>
                 <span className="muted small">
-                  {e.formatLabel} · {p.done}/{p.total} played
+                  {e.formatLabel} · {venue.start(e) || "no start time"} · {p.done}/{p.total} played
                 </span>
               </div>
               {can("brackets.delete") && (

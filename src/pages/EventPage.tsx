@@ -1,3 +1,4 @@
+import { useVenueTime } from "../ui/venueTime";
 import { prefersReducedMotion } from "../ui/jump";
 import { EventPrizeLine } from "../ui/Prize";
 import { ShareBracketButton } from "../ui/ShareBracket";
@@ -17,6 +18,7 @@ const MEDAL = { 1: "Gold", 2: "Silver", 3: "Bronze" } as const;
 export function EventPage() {
   const { eventId } = useParams();
   const { state, resolver } = useStore();
+  const venue = useVenueTime();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -85,7 +87,7 @@ export function EventPage() {
         <div>
           <h1>{event.name}</h1>
           <p className="muted">
-            {event.formatLabel} · {firstRules ? describeRules(firstRules) : ""} · {event.startsAt} · {prog.done}/{prog.total} played
+            {event.formatLabel} · {firstRules ? describeRules(firstRules) : ""} {venue.start(event) && `· ${venue.start(event)} `}· {prog.done}/{prog.total} played
           </p>
         </div>
         <div className="row gap">

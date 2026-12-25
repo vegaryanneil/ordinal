@@ -1,9 +1,11 @@
+import { useVenueTime } from "../ui/venueTime";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DEFAULT_NO_SHOW_MINUTES } from "../engine/checkin";
 import type { Id } from "../engine/types";
 import { Link } from "../nav";
 import { api } from "../session";
-import type { CheckInWaitInfo } from "../shared/api";
+import type { CheckInCode, CheckInWaitInfo } from "../shared/api";
+import { formatDateRange } from "../shared/dates";
 import { useStore } from "../store";
 import { EmptyState, formatMinutes } from "../ui/components";
 
@@ -14,14 +16,22 @@ type Filter = "missing" | "here" | "all";
 
 export function CheckInPage() {
   const { tid, state, resolver, perform, notify, can } = useStore();
+  const venue = useVenueTime();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("missing");
   const [waits, setWaits] = useState<CheckInWaitInfo[]>([]);
+  const [today, setToday] = useState<CheckInCode | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const required = !!state.settings.requireCheckIn;
 
   const loadWaits = useCallback(() => {
-    api<{ ok: boolean; waits?: CheckInWaitInfo[] }>("GET", `/api/tournaments/${encodeURIComponent(tid)}/checkin`).then(({ data }) => data.ok && setWaits(data.waits ?? []));
+    api<{ ok: boolean; waits?: CheckInWaitInfo[]; today?: CheckInCode }>("GET", `/api/tournaments/${encodeURIComponent(tid)}/checkin`)
+      .then(({ data }) => {
+        if (!data.ok) return;
+        setWaits(data.waits ?? []);
+        setToday(data.today ?? null);
+      })
+      .catch(() => {}); // offline: keep what's on screen
     setNow(Date.now());
   }, [tid]);
   useEffect(() => {
@@ -43,7 +53,11 @@ export function CheckInPage() {
 
   if (!can("checkin")) return <EmptyState>Only this tournament&apos;s staff can check players in.</EmptyState>;
 
-  const players = Object.values(state.players).sort((a, b) => a.name.localeCompare(b.name));
+  // Everyone on a drawn bracket, plus people signed up for one that starts today and isn't drawn yet.
+  const players: { id: Id; name: string; checkedInAt?: number | null; undrawn?: string[] }[] = [
+    ...Object.values(state.players),
+    ...(today?.undrawn ?? []).map((u) => ({ id: u.userId, name: u.name, checkedInAt: u.checkedInAt, undrawn: u.brackets })),
+  ].sort((a, b) => a.name.localeCompare(b.name));
   const here = players.filter((p) => p.checkedInAt).length;
   const needle = q.trim().toLowerCase();
   const shown = players.filter(
@@ -54,6 +68,11 @@ export function CheckInPage() {
     const res = await perform({ type: "checkIn", playerIds: ids, checkedIn: on });
     notify(res.ok ? (res.message ?? "Done") : res.error);
     if (res.ok) loadWaits();
+  };
+  const checkInUndrawn = async (p: { id: Id; name: string }, on: boolean) => {
+    const { data } = await api<{ ok: boolean; error?: string; today?: CheckInCode }>("POST", `/api/tournaments/${encodeURIComponent(tid)}/checkin`, { userId: p.id, checkedIn: on });
+    if (data.today) setToday(data.today);
+    notify(data.ok ? `${p.name} ${on ? "checked in" : "no longer checked in"}` : (data.error ?? "Couldn't save that. Try again."));
   };
   const setSetting = async (settings: { requireCheckIn?: boolean; noShowMinutes?: number }) => {
     const res = await perform({ type: "updateSettings", settings });
@@ -73,6 +92,23 @@ export function CheckInPage() {
           ‹ Director
         </Link>
       </div>
+
+      {today && (
+        <div className="card checkin-code">
+          <div>
+            <h2>Today&apos;s check-in code</h2>
+            <p className="muted small">
+              {today.code
+                ? "Post it at the desk. Players tap Check in on their tournament page and type it in. Everyone uses the same code. Each day there's a new code, and everyone checks in again."
+                : `A 5-digit code shows here on days with play${today.nextDay ? `. The next one is ${formatDateRange(today.nextDay)}` : ""}.`}
+            </p>
+            <Link to="/director/start-times" className="btn small">
+              Set start times
+            </Link>
+          </div>
+          {today.code && <output aria-label={`Code ${today.code.split("").join(" ")}`}>{today.code}</output>}
+        </div>
+      )}
 
       <div className="card form checkin-settings">
         <label className="toggle-row">
@@ -174,30 +210,34 @@ export function CheckInPage() {
         </div>
       </div>
       {shown.length === 0 ? (
-        <p className="empty">{players.length === 0 ? "No players yet. Players appear here once brackets are drawn." : filter === "missing" && !needle ? "Everyone is checked in." : "Nobody matches."}</p>
+        <p className="empty">{players.length === 0 ? "No players yet. They show up here once brackets are drawn, or on the day their bracket starts." : filter === "missing" && !needle ? "Everyone is checked in." : "Nobody matches."}</p>
       ) : (
         <ul className="plain-list checkin-list">
           {shown.map((p) => (
             <li key={p.id} className="row director-row checkin-row">
               <span>
-                <Link to={`/players/${encodeURIComponent(p.id)}`}>
+                {p.undrawn ? (
                   <strong>{p.name}</strong>
-                </Link>
+                ) : (
+                  <Link to={`/players/${encodeURIComponent(p.id)}`}>
+                    <strong>{p.name}</strong>
+                  </Link>
+                )}
                 <br />
-                <span className="muted small">{(brackets.get(p.id) ?? []).join(" · ") || "No bracket"}</span>
+                <span className="muted small">{p.undrawn ? `${p.undrawn.join(" · ")} (not drawn yet)` : (brackets.get(p.id) ?? []).join(" · ") || "No bracket"}</span>
               </span>
               {p.checkedInAt ? (
                 <span className="row gap">
                   <span className="pill pill-ev-live">
-                    Here · {new Date(p.checkedInAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                    Here · {venue.time(p.checkedInAt)}
                   </span>
-                  <button type="button" className="btn small ghost" onClick={() => checkIn([p.id], false)} aria-label={`Undo check-in for ${p.name}`}>
+                  <button type="button" className="btn small ghost" onClick={() => (p.undrawn ? checkInUndrawn(p, false) : checkIn([p.id], false))} aria-label={`Undo check-in for ${p.name}`}>
                     Undo
                   </button>
                 </span>
               ) : (
-                <button type="button" className="btn small primary" onClick={() => checkIn([p.id])}>
-                  Check in
+                <button type="button" className="btn small primary" onClick={() => (p.undrawn ? checkInUndrawn(p, true) : checkIn([p.id]))}>
+                  Check in<span className="visually-hidden"> {p.name}</span>
                 </button>
               )}
             </li>
@@ -211,9 +251,10 @@ export function CheckInPage() {
             type="button"
             className="btn small ghost danger"
             onClick={async () => {
-              if (!confirm("Clear every check-in? Use this before another day of play.")) return;
+              if (!confirm("Clear every check-in for today? Check-ins already restart on their own each day.")) return;
               const res = await perform({ type: "resetCheckIns" });
               notify(res.ok ? (res.message ?? "Done") : res.error);
+              if (res.ok) loadWaits();
             }}
           >
             Clear all check-ins

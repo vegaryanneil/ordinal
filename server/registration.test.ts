@@ -537,7 +537,7 @@ describe("director dashboard and exports", () => {
     expect(res.headers.get("content-disposition")).toBe(`attachment; filename="${TID}-registrations.csv"`);
     const csv = await res.text();
     const lines = csv.replace(/^﻿/, "").trim().split("\r\n");
-    expect(lines[0]).toBe("Division,Team,State,Confirmed,Role,Name,Email,Phone,Player status,Paid,Division fee paid,Registered (UTC),Withdrawn reason");
+    expect(lines[0]).toBe("Division,Team,State,Confirmed,Role,Name,Email,Phone,Player status,Paid,Division fee paid,Registered,Withdrawn reason");
     expect(lines).toHaveLength(5); // Ann + invited partner, Ben + open partner spot
     expect(lines[1]).toMatch(/^Mixed 3.5,Team 1,active,no,captain,Ann,ann@example.test,\(555\) \d{3}-\d{4},accepted,yes,35.00,/);
     expect(lines[2]).toContain("partner,,zed@example.test,,invited"); // invited, not signed up: no phone

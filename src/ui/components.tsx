@@ -3,7 +3,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "../nav";
 import { canScore } from "../engine/actions";
 import { describeSource } from "../engine/resolve";
-import { courtAllowed, courtBlockLabel, eventCourtIds, formatCallFrom, freeCourts, startLabel } from "../engine/scheduler";
+import { useVenueTime } from "./venueTime";
+import { courtAllowed, courtBlockLabel, eventCourtIds, freeCourts } from "../engine/scheduler";
 import { describeRules, validateMatch } from "../engine/scoring";
 import { BYE, type GameScore, type Id, type MatchStatus, type MatchView, type Resolved, type SlotSource } from "../engine/types";
 import { useStore, type PerformResult } from "../store";
@@ -190,6 +191,7 @@ export function MatchCard({
   focused?: boolean;
 }) {
   const { state, actor, perform, notify, now } = useStore();
+  const venue = useVenueTime();
   const [scoring, setScoring] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   totalWRounds ??= Math.max(
@@ -201,7 +203,7 @@ export function MatchCard({
   const court = v.courtId ? state.courts.find((c) => c.id === v.courtId) : undefined;
   const event = state.events.find((e) => e.id === v.def.eventId);
   // Ready but its bracket hasn't started (or is paused): say when, not "Up next".
-  const scheduled = event?.paused ? "Paused" : event?.callFrom && now < event.callFrom ? startLabel(event.callFrom) : null;
+  const scheduled = event?.paused ? "Paused" : event?.callFrom && now < event.callFrom ? venue.label(event.callFrom) : null;
   const isDirector = actor?.role === "director";
   const mine = actor?.role === "player" && canScore(state, v.def.id, actor);
   const r = v.result;
@@ -487,10 +489,6 @@ export function EmptyState({ children }: { children: React.ReactNode }) {
   return <div className="empty">{children}</div>;
 }
 
-/** `<input type="datetime-local">` value for a timestamp, in local time. */
-export const toLocalInput = (ms: number | null | undefined) =>
-  ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "";
-
 /** Pick a court block: tap courts on/off. Nothing picked = any court. */
 export function CourtBlockPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
   const { state } = useStore();
@@ -516,6 +514,7 @@ export function CourtBlockPicker({ value, onChange }: { value: string[]; onChang
  */
 export function EventScheduleBar({ eventId }: { eventId: string }) {
   const { state, now, viewer, perform, notify } = useStore();
+  const venue = useVenueTime();
   const event = state.events.find((e) => e.id === eventId);
   const [editing, setEditing] = useState(false);
   const [when, setWhen] = useState("");
@@ -527,7 +526,7 @@ export function EventScheduleBar({ eventId }: { eventId: string }) {
   const block = eventCourtIds(state, eventId);
   if (!event.paused && !waiting && !block && !isDirector) return null;
 
-  const run = async (change: { callFrom?: number | null; paused?: boolean; courtIds?: string[] | null }, done: string) => {
+  const run = async (change: { startNow?: boolean; callFrom?: number | null; paused?: boolean; courtIds?: string[] | null }, done: string) => {
     const res = await perform({ type: "setEventSchedule", eventId, ...change });
     notify(res.ok ? done : res.error);
     if (res.ok) {
@@ -545,7 +544,7 @@ export function EventScheduleBar({ eventId }: { eventId: string }) {
           </>
         ) : waiting ? (
           <>
-            <strong>Starts {formatCallFrom(event.callFrom!)}.</strong> Matches are called to courts from then on.
+            <strong>Starts {venue.long(event.callFrom!)}.</strong> Matches are called to courts from then on.
           </>
         ) : (
           <span className="muted">Matches are called to courts as they're ready.</span>
@@ -554,7 +553,7 @@ export function EventScheduleBar({ eventId }: { eventId: string }) {
       {isDirector && !editing && (
         <span className="row gap wrap">
           {(waiting || event.paused) && (
-            <button type="button" className="btn small primary" onClick={() => run({ callFrom: null, paused: false }, `${event.name} started`)}>
+            <button type="button" className="btn small primary" onClick={() => run(waiting ? { startNow: true } : { paused: false }, `${event.name} started`)}>
               Start now
             </button>
           )}
@@ -567,7 +566,7 @@ export function EventScheduleBar({ eventId }: { eventId: string }) {
             type="button"
             className="btn small ghost"
             onClick={() => {
-              setWhen(toLocalInput(event.callFrom));
+              setWhen(venue.toInput(event.callFrom));
               setEditing(true);
             }}
           >
@@ -617,11 +616,12 @@ export function EventScheduleBar({ eventId }: { eventId: string }) {
           className="row gap wrap"
           onSubmit={(e) => {
             e.preventDefault();
-            const ms = when ? new Date(when).getTime() : null;
-            run({ callFrom: ms }, ms ? `${event.name} starts ${formatCallFrom(ms)}` : `${event.name} has no start time`);
+            const ms = venue.fromInput(when);
+            run({ callFrom: ms }, ms ? `${event.name} starts ${venue.long(ms)}` : `${event.name} has no start time`);
           }}
         >
-          <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Courts open at" />
+          <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label={`Courts open at (${venue.name})`} />
+          <span className="muted small">{venue.name}</span>
           <button type="submit" className="btn small primary">
             Save
           </button>

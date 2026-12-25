@@ -1,11 +1,13 @@
 import { useState, type DragEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "../nav";
-import { courtAllowed, courtBlockLabel, dispatch, estimateWaits, eventCourtIds, eventHold, formatCallFrom, priorityOrder } from "../engine/scheduler";
+import { useVenueTime } from "../ui/venueTime";
+import { courtAllowed, courtBlockLabel, dispatch, estimateWaits, eventCourtIds, eventHold, priorityOrder } from "../engine/scheduler";
 import { useStore } from "../store";
 import { MatchCard, minutesAgo } from "../ui/components";
 
 export function CourtsPage() {
   const { state, resolver, viewer, perform, now, notify } = useStore();
+  const venue = useVenueTime();
   const [params] = useSearchParams();
   const tv = params.get("tv") === "1";
   const isDirector = viewer.role === "director";
@@ -213,7 +215,7 @@ export function CourtsPage() {
                 <li key={e.id}>
                   <Link to={`/events/${e.id}`}>{e.name}</Link>
                   <span className="muted small">
-                    {e.paused ? "paused" : `starts ${formatCallFrom(e.callFrom!)}`} · {count} match{count === 1 ? "" : "es"} ready
+                    {e.paused ? "paused" : `starts ${venue.long(e.callFrom!)}`} · {count} match{count === 1 ? "" : "es"} ready
                     {eventCourtIds(state, e.id) && ` · ${courtBlockLabel(state, eventCourtIds(state, e.id))}`}
                   </span>
                 </li>

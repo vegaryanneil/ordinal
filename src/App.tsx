@@ -33,6 +33,7 @@ import { FollowingPage } from "./pages/FollowingPage";
 import { CourtsPage } from "./pages/CourtsPage";
 import { DirectorPage } from "./pages/DirectorPage";
 import { CheckInPage } from "./pages/CheckInPage";
+import { StartTimesPage } from "./pages/StartTimesPage";
 import { SimulatorPage } from "./pages/SimulatorPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { NewEventPage } from "./pages/NewEventPage";
@@ -588,6 +589,7 @@ const router = createBrowserRouter([
           { path: "director", element: <DirectorPage /> },
           { path: "director/new-event", element: <NewEventPage /> },
           { path: "director/check-in", element: <CheckInPage /> },
+          { path: "director/start-times", element: <StartTimesPage /> },
           { path: "director/simulator", element: <SimulatorPage /> },
           { path: "director/dashboard", element: <DashboardPage /> },
           { path: "director/registration", element: <DirectorRegistrationPage /> },

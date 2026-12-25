@@ -1,3 +1,4 @@
+import { timeZoneOf } from "../shared/timezones";
 import { checkInReason, missingCheckIns } from "./checkin";
 import { Resolver } from "./resolve";
 import type { CourtAssignment, Id, MatchView, TournamentState } from "./types";
@@ -46,13 +47,13 @@ export function lastFinished(s: TournamentState, r: Resolver): Map<Id, number> {
 }
 
 /** Formats a courts-open time like "Sun, Dec 7, 11:00 AM". */
-export function formatCallFrom(ms: number): string {
-  return new Date(ms).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+export function formatCallFrom(ms: number, timeZone: string): string {
+  return new Date(ms).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone });
 }
 
 /** Short label for a start time, like "Sun 11:00 AM". */
-export function startLabel(ms: number): string {
-  return new Date(ms).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(",", "");
+export function startLabel(ms: number, timeZone: string): string {
+  return new Date(ms).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone }).replace(",", "");
 }
 
 /** Why an event's matches can't be called automatically right now, or null if they can. */
@@ -60,7 +61,7 @@ export function eventHold(s: TournamentState, eventId: Id, now: number): string 
   const e = s.events.find((x) => x.id === eventId);
   if (!e) return null;
   if (e.paused) return `${e.name} is paused by the director`;
-  if (e.callFrom && now < e.callFrom) return `${e.name} starts ${formatCallFrom(e.callFrom)}`;
+  if (e.callFrom && now < e.callFrom) return `${e.name} starts ${formatCallFrom(e.callFrom, timeZoneOf(s))}`;
   return null;
 }
 

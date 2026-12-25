@@ -3,6 +3,7 @@ import { addressProblem, cleanAddress, type Address } from "../src/shared/addres
 import { placeOnCourt } from "../src/engine/courts";
 import { kindForTeamSize, ratingTags } from "./ratings";
 import { formatDateRange, isIsoDate, parseDateText } from "../src/shared/dates";
+import { isTimeZone, sameClock, timeZoneOf, zoneForAddress } from "../src/shared/timezones";
 import { randomBytes } from "node:crypto";
 import { buildDemo } from "../src/demo";
 import {
@@ -16,9 +17,9 @@ import {
   unassignCourt,
   type Actor,
 } from "../src/engine/actions";
-import { resetCheckIns, setCheckedIn } from "../src/engine/checkin";
+import { dropOldCheckIns, resetCheckIns, setCheckedIn } from "../src/engine/checkin";
 import { FORMAT_LABELS, type FormatKind } from "../src/engine/formats";
-import { dispatch } from "../src/engine/scheduler";
+import { dispatch, startLabel } from "../src/engine/scheduler";
 import { finishOnCourt, settle } from "../src/engine/settle";
 import { addEvent, addPlayers, emptyTournament, removeEvent } from "../src/engine/tournament";
 import type { GameScore, Player, ScoringRules, Settings, TournamentState } from "../src/engine/types";
@@ -176,6 +177,10 @@ export function checkTournamentInput(v: unknown, partial: boolean): Partial<Tour
     if (problem) throw new HttpError(400, problem);
     out.address = cleanAddress(i.address as Record<keyof Address, unknown>);
   }
+  if (i.timeZone) {
+    if (!isTimeZone(i.timeZone)) throw new HttpError(400, "Choose the time zone.");
+    out.timeZone = i.timeZone;
+  }
   if (i.startDate !== undefined || i.endDate !== undefined) {
     const start = i.startDate ?? "";
     const end = i.endDate || start;
@@ -198,6 +203,40 @@ export function checkTournamentInput(v: unknown, partial: boolean): Partial<Tour
   }
   return out;
 }
+
+/**
+ * The time zone after an edit: the one picked, or a new address's, or as it was.
+ * Start times keep their clock time (9:00 stays 9:00), except on tournaments
+ * from before zones were saved, whose times were set as exact moments.
+ */
+function changeZone(s: TournamentState, input: Partial<TournamentInput>): Pick<TournamentState, "timeZone" | "events"> {
+  const from = timeZoneOf(s);
+  const moved = input.address && zoneForAddress(input.address) !== zoneForAddress(s.address);
+  const to = input.timeZone ?? (moved ? zoneForAddress(input.address) : from);
+  if (to === from) return { events: s.events, ...(input.timeZone || s.timeZone ? { timeZone: to } : {}) };
+  // Brackets already being played keep their time, so changing the zone can't stop them.
+  const started = new Set([...Object.keys(s.results), ...Object.keys(s.assignments)].map((id) => s.matches[id]?.eventId));
+  const events = s.events.map((e) => {
+    if (!e.callFrom) return e;
+    const callFrom = s.timeZone && !started.has(e.id) ? sameClock(e.callFrom, from, to) : e.callFrom;
+    return { ...e, callFrom, startsAt: startLabel(callFrom, to) };
+  });
+  return { timeZone: to, events };
+}
+
+/** Moves undrawn divisions and the refund deadline along with a change of time zone. */
+function moveRegistrationTimes(db: DB, tid: string, before: TournamentState, to: string) {
+  const from = timeZoneOf(before);
+  if (from === to) return;
+  const move = (ms: number) => (before.timeZone ? sameClock(ms, from, to) : ms);
+  for (const d of db.prepare("SELECT id, call_from AS at FROM divisions WHERE tournament_id = ? AND status != 'drawn' AND call_from IS NOT NULL").all(tid) as { id: string; at: number }[])
+    db.prepare("UPDATE divisions SET call_from = ?, starts_at = ? WHERE id = ?").run(move(d.at), startLabel(move(d.at), to), d.id);
+  const r = db.prepare("SELECT refund_until AS at FROM registration_settings WHERE tournament_id = ?").get(tid) as { at: number | null } | undefined;
+  if (r?.at) db.prepare("UPDATE registration_settings SET refund_until = ? WHERE tournament_id = ?").run(move(r.at), tid);
+}
+
+/** A start time's label ("Sat 9:00 AM"), on the tournament's own clock. */
+export const venueLabel = (db: DB, tid: string, ms: number) => startLabel(ms, timeZoneOf(loadTournament(db, tid)?.state ?? {}));
 
 /** Changes a tournament's name, venue, address, dates or number of courts. Courts in use can't be removed. */
 export function updateTournamentInfo(s: TournamentState, input: Partial<TournamentInput>): TournamentState {
@@ -223,6 +262,7 @@ export function updateTournamentInfo(s: TournamentState, input: Partial<Tourname
     name: input.name ?? s.name,
     venue: input.venue ?? s.venue,
     ...(input.address ? { address: input.address } : {}),
+    ...changeZone(s, input),
     dates: input.dates ?? s.dates,
     ...(input.startDate !== undefined ? { startDate: input.startDate || undefined, endDate: input.endDate || undefined } : {}),
     courts,
@@ -250,7 +290,7 @@ export function createNewTournament(db: DB, user: PublicUser, raw: unknown, now 
   if (mine >= MAX_TOURNAMENTS_PER_USER) throw new HttpError(429, `You can create up to ${MAX_TOURNAMENTS_PER_USER} tournaments. Delete an old one first.`);
   let id = tournamentSlug(input.name);
   while (loadTournament(db, id)) id = tournamentSlug(input.name);
-  const state = emptyTournament({ id, ...input });
+  const state = emptyTournament({ id, ...input, timeZone: input.timeZone ?? zoneForAddress(input.address) });
   createTournament(db, state, user.id, now, clubId);
   if (!clubId) addDirector(db, id, user.id); // in a club, the club role already makes them Tournament Director
   return summarize(db, listContext(db, user.id), id, coreOf(state, now), now);
@@ -259,7 +299,7 @@ export function createNewTournament(db: DB, user: PublicUser, raw: unknown, now 
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 /** Real dates if set; otherwise a guess from the old free-text dates, in the year the tournament was created. */
-function tournamentDates(state: TournamentState, createdAt: number): { startDate: string | null; endDate: string | null } {
+export function tournamentDates(state: TournamentState, createdAt: number): { startDate: string | null; endDate: string | null } {
   if (state.startDate) return { startDate: state.startDate, endDate: state.endDate ?? state.startDate };
   const guess = state.dates ? parseDateText(state.dates, new Date(createdAt || Date.now()).getFullYear()) : null;
   return { startDate: guess?.start ?? null, endDate: guess?.end ?? null };
@@ -270,6 +310,7 @@ interface Core {
   name: string;
   venue: string;
   address: NonNullable<TournamentState["address"]> | null;
+  timeZone: string;
   flyer: NonNullable<TournamentState["flyer"]> | null;
   dates: string;
   startDate: string | null;
@@ -301,6 +342,7 @@ function coreOf(state: TournamentState, createdAt: number): Core {
     name: state.name,
     venue: state.venue,
     address: state.address ?? null,
+    timeZone: timeZoneOf(state),
     flyer: state.flyer ?? null,
     dates: state.dates,
     ...tournamentDates(state, createdAt),
@@ -385,6 +427,7 @@ function summarize(db: DB, ctx: ListContext, id: string, core: Core, createdAt: 
     name: core.name,
     venue: core.venue,
     address: core.address,
+    timeZone: core.timeZone,
     flyer: core.flyer,
     dates: core.dates,
     startDate: core.startDate,
@@ -966,13 +1009,14 @@ export function applyAction(db: DB, tournamentId: string, user: PublicUser | nul
       const ids = action.playerIds;
       if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || !ids.every((id) => isStr(id, 100))) throw new HttpError(400, "Pick who to check in.");
       if (ids.some((id) => !s.players[id])) throw new HttpError(404, "Player not found.");
-      next = setCheckedIn(s, ids, action.checkedIn !== false, now);
+      next = setCheckedIn(dropOldCheckIns(s, now), ids, action.checkedIn !== false, now);
       const names = ids.map((id) => s.players[id].name).join(" & ");
       message = action.checkedIn !== false ? `${names} checked in` : `${names} no longer checked in`;
       break;
     }
     case "resetCheckIns":
       next = resetCheckIns(s);
+      db.prepare("DELETE FROM self_checkins WHERE tournament_id = ?").run(tournamentId);
       message = "Check-ins cleared";
       break;
     case "dispatchNow": {
@@ -983,6 +1027,7 @@ export function applyAction(db: DB, tournamentId: string, user: PublicUser | nul
     }
     case "createEvent": {
       const input = checkNewEvent(action.input);
+      if (input.callFrom) input.startsAt = startLabel(input.callFrom, timeZoneOf(s));
       let id = slug(input.name);
       while (s.events.some((e) => e.id === id)) id += "-2";
       // Match names to existing players, create the rest.
@@ -1012,10 +1057,12 @@ export function applyAction(db: DB, tournamentId: string, user: PublicUser | nul
       break;
     case "setEventSchedule": {
       if (!isStr(action.eventId, 100)) throw new HttpError(404, "Bracket not found.");
+      const callFrom = action.startNow ? now : action.callFrom === undefined ? undefined : checkCallFrom(action.callFrom);
       next = engine(
         setEventSchedule(s, action.eventId, {
-          callFrom: action.callFrom === undefined ? undefined : checkCallFrom(action.callFrom),
-          paused: action.paused === undefined ? undefined : !!action.paused,
+          callFrom,
+          startsAt: callFrom === undefined ? undefined : callFrom ? startLabel(callFrom, timeZoneOf(s)) : "",
+          paused: action.startNow ? false : action.paused === undefined ? undefined : !!action.paused,
           courtIds: checkCourtIds(action.courtIds),
         }),
       );
@@ -1039,7 +1086,13 @@ export function applyAction(db: DB, tournamentId: string, user: PublicUser | nul
   }
 
   next = settle(next, now);
-  const version = saveTournament(db, tournamentId, next, loaded.version);
+  const zoneChanged = timeZoneOf(next) !== timeZoneOf(s);
+  const version = zoneChanged
+    ? tx(db, () => {
+        moveRegistrationTimes(db, tournamentId, s, timeZoneOf(next));
+        return saveTournament(db, tournamentId, next, loaded.version);
+      })
+    : saveTournament(db, tournamentId, next, loaded.version);
   if (next.players !== loaded.state.players) ensureClaimCodes(db, next); // states are never edited in place, so same object = same players
   return { state: next, version, message, before: loaded.state };
 }

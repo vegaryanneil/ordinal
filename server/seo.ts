@@ -63,7 +63,7 @@ ${SITE_NAME} (${origin}) is a web app for running pickleball tournaments. It wor
 
 ## Who it's for
 
-- **Players** find tournaments, register and pay online, invite a partner, and get a text or push alert when their match is called to a court.
+- **Players** find tournaments, register and pay online, invite a partner, and get a phone alert when their match is called to a court.
 - **Tournament directors and clubs** set up divisions, take registrations and card payments, draw brackets, and let the courts call matches on their own on tournament day. Starting a club is free.
 
 ## For players
@@ -83,7 +83,7 @@ ${HOST_STEPS.map((s, i) => `${i + 1}. **${s.title}**: ${s.body}`).join("\n")}
 - Formats: pool play into playoffs, single elimination, double elimination, round robin.
 - Doubles, mixed doubles and singles, with skill (DUPR or Ordinal rating) and age limits per division.
 - Waitlists that offer open spots to the next team automatically.
-- Automatic court assignment and court calls by text message or push alert.
+- Automatic court assignment and court calls by phone alert.
 - Live brackets, scores and a court board for a big screen.
 - Check-in, score entry confirmed by both teams, and a schedule simulator.
 - Prize money ("moneyball") divisions, leagues, player profiles with ratings and medals.
@@ -129,7 +129,7 @@ function crawlerBody(path: string, origin: string): string {
     const items = (fs: { title: string; body: string }[]) => `<ul>${fs.map((f) => `<li><strong>${esc(f.title)}.</strong> ${esc(f.body)}</li>`).join("")}</ul>`;
     return wrap(
       `<h1>${esc(SITE_NAME)}: ${esc(TAGLINE.toLowerCase())}</h1>` +
-        `<p><strong>Less waiting around. More pickleball.</strong> ${esc(SITE_DESCRIPTION)}</p>` +
+        `<p><strong>You run the tournament. Ordinal runs the courts.</strong> ${esc(SITE_DESCRIPTION)}</p>` +
         `<p><a href="/find">Find a tournament</a> · <a href="/clubs/new">Host a tournament</a> · <a href="/signup">Create an account</a></p>` +
         `<h2>For players</h2>${items(PLAYER_FEATURES)}` +
         `<h2>For organizers and clubs</h2>${items(DIRECTOR_FEATURES)}` +

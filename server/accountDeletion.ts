@@ -1,6 +1,8 @@
 import { refundsOpen } from "./leagueFees";
 import { leagueFeePaid } from "./leagueOrders";
-import { timingOf, todayIso } from "../src/shared/dates";
+import { stateTimeZone } from "../src/shared/address";
+import { timingOf } from "../src/shared/dates";
+import { timeZoneOf, todayAt } from "../src/shared/timezones";
 import type { AccountDeletionCheck } from "../src/shared/api";
 import { tx, type DB } from "./db";
 import { HttpError, loadTournament } from "./tournaments";
@@ -26,7 +28,7 @@ const DELETED_NAME = "Deleted account";
 const deletedEmail = (userId: string) => `deleted-${userId}@deleted.invalid`;
 
 /** What has to happen before this account can be deleted (empty = it can be deleted now). */
-export function deletionBlockers(db: DB, userId: string, today = todayIso()): string[] {
+export function deletionBlockers(db: DB, userId: string, today?: string): string[] {
   const out: string[] = [];
   const role = db.prepare("SELECT site_role FROM users WHERE id = ?").get(userId) as { site_role: string | null } | undefined;
   if (!role) throw new HttpError(404, "Account not found.");
@@ -43,7 +45,7 @@ export function deletionBlockers(db: DB, userId: string, today = todayIso()): st
   for (const { tid, clubId } of directing) {
     if (clubId) continue; // the club's admins and directors run it too
     const s = loadTournament(db, tid, { keep: false })?.state;
-    if (!s || timingOf(s.startDate || null, s.endDate || s.startDate || null, today) === "completed") continue;
+    if (!s || timingOf(s.startDate || null, s.endDate || s.startDate || null, today ?? todayAt(timeZoneOf(s))) === "completed") continue;
     if ((others.get(tid, userId) as { n: number }).n > 0) continue;
     out.push(`You're the only Tournament Director of ${s.name}. Add another director, or delete the tournament.`);
   }
@@ -63,9 +65,9 @@ export function deletionBlockers(db: DB, userId: string, today = todayIso()): st
   for (const l of leagues) out.push(`You organize ${l.name}. Close the league first.`);
 
   // Leagues they've paid for that haven't started: leaving refunds the fee.
-  const paidLeagues = db.prepare("SELECT l.id, l.name FROM league_players p JOIN leagues l ON l.id = p.league_id WHERE p.user_id = ?").all(userId) as { id: string; name: string }[];
+  const paidLeagues = db.prepare("SELECT l.id, l.name, l.state FROM league_players p JOIN leagues l ON l.id = p.league_id WHERE p.user_id = ?").all(userId) as { id: string; name: string; state: string }[];
   for (const l of paidLeagues)
-    if (leagueFeePaid(db, l.id, userId) && refundsOpen(db, l.id, today)) out.push(`You paid for ${l.name}, which hasn't started. Leave the league first to get your fee back.`);
+    if (leagueFeePaid(db, l.id, userId) && refundsOpen(db, l.id, today ?? todayAt(stateTimeZone(l.state)))) out.push(`You paid for ${l.name}, which hasn't started. Leave the league first to get your fee back.`);
 
   // Upcoming registrations: withdrawing settles refunds and frees the spot (or tells a partner).
   const entries = db
@@ -108,6 +110,7 @@ export function deleteAccount(db: DB, userId: string, now = Date.now()) {
       "DELETE FROM notify_log WHERE user_id = ?",
       "DELETE FROM club_members WHERE user_id = ?",
       "DELETE FROM club_follows WHERE user_id = ?",
+      "DELETE FROM self_checkins WHERE user_id = ?",
       "DELETE FROM tournament_directors WHERE user_id = ?",
       "DELETE FROM league_players WHERE user_id = ?",
       // Played results stay with the tournament's player; the account is no longer behind them.

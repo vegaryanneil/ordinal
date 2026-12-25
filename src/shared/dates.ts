@@ -12,10 +12,49 @@ export function isIsoDate(v: unknown): v is string {
 
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 
-/** Today's date where the viewer is. */
-export function todayIso(now = new Date()) {
-  return iso(now.getFullYear(), now.getMonth(), now.getDate());
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Date formatters are slow to make, so each zone's are kept. */
+export function formatterFor(timeZone: string, kind: "clock" | "name"): Intl.DateTimeFormat {
+  const key = `${kind} ${timeZone}`;
+  let f = formatters.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(
+      "en-US",
+      kind === "name"
+        ? { timeZone, timeZoneName: "short" }
+        : { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" },
+    );
+    formatters.set(key, f);
+  }
+  return f;
 }
+
+/** The calendar day ("YYYY-MM-DD") a moment falls on in a time zone. */
+export function dayInZone(ms: number, timeZone: string): string {
+  const parts = formatterFor(timeZone, "clock").formatToParts(ms);
+  const get = (type: string) => parts.find((p) => p.type === type)!.value;
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+// A day of play runs from 3 AM to 3 AM at the venue, so a bracket that runs
+// past midnight is still on the same day.
+const DAY_STARTS_AT = 3 * 3_600_000;
+
+/** The day of play ("YYYY-MM-DD") a moment falls on. */
+export const playDay = (ms: number, timeZone: string) => dayInZone(ms - DAY_STARTS_AT, timeZone);
+
+/** When the current day of play began (ms). */
+export function playDayStart(now: number, timeZone: string): number {
+  const parts = formatterFor(timeZone, "clock").formatToParts(now);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+  const sinceMidnight = ((get("hour") * 60 + get("minute")) * 60 + get("second")) * 1000 + (now % 1000);
+  const day = 24 * 3_600_000;
+  return now - ((sinceMidnight - DAY_STARTS_AT + day) % day);
+}
+
+/** "sat" for "2026-12-05". */
+export const weekdayOf = (day: string) => ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date(`${day}T00:00:00Z`).getUTCDay()];
 
 /** "Dec 5 – 7, 2026", "Dec 30, 2026 – Jan 2, 2027", "Apr 12, 2026". */
 export function formatDateRange(start: string, end: string = start): string {
@@ -50,7 +89,7 @@ export function parseDateText(text: string, year: number): { start: string; end:
 
 export type TournamentTiming = "upcoming" | "in_progress" | "completed" | "unscheduled";
 
-export function timingOf(startDate: string | null, endDate: string | null, today = todayIso()): TournamentTiming {
+export function timingOf(startDate: string | null, endDate: string | null, today: string): TournamentTiming {
   if (!startDate) return "unscheduled";
   if ((endDate ?? startDate) < today) return "completed";
   if (startDate <= today) return "in_progress";

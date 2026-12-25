@@ -7,6 +7,7 @@ export function emptyTournament(opts: {
   name: string;
   venue: string;
   address?: Address;
+  timeZone?: string;
   dates: string;
   courts: number;
   startDate?: string;
@@ -18,6 +19,7 @@ export function emptyTournament(opts: {
     name: opts.name,
     venue: opts.venue,
     ...(opts.address ? { address: opts.address } : {}),
+    ...(opts.timeZone ? { timeZone: opts.timeZone } : {}),
     dates: opts.dates,
     ...(opts.startDate ? { startDate: opts.startDate, endDate: opts.endDate ?? opts.startDate } : {}),
     players: {},

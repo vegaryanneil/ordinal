@@ -230,7 +230,7 @@ const FAQS: Faq[] = [
     q: "How do I stop tomorrow's divisions from taking courts today?",
     a: (
       <p>
-        Give the bracket (or the division, before the draw) a start time. Ordinal won&apos;t call its matches before then. On the bracket page you can also{" "}
+        Give the bracket a start time in <strong>Director › Start times</strong>, before or after the draw. Times are in the tournament&apos;s own time zone, wherever you are when you set them. Ordinal won&apos;t call its matches before then. On the bracket page you can also{" "}
         <strong>Start now</strong>, <strong>Pause</strong> (matches already on court carry on, no new ones are called), or limit the bracket to certain courts.
       </p>
     ),
@@ -264,7 +264,20 @@ const FAQS: Faq[] = [
     q: "How should I run check-in?",
     a: (
       <ul>
-        <li>Director › Check-in lists everyone, with a search and Here / Not here filters. Tap Check in as players arrive.</li>
+        <li>
+          <strong>Players do it themselves:</strong> Director › Check-in shows a 5-digit code on days with play. Post it at the desk. Players tap{" "}
+          <strong>Check in</strong> on their tournament page and type it in. Everyone uses the same code.
+        </li>
+        <li>
+          Players see the button on the day their bracket starts, and on later days if they&apos;re still playing. Set each bracket&apos;s time in{" "}
+          <strong>Director › Start times</strong>. Without one, the button shows on every day of the tournament.
+        </li>
+        <li>
+          <strong>Check-ins restart every day at 3 AM</strong>, with a new code, so a late night isn&apos;t cut off. You don&apos;t need to clear anything.
+        </li>
+        <li>
+          <strong>You and your co-directors can do it too:</strong> the same page lists everyone, with a search and Here / Not here filters. No code needed.
+        </li>
         <li>
           Turn on <strong>Require check-in before matches are called</strong> to keep a match off court until everyone in it has checked in. Players with alerts
           on get a reminder, then a last call at your no-show time.

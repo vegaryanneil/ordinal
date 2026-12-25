@@ -3,7 +3,8 @@ import { Link, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
 import { formatMoney, type ClubCard, type DiscoverDivision, type DiscoverEvent } from "../shared/api";
 import { cityState, formatAddress, stateName } from "../shared/address";
-import { timingOf, todayIso } from "../shared/dates";
+import { timingOf } from "../shared/dates";
+import { todayAt } from "../shared/timezones";
 import { ClubBadge } from "./ClubPages";
 import { TournamentCard, useTournaments } from "./TournamentsPage";
 import { followedTournamentIds } from "../store";
@@ -30,7 +31,8 @@ const addDays = (iso: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-function inWindow(e: DiscoverEvent, when: When, today: string) {
+function inWindow(e: DiscoverEvent, when: When) {
+  const today = todayAt(e.timeZone);
   const timing = timingOf(e.startDate, e.endDate, today);
   if (when === "all") return true;
   if (when === "past") return timing === "completed";
@@ -115,7 +117,6 @@ export function FindPage() {
   const [followed] = useState(followedTournamentIds);
   const [clubs, setClubs] = useState<ClubCard[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const today = todayIso();
 
   const q = params.get("q") ?? "";
   const when = (params.get("when") as When) || "upcoming";
@@ -149,8 +150,8 @@ export function FindPage() {
         return { e };
       })
       .filter(({ e }) => {
-        if (!inWindow(e, when, today)) return false;
-        if (openOnly && !(e.registrationOpen && timingOf(e.startDate, e.endDate, today) !== "completed")) return false;
+        if (!inWindow(e, when)) return false;
+        if (openOnly && !(e.registrationOpen && timingOf(e.startDate, e.endDate, todayAt(e.timeZone)) !== "completed")) return false;
         if (place && e.address?.state !== place) return false;
         if (city && cityState(e.address).toLowerCase() !== city.toLowerCase()) return false;
         const where = e.address ? [formatAddress(e.address), stateName(e.address.state)] : [];
@@ -162,14 +163,14 @@ export function FindPage() {
         const y = b.e.startDate ?? "9999";
         return when === "past" ? y.localeCompare(x) : x.localeCompare(y) || Number(a.e.isDemo) - Number(b.e.isDemo);
       });
-  }, [events, q, when, openOnly, place, city, today]);
+  }, [events, q, when, openOnly, place, city]);
 
   // States and cities that have tournaments in the chosen time window, with how many.
   const places = useMemo(() => {
     const states = new Map<string, number>();
     const cities = new Map<string, { label: string; state: string; n: number }>();
     for (const e of events ?? []) {
-      if (!e.address || !inWindow(e, when, today)) continue;
+      if (!e.address || !inWindow(e, when)) continue;
       states.set(e.address.state, (states.get(e.address.state) ?? 0) + 1);
       const label = cityState(e.address);
       const key = label.toLowerCase();
@@ -181,7 +182,7 @@ export function FindPage() {
       states: [...states].map(([code, n]) => ({ code, n })).sort((a, b) => stateName(a.code).localeCompare(stateName(b.code))),
       cities: [...cities.values()].sort((a, b) => a.label.localeCompare(b.label)),
     };
-  }, [events, when, today]);
+  }, [events, when]);
   const cityChoices = places.cities.filter((c) => !place || c.state === place);
   // A state or city from a shared link that has nothing in this window still shows as a choice.
   const stateChoices = place && !places.states.some((x) => x.code === place) ? [...places.states, { code: place, n: 0 }] : places.states;
@@ -293,7 +294,7 @@ export function FindPage() {
           {results.map(({ e }) => {
             const t = cards.get(e.id);
             return t ? (
-              <TournamentCard key={e.id} t={t} timing={timingOf(e.startDate, e.endDate, today)} following={followed.has(e.id)} extra={<CardDivisions e={e} />} />
+              <TournamentCard key={e.id} t={t} timing={timingOf(e.startDate, e.endDate, todayAt(e.timeZone))} following={followed.has(e.id)} extra={<CardDivisions e={e} />} />
             ) : null;
           })}
         </ul>

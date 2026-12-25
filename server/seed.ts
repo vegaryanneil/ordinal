@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { fromWallClock, timeZoneOf, todayAt } from "../src/shared/timezones";
 import { buildDemo } from "../src/demo";
 import { DEMO_TOURNAMENT_ID as TOURNAMENT_ID } from "../src/shared/api";
 import { createUser, findUserByEmail } from "./auth";
@@ -101,19 +102,15 @@ export async function seedRegistration(db: DB) {
   reg.updateSettings(db, tid, { open: true, entryFeeCents: 1000, holdHours: 48, refundUntil: null });
   const rules = { gamesToWin: 1 as const, pointsToWin: 11, winBy: 2 };
   // Day two of the demo is tomorrow; brackets drawn today wait for their start time.
-  const at = (h: number, m: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    d.setHours(h, m, 0, 0);
-    return d.getTime();
-  };
-  const label = (ms: number) => new Date(ms).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(",", "");
+  const zone = timeZoneOf(loadTournament(db, tid)?.state ?? {});
+  const tomorrow = todayAt(zone, Date.now() + 86_400_000);
+  const at = (h: number, m: number) => fromWallClock(`${tomorrow}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`, zone)!;
   const mens = reg.createDivision(db, tid, {
     name: "Men's Doubles 3.5",
     teamSize: 2,
     feeCents: 3500,
     maxTeams: 8,
-    startsAt: label(at(8, 30)),
+    startsAt: "",
     callFrom: at(8, 30),
     format: { format: "pools_se", rules, playoffRules: { ...rules, pointsToWin: 15 }, pools: 2, advancePerPool: 2, thirdPlace: true },
   });
@@ -122,7 +119,7 @@ export async function seedRegistration(db: DB) {
     teamSize: 2,
     feeCents: 3500,
     maxTeams: 2,
-    startsAt: label(at(11, 0)),
+    startsAt: "",
     callFrom: at(11, 0),
     format: { format: "de", rules, gfReset: true },
   });
@@ -131,7 +128,7 @@ export async function seedRegistration(db: DB) {
     teamSize: 1,
     feeCents: 2500,
     maxTeams: 8,
-    startsAt: label(at(14, 0)),
+    startsAt: "",
     callFrom: at(14, 0),
     format: { format: "rr", rules },
   });

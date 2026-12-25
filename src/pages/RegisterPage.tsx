@@ -7,7 +7,9 @@ import { NameList } from "../ui/Ratings";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
 import { formatMoney, SERVICE_FEE_LABEL, type MyEntry, type MyRegistration, type PublicDivision, type RatingsMe, type RegistrationOverview } from "../shared/api";
-import { genderNote, hasRules, playerProblem, todayIso } from "../shared/eligibility";
+import { useVenueTime } from "../ui/venueTime";
+import { todayAt } from "../shared/timezones";
+import { genderNote, hasRules, playerProblem } from "../shared/eligibility";
 import { EligibilityLine } from "../ui/Eligibility";
 import { api, useStore } from "../store";
 import { useSession } from "../session";
@@ -25,10 +27,6 @@ function timeLeft(at: number, now: number) {
   if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}h left`;
   if (h >= 1) return `${h}h ${Math.floor((ms % 3_600_000) / 60_000)}m left`;
   return `${Math.max(1, Math.floor(ms / 60_000))}m left`;
-}
-
-function deadline(ms: number) {
-  return new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 /** Loads and refreshes this page's registration data. */
@@ -63,6 +61,7 @@ export function RegisterPage() {
   const [fitOnly, setFitOnly] = useState(false);
   // Your ratings and date of birth, to explain eligibility before you try (the server checks again).
   const { state } = useStore();
+  const venue = useVenueTime();
   const [myFacts, setMyFacts] = useState<RatingsMe | null>(null);
   const loadFacts = () => api<RatingsMe & { ok: boolean }>("GET", "/api/ratings/me").then(({ data }) => data.ok && setMyFacts(data));
   useEffect(() => {
@@ -75,7 +74,7 @@ export function RegisterPage() {
     return playerProblem(
       d.eligibility,
       { name: me.user.name, ors: myFacts[kind]?.rating ?? null, dupr: myFacts.dupr[kind], birthDate: myFacts.birthDate, gender: myFacts.gender },
-      state.startDate ?? todayIso(),
+      state.startDate ?? todayAt(venue.zone),
       true,
     );
   };
@@ -139,7 +138,7 @@ export function RegisterPage() {
         )}
         Each player pays their own share. Your spot is held for {settings.holdHours} hours until your team is complete and paid.{" "}
         {settings.offerHours > 0 && <>If a division is full, join the waitlist: when a spot opens, the next team gets {settings.offerHours} hours to claim it. </>}
-        {settings.refundUntil ? <>Full refunds if you withdraw by {deadline(settings.refundUntil)}.</> : <>Full refunds if you withdraw before brackets are drawn.</>}{" "}
+        {settings.refundUntil ? <>Full refunds if you withdraw by {venue.long(settings.refundUntil)}.</> : <>Full refunds if you withdraw before brackets are drawn.</>}{" "}
         Registering means you agree to the director&apos;s event rules and our <Link to={LEGAL_PATHS.terms}>Terms of Service</Link>.
       </p>
 
@@ -483,6 +482,7 @@ function DivisionCard({
   onRegistered: () => void;
 }) {
   const R = useRegPath();
+  const venue = useVenueTime();
   const { notify } = useStore();
   const [open, setOpen] = useState(false);
   const [partnerMode, setPartnerMode] = useState<"invite" | "later" | "looking">("invite");
@@ -519,7 +519,7 @@ function DivisionCard({
           <h3>{d.name}</h3>
           <p className="muted small">
             {d.teamSize === 2 ? "Doubles" : "Singles"} · {d.formatLabel}
-            {d.startsAt && <> · {d.startsAt}</>}
+            {venue.start(d) && <> · {venue.start(d)}</>}
           </p>
         </div>
         <div className="reg-fee">

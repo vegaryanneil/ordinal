@@ -4,7 +4,7 @@ import { RatingTag } from "../ui/Ratings";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "../nav";
 import { FORMAT_LABELS, type FormatKind } from "../engine/formats";
-import { formatCallFrom, startLabel } from "../engine/scheduler";
+import { useVenueTime } from "../ui/venueTime";
 import { formatMoney, SERVICE_FEE_CENTS, type AdminDivision, type AdminEntry, type NewDivisionInput, type RegistrationAdmin } from "../shared/api";
 import { api, useStore } from "../store";
 import { EmptyState } from "../ui/components";
@@ -21,8 +21,6 @@ type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const dollars = (cents: number) => (cents / 100).toFixed(cents % 100 ? 2 : 0);
 const toCents = (s: string) => Math.round(Number(s || "0") * 100);
-/** <input type="datetime-local"> value for a timestamp, in local time. */
-const toLocalInput = (ms: number | null) => (ms === null ? "" : new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16));
 
 export function DirectorRegistrationPage() {
   const R = useRegPath();
@@ -151,17 +149,18 @@ export function DirectorRegistrationPage() {
 }
 
 function SettingsCard({ settings: s, save }: { settings: RegistrationAdmin["settings"]; save: (patch: object) => Promise<unknown> }) {
+  const venue = useVenueTime();
   const [fee, setFee] = useState(dollars(s.entryFeeCents));
   const [hold, setHold] = useState(String(s.holdHours));
   const [offer, setOffer] = useState(String(s.offerHours));
-  const [refund, setRefund] = useState(toLocalInput(s.refundUntil));
-  const dirty = fee !== dollars(s.entryFeeCents) || hold !== String(s.holdHours) || offer !== String(s.offerHours) || refund !== toLocalInput(s.refundUntil);
+  const [refund, setRefund] = useState(venue.toInput(s.refundUntil));
+  const dirty = fee !== dollars(s.entryFeeCents) || hold !== String(s.holdHours) || offer !== String(s.offerHours) || refund !== venue.toInput(s.refundUntil);
   return (
     <form
       className="card settings reg-settings"
       onSubmit={(e) => {
         e.preventDefault();
-        save({ entryFeeCents: toCents(fee), holdHours: Number(hold), offerHours: Number(offer), refundUntil: refund ? new Date(refund).getTime() : null });
+        save({ entryFeeCents: toCents(fee), holdHours: Number(hold), offerHours: Number(offer), refundUntil: venue.fromInput(refund) });
       }}
     >
       <label className="toggle">
@@ -184,7 +183,7 @@ function SettingsCard({ settings: s, save }: { settings: RegistrationAdmin["sett
         <label>
           Refunds until
           <input type="datetime-local" value={refund} onChange={(e) => setRefund(e.target.value)} />
-          <span className="muted small">{refund ? "" : "Blank: until the bracket is drawn"}</span>
+          <span className="muted small">{refund ? venue.name : "Blank: until the bracket is drawn"}</span>
         </label>
       </div>
       {dirty && (
@@ -197,6 +196,7 @@ function SettingsCard({ settings: s, save }: { settings: RegistrationAdmin["sett
 }
 
 function NewDivisionForm({ onCreate, onCancel }: { onCreate: (d: NewDivisionInput) => void; onCancel: () => void }) {
+  const venue = useVenueTime();
   const [name, setName] = useState("");
   const [teamSize, setTeamSize] = useState<1 | 2>(2);
   const [fee, setFee] = useState("35");
@@ -219,8 +219,8 @@ function NewDivisionForm({ onCreate, onCancel }: { onCreate: (d: NewDivisionInpu
           teamSize,
           feeCents: toCents(fee),
           maxTeams: Number(maxTeams),
-          startsAt: startsAt ? startLabel(new Date(startsAt).getTime()) : "",
-          callFrom: startsAt ? new Date(startsAt).getTime() : null,
+          startsAt: "",
+          callFrom: venue.fromInput(startsAt),
           format: {
             format,
             rules: { gamesToWin: games, pointsToWin: points, winBy: 2 },
@@ -256,7 +256,7 @@ function NewDivisionForm({ onCreate, onCancel }: { onCreate: (d: NewDivisionInpu
           <input type="number" min={2} max={256} value={maxTeams} onChange={(e) => setMaxTeams(e.target.value)} />
         </label>
         <label>
-          Starts
+          Starts ({venue.name})
           <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
         </label>
       </div>
@@ -321,6 +321,7 @@ function NewDivisionForm({ onCreate, onCancel }: { onCreate: (d: NewDivisionInpu
 type Call = <T>(method: string, path: string, body?: unknown) => Promise<Res<T>>;
 
 function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency: string; now: number; call: Call }) {
+  const venue = useVenueTime();
   const canSetup = useStore().can("registration.setup");
   const R = useRegPath();
   const { notify } = useStore();
@@ -362,7 +363,7 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
     if (
       !confirm(
         `Draw ${d.name} with ${confirmed.length} confirmed teams in the seed order shown?${unconfirmed ? ` ${unconfirmed} unconfirmed team(s) will be left out.` : ""} This closes registration for the division. ${
-          d.callFrom && d.callFrom > Date.now() ? `Matches go on court from ${formatCallFrom(d.callFrom)}.` : "Matches go on court right away."
+          d.callFrom && d.callFrom > Date.now() ? `Matches go on court from ${venue.long(d.callFrom)}.` : "Matches go on court right away."
         }`,
       )
     )
@@ -383,7 +384,7 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
           </h3>
           <p className="muted small">
             {d.teamSize === 2 ? "Doubles" : "Singles"} · {d.formatLabel} · {d.feeCents ? `${formatMoney(d.feeCents, currency)}/player` : "Free"}
-            {d.startsAt && ` · ${d.startsAt}`} · {formatMoney(d.collectedCents, currency)} collected
+            {venue.start(d) && ` · ${venue.start(d)}`} · {formatMoney(d.collectedCents, currency)} collected
           </p>
         </div>
         <div className="row">
@@ -427,14 +428,14 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
             />
           </label>
           <label className="inline">
-            Starts{" "}
+            Starts ({venue.name}){" "}
             <input
               type="datetime-local"
-              defaultValue={toLocalInput(d.callFrom)}
+              defaultValue={venue.toInput(d.callFrom)}
               key={d.callFrom ?? "none"}
               onBlur={(e) => {
-                const ms = e.target.value ? new Date(e.target.value).getTime() : null;
-                if (ms !== d.callFrom) call("PATCH", `${R}/divisions/${d.id}`, { callFrom: ms, startsAt: ms ? startLabel(ms) : "" });
+                const ms = venue.fromInput(e.target.value);
+                if (ms !== d.callFrom) call("PATCH", `${R}/divisions/${d.id}`, { callFrom: ms });
               }}
             />
           </label>

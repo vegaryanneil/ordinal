@@ -26,10 +26,13 @@ import { formatPhone, normalizePhone } from "./sms";
 import type { PaymentProvider } from "./payments";
 import { addServiceFee, feesKept, notOnlineError, paidServiceFees, payoutTarget, serviceFeeDue } from "./payouts";
 import { inLeague, leagueFeePaid, leagueOfOrder } from "./leagueOrders";
-import { checkCallFrom, HttpError, linkedPlayerId, linkPlayer, mutateTournament, type Applied } from "./tournaments";
+import { earlyCheckIn, venueDay } from "./selfCheckin";
+import { checkCallFrom, venueLabel, HttpError, linkedPlayerId, linkPlayer, loadTournament, mutateTournament, type Applied } from "./tournaments";
 import { STANDARD_BRACKETS } from "../src/shared/standardBrackets";
 import { rankTeams, type SeedTeam } from "../src/shared/seeding";
 import { cleanPrize, payoutsFor, poolFrom, type PrizeConfig } from "../src/shared/prize";
+import { stateTimeZone } from "../src/shared/address";
+import { timeZoneOf } from "../src/shared/timezones";
 import { ageOn, checkEligibility, divisionGenderFromName, GENDERS, hasRules, playerProblem, teamProblem, todayIso, type Eligibility, type Gender, type PlayerFacts } from "../src/shared/eligibility";
 
 // Registration rules
@@ -194,14 +197,15 @@ export function createDivision(db: DB, tid: string, input: NewDivisionInput, now
   if (i.teamSize !== 1 && i.teamSize !== 2) throw new HttpError(400, "Team size must be 1 (singles) or 2 (doubles).");
   if (!isInt(i.feeCents, 0, 1_000_000)) throw new HttpError(400, "Fee must be between $0 and $10,000.");
   if (!isInt(i.maxTeams, 2, 256)) throw new HttpError(400, "Team limit must be 2–256.");
+  const callFrom = checkCallFrom(i.callFrom);
   const id = randomUUID();
   // No rules given at all (seeds, older clients): men's/women's/mixed from the name. The director's form always sends its choice.
   const guessed = i.eligibility === undefined ? divisionGenderFromName(i.name) : null;
   const rules = cleanEligibility(guessed ? { gender: guessed } : i.eligibility, i.teamSize);
   db.prepare(
     "INSERT INTO divisions (id, tournament_id, name, team_size, fee_cents, max_teams, starts_at, call_from, format_json, status, created_at, eligibility_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)",
-  ).run(id, tid, i.name.trim(), i.teamSize, i.feeCents, i.maxTeams, typeof i.startsAt === "string" ? i.startsAt.slice(0, 40) : "",
-    checkCallFrom(i.callFrom), JSON.stringify(checkFormat(i.format)), now, rules ? JSON.stringify(rules) : null);
+  ).run(id, tid, i.name.trim(), i.teamSize, i.feeCents, i.maxTeams, callFrom ? venueLabel(db, tid, callFrom) : typeof i.startsAt === "string" ? i.startsAt.slice(0, 40) : "",
+    callFrom ?? null, JSON.stringify(checkFormat(i.format)), now, rules ? JSON.stringify(rules) : null);
   return id;
 }
 
@@ -402,7 +406,10 @@ export function updateDivision(
     promoteWaitlist(db, tid, id, now);
   }
   if (typeof input.startsAt === "string") db.prepare("UPDATE divisions SET starts_at = ? WHERE id = ?").run(input.startsAt.slice(0, 40), id);
-  if (input.callFrom !== undefined) db.prepare("UPDATE divisions SET call_from = ? WHERE id = ?").run(checkCallFrom(input.callFrom), id);
+  if (input.callFrom !== undefined) {
+    const at = checkCallFrom(input.callFrom) ?? null;
+    db.prepare("UPDATE divisions SET call_from = ?, starts_at = ? WHERE id = ?").run(at, at ? venueLabel(db, tid, at) : typeof input.startsAt === "string" ? input.startsAt.slice(0, 40) : "", id);
+  }
   if (input.feeCents !== undefined) {
     if (!isInt(input.feeCents, 0, 1_000_000)) throw new HttpError(400, "Fee must be between $0 and $10,000.");
     db.prepare("UPDATE divisions SET fee_cents = ? WHERE id = ?").run(input.feeCents, id);
@@ -1055,6 +1062,9 @@ export function receiptData(db: DB, orderId: string) {
       ? db.prepare("SELECT name FROM leagues WHERE id = ?").get(league)
       : db.prepare("SELECT json_extract(state_json, '$.name') AS name FROM tournaments WHERE id = ?").get(o.tournament_id)
   ) as { name: string } | undefined;
+  const state =
+    league !== null ? (db.prepare("SELECT state FROM leagues WHERE id = ?").get(league) as { state: string } | undefined)?.state : undefined;
+  const timeZone = league !== null ? stateTimeZone(state) : timeZoneOf(loadTournament(db, o.tournament_id)?.state ?? {});
   const items = db.prepare("SELECT description, amount_cents, status FROM order_items WHERE order_id = ? ORDER BY rowid").all(orderId) as {
     description: string;
     amount_cents: number;
@@ -1064,6 +1074,7 @@ export function receiptData(db: DB, orderId: string) {
     to: u.email,
     name: u.name,
     tournamentId: o.tournament_id,
+    timeZone,
     tournament: t?.name ?? (league !== null ? "your league" : "your tournament"),
     orderId: o.id,
     paidAt: o.paid_at ?? Date.now(),
@@ -1381,13 +1392,17 @@ export function drawDivision(db: DB, tid: string, divisionId: string, now = Date
   const eventId = divisionEventId(d.id);
   const playerFor = new Map<string, string>();
   const newPlayers: Player[] = [];
+  const loaded = loadTournament(db, tid);
+  if (!loaded) throw new HttpError(404, "Tournament not found.");
+  const today = venueDay(loaded.state, now);
   for (const uid of teamUsers.flat()) {
     const existing = linkedPlayerId(db, tid, uid);
     if (existing) playerFor.set(uid, existing);
     else {
       const pid = `u-${uid.slice(0, 8)}`;
       playerFor.set(uid, pid);
-      newPlayers.push({ id: pid, name: userName(db, uid) ?? "Player" });
+      const here = earlyCheckIn(db, tid, uid, today); // checked in before the draw
+      newPlayers.push({ id: pid, name: userName(db, uid) ?? "Player", ...(here ? { checkedInAt: here } : {}) });
     }
   }
   const out = mutateTournament(
@@ -1397,7 +1412,7 @@ export function drawDivision(db: DB, tid: string, divisionId: string, now = Date
       if (s.events.some((e) => e.id === eventId)) throw new HttpError(409, "That bracket already exists.");
       const next = addEvent(
         addPlayers(s, newPlayers.filter((p) => !s.players[p.id])),
-        { id: eventId, name: d.name, startsAt: d.starts_at, ...fmt, callFrom: d.call_from },
+        { id: eventId, name: d.name, startsAt: d.call_from ? venueLabel(db, tid, d.call_from) : d.starts_at, ...fmt, callFrom: d.call_from },
         teamUsers.map((us) => us.map((u) => playerFor.get(u)!)),
       );
       // Moneyball: freeze the pool on the bracket as it stands now.

@@ -2365,6 +2365,75 @@ details.tournament-section[open] > summary .section-title::before {
   padding: 8px 0;
   border-bottom: 1px solid var(--border);
 }
+.start-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.start-row > div {
+  flex: 1 1 12rem;
+}
+.checkin-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 12px;
+}
+.checkin-code > div {
+  flex: 1 1 16rem;
+}
+.checkin-code h2,
+.checkin-code p {
+  margin: 0 0 4px;
+}
+.checkin-code output {
+  font-size: 2.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+.self-checkin-card {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  margin-bottom: 16px;
+}
+.self-checkin-card h2,
+.self-checkin-card p,
+.self-checkin-done {
+  margin: 0;
+}
+.self-checkin-done:focus {
+  outline: none; /* focused by script so screen readers land on it; not a control */
+}
+.self-checkin-open {
+  min-width: 10rem;
+}
+.t-card .self-checkin-open {
+  width: 100%;
+}
+.self-checkin label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.self-checkin .row {
+  flex-wrap: wrap;
+}
+.self-checkin .code-input {
+  width: 8.5rem;
+  font-size: 1.25rem;
+  letter-spacing: 0.2em;
+  font-variant-numeric: tabular-nums;
+}
+.self-checkin .note {
+  margin: 8px 0 0;
+}
 .checkin-waits {
   display: grid;
   gap: 8px;

@@ -1,7 +1,8 @@
 import { formatAddress } from "../src/shared/address";
 import { bracketKind } from "../src/shared/achievements";
 import type { ClubBrand, ClubCard, DiscoverDivision, DiscoverEvent } from "../src/shared/api";
-import { timingOf, todayIso } from "../src/shared/dates";
+import { timingOf } from "../src/shared/dates";
+import { todayAt } from "../src/shared/timezones";
 import type { Eligibility } from "../src/shared/eligibility";
 import { stmt, type DB } from "./db";
 import { emails, sendQuietly, type Mailer } from "./mail";
@@ -61,6 +62,7 @@ export function discoverEvents(db: DB): DiscoverEvent[] {
       name: t.name,
       venue: t.venue,
       address: t.address,
+      timeZone: t.timeZone,
       flyer: t.flyer,
       dates: t.dates,
       startDate: t.startDate,
@@ -85,13 +87,13 @@ function clubRow(db: DB, slug: unknown): ClubRow {
 }
 
 /** Every club, with follower counts and whether this person follows it. */
-export function listClubs(db: DB, userId: string | undefined, today = todayIso()): ClubCard[] {
+export function listClubs(db: DB, userId: string | undefined, today?: string): ClubCard[] {
   const clubs = db.prepare("SELECT id, slug, name, color, tagline FROM clubs ORDER BY name").all() as ClubRow[];
   const followers = db.prepare("SELECT COUNT(*) AS n FROM club_follows WHERE club_id = ?");
   const mine = new Set(userId ? (db.prepare("SELECT club_id FROM club_follows WHERE user_id = ?").all(userId) as { club_id: string }[]).map((r) => r.club_id) : []);
   const byClub = new Map<string, number>();
   for (const t of listTournaments(db, undefined)) {
-    if (!t.club || timingOf(t.startDate, t.endDate, today) === "completed") continue;
+    if (!t.club || timingOf(t.startDate, t.endDate, today ?? todayAt(t.timeZone)) === "completed") continue;
     byClub.set(t.club.slug, (byClub.get(t.club.slug) ?? 0) + 1);
   }
   return clubs.map((c) => ({

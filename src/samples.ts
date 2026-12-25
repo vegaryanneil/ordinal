@@ -4,7 +4,8 @@ import { submitScore } from "./engine/actions";
 import { Resolver } from "./engine/resolve";
 import { addEvent, addPlayers, emptyTournament, mulberry32 } from "./engine/tournament";
 import type { Player, ScoringRules, TournamentState } from "./engine/types";
-import { formatDateRange, todayIso } from "./shared/dates";
+import { formatDateRange } from "./shared/dates";
+import { fromWallClock, timeZoneOf, todayAt, zoneForAddress } from "./shared/timezones";
 import { SAMPLE_ADDRESSES } from "./sampleAddresses";
 
 // Extra fictional tournaments so the tournament list has something in every
@@ -35,20 +36,17 @@ export const ISAAC = "p1";
 export const OMAR = "p2";
 
 const DAY = 86_400_000;
-const isoIn = (now: number, days: number) => todayIso(new Date(now + days * DAY));
-/** 9:00 local on the day `days` from now. */
-const morningIn = (now: number, days: number) => {
-  const d = new Date(now + days * DAY);
-  d.setHours(9, 0, 0, 0);
-  return d.getTime();
-};
+const isoIn = (now: number, days: number, zone: string) => todayAt(zone, now + days * DAY);
+/** 9:00 at the venue on the day `days` from now. */
+const morningIn = (s: TournamentState, now: number, days: number) => fromWallClock(`${isoIn(now, days, timeZoneOf(s))}T09:00`, timeZoneOf(s))!;
 
 function base(id: string, name: string, venue: string, now: number, startIn: number | null, length = 1, courts = 4): TournamentState {
   const address = SAMPLE_ADDRESSES[id];
-  if (startIn === null) return emptyTournament({ id, name, venue, address, dates: "", courts });
-  const startDate = isoIn(now, startIn);
-  const endDate = isoIn(now, startIn + length - 1);
-  return emptyTournament({ id, name, venue, address, dates: formatDateRange(startDate, endDate), startDate, endDate, courts });
+  const timeZone = zoneForAddress(address);
+  if (startIn === null) return emptyTournament({ id, name, venue, address, timeZone, dates: "", courts });
+  const startDate = isoIn(now, startIn, timeZone);
+  const endDate = isoIn(now, startIn + length - 1, timeZone);
+  return emptyTournament({ id, name, venue, address, timeZone, dates: formatDateRange(startDate, endDate), startDate, endDate, courts });
 }
 
 /** Plays matches from `from` until nothing is left (or `until`, to leave it part-way). */
@@ -100,7 +98,7 @@ export function buildSamples(now = Date.now()): SampleTournament[] {
     s = addEvent(s, { id: "fc-mx", name: "Mixed Doubles 3.5", startsAt: "Sun 9:00 AM", format: "se", thirdPlace: true, rules: ONE_TO_11 }, [
       P(0, 2), P(3, 8), P(5, 10), P(7, 12), P(9, 4), P(11, 6),
     ]);
-    out.push({ state: play(s, morningIn(now, -60), 7), createdAt: now - 100 * DAY, links: [{ email: "isaac@courtside.test", playerId: ISAAC }] });
+    out.push({ state: play(s, morningIn(s, now, -60), 7), createdAt: now - 100 * DAY, links: [{ email: "isaac@courtside.test", playerId: ISAAC }] });
   }
 
   // 2. Finished five months ago. Omar played, Isaac didn't: "Past" for Isaac, "Completed" for Omar.
@@ -108,7 +106,7 @@ export function buildSamples(now = Date.now()): SampleTournament[] {
     let s = base("summer-slam", "Summer Slam", "Riverside Pickleball Center", now, -150, 2, 6);
     s = addPlayers(s, [1, 13, 14, 15, 16, 17, 18, 19].map(player));
     s = addEvent(s, { id: "ss-md", name: "Men's Doubles Open", startsAt: "Sat 8:00 AM", format: "de", gfReset: false, rules: ONE_TO_11 }, [P(1, 13), P(15, 17), P(19, 14), P(16, 18)]);
-    out.push({ state: play(s, morningIn(now, -150), 11), createdAt: now - 200 * DAY, links: [{ email: "omar@courtside.test", playerId: OMAR }] });
+    out.push({ state: play(s, morningIn(s, now, -150), 11), createdAt: now - 200 * DAY, links: [{ email: "omar@courtside.test", playerId: OMAR }] });
   }
 
   // 2b. Finished two weeks ago. Isaac played, Omar didn't: "Completed" for Isaac, "Past" for Omar.
@@ -116,7 +114,7 @@ export function buildSamples(now = Date.now()): SampleTournament[] {
     let s = base("turkey-trot-doubles", "Turkey Trot Doubles", "Northside Community Courts", now, -14, 1, 3);
     s = addPlayers(s, [0, 5, 6, 7, 8, 9, 10, 11].map(player));
     s = addEvent(s, { id: "tt-md", name: "Men's Doubles 3.5", startsAt: "Sat 9:00 AM", format: "rr", rules: ONE_TO_11 }, [P(0, 5), P(6, 7), P(8, 9), P(10, 11)]);
-    out.push({ state: play(s, morningIn(now, -14), 31), createdAt: now - 45 * DAY, links: [{ email: "isaac@courtside.test", playerId: ISAAC }] });
+    out.push({ state: play(s, morningIn(s, now, -14), 31), createdAt: now - 45 * DAY, links: [{ email: "isaac@courtside.test", playerId: ISAAC }] });
   }
 
   // 2c. Finished a month ago. Omar played, Isaac didn't: "Past" for Isaac, "Completed" for Omar.
@@ -126,7 +124,7 @@ export function buildSamples(now = Date.now()): SampleTournament[] {
     s = addEvent(s, { id: "ai-mx", name: "Mixed Doubles 4.0", startsAt: "Sat 8:30 AM", format: "se", thirdPlace: true, rules: ONE_TO_11 }, [
       P(1, 2), P(3, 4), P(12, 13), P(14, 15), P(16, 17), P(18, 19), P(5, 6), P(7, 8),
     ]);
-    out.push({ state: play(s, morningIn(now, -32), 37), createdAt: now - 70 * DAY, links: [{ email: "omar@courtside.test", playerId: OMAR }] });
+    out.push({ state: play(s, morningIn(s, now, -32), 37), createdAt: now - 70 * DAY, links: [{ email: "omar@courtside.test", playerId: OMAR }] });
   }
 
   // 3. Running today, nobody from the demo accounts in it: "Playing right now".

@@ -50,6 +50,7 @@ import {
 import { CLUB_ROLE_LABELS } from "../src/shared/clubs";
 import type { DB } from "./db";
 import { listNoShows, trackNoShows } from "./noShows";
+import { checkInUndrawn, mySelfCheckIns, selfCheckIn, staffCode } from "./selfCheckin";
 import { clubPayouts, dashboardLink, finishTestOnboarding, startOnboarding } from "./payouts";
 import { emails, OutboxMailer, sendQuietly, type Mailer } from "./mail";
 import { confirmPhone, MatchNotifier, notifySettings, removePhone, saveSignupPhone, signupPhoneProblem, startPhoneVerification, updateNotifySettings } from "./matchNotify";
@@ -843,7 +844,39 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.get("/api/tournaments/:tid/checkin", (req: Req, res) => {
     if (!allowed(req, res, "checkin")) return;
     const t = loadTournament(db, tidOf(req))!;
-    res.json({ ok: true, waits: listNoShows(db, tidOf(req), t.state, Date.now()) });
+    res.json({ ok: true, waits: listNoShows(db, tidOf(req), t.state, Date.now()), today: staffCode(db, tidOf(req)) });
+  });
+
+  app.post("/api/tournaments/:tid/checkin", (req: Req, res) => {
+    if (!allowed(req, res, "checkin")) return;
+    try {
+      const on = req.body?.checkedIn !== false;
+      const today = checkInUndrawn(db, tidOf(req), req.body?.userId, on);
+      audit(db, tidOf(req), req.user!.id, { type: "checkInUndrawn", userId: req.body?.userId, checkedIn: on }, null);
+      res.json({ ok: true, today });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+
+  // Players checking themselves in with the desk's code, on the day their bracket starts.
+  app.get("/api/my/check-ins", (req: Req, res) => {
+    if (!req.user) return res.json({ ok: true, checkIns: [] });
+    res.json({ ok: true, checkIns: mySelfCheckIns(db, req.user.id) });
+  });
+  const codeLimiter = new AttemptLimiter(10, 15 * 60_000); // 90,000 codes, so guessing isn't practical
+  app.post("/api/tournaments/:tid/self-check-in", (req: Req, res) => {
+    if (!req.user) return res.status(401).json({ ok: false, error: "Sign in first." });
+    const tid = tidOf(req);
+    if (!codeLimiter.allow(`${tid}|${req.user.id}`)) return res.status(429).json({ ok: false, error: "Too many tries. Ask the check-in desk, or try again in 15 minutes." });
+    try {
+      const { entry, applied } = selfCheckIn(db, tid, req.user.id, req.body?.code);
+      audit(db, tid, req.user.id, { type: "selfCheckIn" }, null);
+      if (applied) hub.broadcast({ type: "state", tournamentId: tid, version: applied.version, state: applied.state }, applied.before);
+      res.json({ ok: true, checkIn: entry });
+    } catch (e) {
+      fail(res, e);
+    }
   });
 
   app.get("/api/tournaments/:tid/roster", (req: Req, res) => {

@@ -1,3 +1,4 @@
+import { SelfCheckInButton, useSelfCheckIns } from "../ui/SelfCheckIn";
 import { Loading } from "../ui/Loading";
 import { US_STATES, cityState, emptyAddress, type Address } from "../shared/address";
 import { useEffect, useState, type ReactNode } from "react";
@@ -9,6 +10,7 @@ import type { BracketSignup, TournamentInput, TournamentSummary } from "../share
 import { canCreateTournaments, SITE_ROLE_LABELS } from "../shared/permissions";
 import { ClubChip, MyClubsCard } from "./ClubPages";
 import type { TournamentTiming } from "../shared/dates";
+import { TIME_ZONES, zoneForAddress } from "../shared/timezones";
 import { myTournamentSections, sectionTournaments, type Section } from "../shared/sections";
 import { followedTournamentIds } from "../store";
 import { MatchNotificationsCard } from "../ui/Notifications";
@@ -185,7 +187,18 @@ export function TournamentCard({ t, timing, following, extra }: { t: TournamentS
  * Tournaments in titled groups: by default Active, Playing, Completed, Upcoming and
  * Past (a club's page); My tournaments passes its own.
  */
-export function TournamentSections({ list, sections: given, followed }: { list?: TournamentSummary[]; sections?: Section[]; followed?: ReadonlySet<string> }) {
+export function TournamentSections({
+  list,
+  sections: given,
+  followed,
+  extra,
+}: {
+  list?: TournamentSummary[];
+  sections?: Section[];
+  followed?: ReadonlySet<string>;
+  /** Something to add to a tournament's card. */
+  extra?: (t: TournamentSummary) => ReactNode;
+}) {
   const sections = given ?? sectionTournaments(list ?? []);
   return (
     <>
@@ -193,7 +206,7 @@ export function TournamentSections({ list, sections: given, followed }: { list?:
         const items = (
           <ul className="t-card-grid">
             {s.items.map(({ t, timing }) => (
-              <TournamentCard key={t.id} t={t} timing={timing} following={followed?.has(t.id)} />
+              <TournamentCard key={t.id} t={t} timing={timing} following={followed?.has(t.id)} extra={extra?.(t)} />
             ))}
           </ul>
         );
@@ -226,6 +239,7 @@ export function TournamentsPage() {
   const location = useLocation();
   const [followed] = useState(followedTournamentIds);
   const sections = list ? myTournamentSections(list, followed) : [];
+  const checkIns = useSelfCheckIns();
 
   return (
     <section>
@@ -261,7 +275,16 @@ export function TournamentsPage() {
           </p>
         </div>
       )}
-      {list && <TournamentSections sections={sections} followed={followed} />}
+      {list && (
+        <TournamentSections
+          sections={sections}
+          followed={followed}
+          extra={(t) => {
+            const c = checkIns.list.find((x) => x.tournamentId === t.id);
+            return c && <SelfCheckInButton checkIn={c} name={t.name} onDone={checkIns.update} />;
+          }}
+        />
+      )}
       {list && sections.length > 0 && (
         <p className="muted small">
           Following a player or bracket adds its tournament here on this device.{" "}
@@ -348,7 +371,26 @@ export function TournamentFields({ value, onChange }: { value: TournamentInput; 
         Venue name
         <input maxLength={80} value={value.venue} onChange={set("venue")} placeholder="e.g. Lakeside Rec Center" />
       </label>
-      <AddressFields value={value.address ?? emptyAddress()} onChange={(address) => onChange({ ...value, address })} />
+      <AddressFields
+        value={value.address ?? emptyAddress()}
+        onChange={(address) => {
+          // A new address picks the time zone again; the director can still change it.
+          const zone = zoneForAddress(address);
+          const timeZone = zone === zoneForAddress(value.address) ? value.timeZone : zone;
+          onChange({ ...value, address, timeZone });
+        }}
+      />
+      <label>
+        Time zone
+        <select value={value.timeZone || zoneForAddress(value.address)} onChange={(e) => onChange({ ...value, timeZone: e.target.value })}>
+          {TIME_ZONES.map(([zone, name]) => (
+            <option key={zone} value={zone}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <span className="muted small">Set from the address. All of this tournament&apos;s times use it.</span>
+      </label>
       <div className="field-pair">
         <label>
           First day

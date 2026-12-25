@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { courtBlockLabel, startLabel } from "../engine/scheduler";
+import { useVenueTime } from "../ui/venueTime";
+import { courtBlockLabel } from "../engine/scheduler";
 import { addPlannedEvents, applyScenario, DEFAULT_TIMING, simulate, type PlannedEvent, type Scenario, type SimResult } from "../engine/simulate";
 import type { Id, TournamentState } from "../engine/types";
 import { Link } from "../nav";
 import { api } from "../session";
 import type { AdminDivision, RegistrationAdmin } from "../shared/api";
 import { useStore } from "../store";
-import { CourtBlockPicker, EmptyState, toLocalInput } from "../ui/components";
+import { CourtBlockPicker, EmptyState } from "../ui/components";
 
 // Schedule simulator: "what if" before committing to a plan. Plays the rest of
 // the tournament forward with the real dispatcher (see engine/simulate.ts) and
@@ -65,6 +66,7 @@ function Delta({ before, after }: { before: number | null; after: number | null 
 
 export function SimulatorPage() {
   const { tid, state, now, can, perform, notify } = useStore();
+  const venue = useVenueTime();
   const staff = can("courts");
 
   // What-if settings
@@ -102,10 +104,10 @@ export function SimulatorPage() {
     if (Object.keys(withPlanned.assignments).length || Object.keys(withPlanned.results).length) return now;
     const opens = withPlanned.events.map((e) => e.callFrom).filter((t): t is number => !!t && t > now);
     if (opens.length) return Math.min(...opens);
-    const firstDay = withPlanned.startDate ? new Date(`${withPlanned.startDate}T08:00`).getTime() : NaN;
+    const firstDay = withPlanned.startDate ? (venue.fromInput(`${withPlanned.startDate}T08:00`) ?? 0) : 0;
     return firstDay > now ? firstDay : now;
-  }, [withPlanned, now]);
-  const start = startInput ? new Date(startInput).getTime() : defaultStart;
+  }, [withPlanned, now, venue]);
+  const start = venue.fromInput(startInput) ?? defaultStart;
 
   // "Now" as it is vs. with the changes being tried, both with the same match timing.
   const baseline = useMemo(
@@ -204,7 +206,7 @@ export function SimulatorPage() {
       <div className="stats">
         <div className="card stat">
           <span className="muted small">Last match ends</span>
-          <strong>{result.end ? startLabel(result.end) : "Nothing left to play"}</strong>
+          <strong>{result.end ? venue.label(result.end) : "Nothing left to play"}</strong>
           <Delta before={baseline.end} after={result.end} />
         </div>
         <div className="card stat">
@@ -226,8 +228,8 @@ export function SimulatorPage() {
         <h2>Try changes</h2>
         <div className="row wrap">
           <label>
-            Play starts
-            <input type="datetime-local" value={startInput || toLocalInput(defaultStart)} onChange={(e) => setStartInput(e.target.value)} />
+            Play starts ({venue.name})
+            <input type="datetime-local" value={startInput || venue.toInput(defaultStart)} onChange={(e) => setStartInput(e.target.value)} />
             <span className="muted small">
               {startInput ? (
                 <button type="button" className="btn small ghost" onClick={() => setStartInput("")}>
@@ -364,6 +366,7 @@ function EventRow({
   setEdit: (e: EventEdit) => void;
 }) {
   const e = state.events.find((x) => x.id === p.eventId)!;
+  const venue = useVenueTime();
   const [picking, setPicking] = useState(false);
   const callFrom = edit?.callFrom !== undefined ? edit.callFrom : (e.callFrom ?? null);
   const courtIds = edit?.courtIds !== undefined ? edit.courtIds : (e.courtIds ?? null);
@@ -390,11 +393,11 @@ function EventRow({
             <input
               type="datetime-local"
               className="sim-time"
-              value={toLocalInput(callFrom)}
-              onChange={(ev) => setEdit({ callFrom: ev.target.value ? new Date(ev.target.value).getTime() : null })}
+              value={venue.toInput(callFrom)}
+              onChange={(ev) => setEdit({ callFrom: venue.fromInput(ev.target.value) })}
               aria-label={`${p.name} courts open at`}
             />
-            <div className="muted small">{p.firstStart ? `First match ${startLabel(p.firstStart)}` : "No start time"}</div>
+            <div className="muted small">{p.firstStart ? `First match ${venue.label(p.firstStart)}` : "No start time"}</div>
           </>
         )}
       </td>
@@ -417,7 +420,7 @@ function EventRow({
           <span className="warn small">Can&apos;t finish: {p.stuck}</span>
         ) : p.finish ? (
           <>
-            <strong>{startLabel(p.finish)}</strong> <Delta before={base?.finish ?? null} after={p.finish} />
+            <strong>{venue.label(p.finish)}</strong> <Delta before={base?.finish ?? null} after={p.finish} />
           </>
         ) : (
           <span className="muted">—</span>
@@ -430,6 +433,7 @@ function EventRow({
 const HUES = [222, 160, 28, 280, 350, 190, 95, 45, 310, 130];
 
 function Timeline({ result, state }: { result: SimResult; state: TournamentState }) {
+  const venue = useVenueTime();
   if (!result.end) return <EmptyState>No matches left to put on courts.</EmptyState>;
   const span = result.end - result.start;
   const pct = (t: number) => `${(Math.max(0, t - result.start) / span) * 100}%`;
@@ -453,7 +457,7 @@ function Timeline({ result, state }: { result: SimResult; state: TournamentState
       <div className="sim-axis">
         {ticks.map((t) => (
           <span key={t} style={{ left: pct(t) }}>
-            {new Date(t).toLocaleTimeString("en-US", { hour: "numeric" })}
+            {new Date(t).toLocaleTimeString("en-US", { hour: "numeric", timeZone: venue.zone })}
           </span>
         ))}
       </div>
@@ -470,7 +474,7 @@ function Timeline({ result, state }: { result: SimResult; state: TournamentState
                 key={x.matchId}
                 className={`sim-slot ${x.live ? "live" : ""}`}
                 style={{ left: pct(x.start), width: `calc(${(((x.end - Math.max(x.start, result.start)) / span) * 100).toFixed(3)}% - 1px)`, background: `hsl(${hue.get(x.eventId)} 65% 55%)` }}
-                title={`${x.label}\n${startLabel(x.start)} – ${new Date(x.end).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}${x.live ? " (on court now)" : ""}`}
+                title={`${x.label}\n${venue.label(x.start)} – ${venue.time(x.end)}${x.live ? " (on court now)" : ""}`}
               />
             ))}
           </div>

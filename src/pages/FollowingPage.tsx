@@ -4,7 +4,8 @@ import { Link, useSearchParams } from "../nav";
 import { needsHomeScreen } from "../push";
 import type { PublicDivision, RegistrationOverview } from "../shared/api";
 import { api } from "../store";
-import { estimateWaits, eventHold, startLabel } from "../engine/scheduler";
+import { useVenueTime } from "../ui/venueTime";
+import { estimateWaits, eventHold } from "../engine/scheduler";
 import { useStore } from "../store";
 import { EmptyState, FollowEventButton, FollowStar, MatchCard, TeamName, formatMinutes } from "../ui/components";
 import { eventProgress, playerMatches, sortForPlayer } from "../ui/helpers";
@@ -17,6 +18,7 @@ const ids = (v: string | null) => (v ?? "").split(",").filter((x) => /^[\w-]{1,8
 /** "My people": everyone and every bracket you follow, live, on one screen. */
 export function FollowingPage() {
   const { tid, state, resolver, following, followingEvents, followMany, now, notify, signupAlerts, alerts, ratings } = useStore();
+  const venue = useVenueTime();
   const [params, setParams] = useSearchParams();
   const waits = estimateWaits(state, 20, now);
 
@@ -126,7 +128,7 @@ export function FollowingPage() {
                   <p className="muted small">
                     {prog.done}/{prog.total} played
                     {onCourt.length ? ` · ${onCourt.length} on court` : ""}
-                    {hold && prog.status === "upcoming" ? ` · ${e.paused ? "paused" : `starts ${startLabel(e.callFrom!)}`}` : ""}
+                    {hold && prog.status === "upcoming" ? ` · ${e.paused ? "paused" : `starts ${venue.label(e.callFrom!)}`}` : ""}
                   </p>
                   {gold ? (
                     <p>

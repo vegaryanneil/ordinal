@@ -43,7 +43,7 @@ export type ClientAction =
   | { type: "dispatchNow" }
   | { type: "createEvent"; input: NewEventInput }
   | { type: "removeEvent"; eventId: Id }
-  | { type: "setEventSchedule"; eventId: Id; callFrom?: number | null; paused?: boolean; courtIds?: Id[] | null }
+  | { type: "setEventSchedule"; eventId: Id; /** Opens the bracket now, whatever its start time was. */ startNow?: boolean; callFrom?: number | null; paused?: boolean; courtIds?: Id[] | null }
   | { type: "simulateOnCourt" }
   | { type: "updateTournament"; input: Partial<TournamentInput> }
   | { type: "resetDemo" }
@@ -125,6 +125,8 @@ export interface TournamentSummary {
   venue: string;
   /** Null on tournaments made before addresses were required, until a director adds one. */
   address: Address | null;
+  /** Where its days and times are, e.g. "America/Chicago". */
+  timeZone: string;
   /** The directors' flyer, shown on the tournament's card in lists. */
   flyer: TournamentFlyer | null;
   dates: string;
@@ -245,6 +247,8 @@ export interface TournamentInput {
   venue: string;
   /** Required when creating; when editing, leave it out to keep the current one. */
   address?: Address;
+  /** One of TIME_ZONES; left out, it comes from the address. */
+  timeZone?: string;
   /** Free-text dates; replaced by a formatted range when startDate is given. */
   dates: string;
   /** "YYYY-MM-DD"; "" clears it. */
@@ -583,6 +587,34 @@ export interface CheckInWaitInfo {
   noShow: boolean;
 }
 
+/** A tournament the signed-in player plays in today. */
+export interface SelfCheckIn {
+  tournamentId: Id;
+  /** Names of their brackets being played today. */
+  brackets: string[];
+  /** When they checked in today (ms), or null. */
+  checkedInAt: number | null;
+}
+
+/** The desk's code for players to check themselves in. Staff only. */
+export interface CheckInCode {
+  /** Today at the venue, "YYYY-MM-DD". */
+  day: string;
+  /** Five digits, the same for everyone today. Null when nothing is played today. */
+  code: string | null;
+  /** The next day there will be a code, if known. */
+  nextDay: string | null;
+  /** People in a bracket that starts today but isn't drawn yet, so they aren't among the tournament's players. */
+  undrawn: UndrawnCheckIn[];
+}
+
+export interface UndrawnCheckIn {
+  userId: Id;
+  name: string;
+  brackets: string[];
+  checkedInAt: number | null;
+}
+
 // ---- Player profiles (across every tournament) ----
 
 /** One bracket a player was in, on their profile. */
@@ -644,6 +676,7 @@ export interface DiscoverEvent {
   name: string;
   venue: string;
   address: Address | null;
+  timeZone: string;
   flyer: TournamentFlyer | null;
   dates: string;
   startDate: string | null;

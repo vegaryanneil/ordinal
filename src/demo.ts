@@ -1,4 +1,5 @@
-import { formatDateRange, todayIso } from "./shared/dates";
+import { formatDateRange } from "./shared/dates";
+import { todayAt, zoneForAddress } from "./shared/timezones";
 import { SAMPLE_ADDRESSES } from "./sampleAddresses";
 import { dispatch } from "./engine/scheduler";
 import { randomScore } from "./engine/scoring";
@@ -17,7 +18,8 @@ const ONE_TO_11: ScoringRules = { gamesToWin: 1, pointsToWin: 11, winBy: 2 };
 const ONE_TO_15: ScoringRules = { gamesToWin: 1, pointsToWin: 15, winBy: 2 };
 const BO3_11: ScoringRules = { gamesToWin: 2, pointsToWin: 11, winBy: 2 };
 
-const dayOffset = (now: number, days: number) => todayIso(new Date(now + days * 86_400_000));
+const ZONE = zoneForAddress(SAMPLE_ADDRESSES["winter-smash"]);
+const dayOffset = (now: number, days: number) => todayAt(ZONE, now + days * 86_400_000);
 
 export function buildDemo(now = Date.now()): TournamentState {
   let s = emptyTournament({
@@ -25,6 +27,7 @@ export function buildDemo(now = Date.now()): TournamentState {
     name: "Winter Smash Open",
     venue: "Riverside Pickleball Center",
     address: SAMPLE_ADDRESSES["winter-smash"],
+    timeZone: ZONE,
     // Always running when first seeded: yesterday through tomorrow.
     dates: formatDateRange(dayOffset(now, -1), dayOffset(now, 1)),
     startDate: dayOffset(now, -1),

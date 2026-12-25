@@ -11,6 +11,8 @@
 // list of leagues in season (name, city, week, player count), never who's in them.
 
 import { randomBytes } from "node:crypto";
+import { stateTimeZone } from "../src/shared/address";
+import { dayInZone } from "../src/shared/dates";
 import type { Express, Request, Response } from "express";
 import type { PublicUser } from "../src/shared/api";
 import {
@@ -260,16 +262,17 @@ function summary(db: DB, l: LeagueRow, userId: string | undefined, today: string
   };
 }
 
-export const todayIso = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+/** Today where the league plays (the server runs on UTC). */
+export const todayFor = (l: { state: string }, now = Date.now()) => dayInZone(now, stateTimeZone(l.state));
 
 export function listLeagues(db: DB, user: PublicUser | null | undefined, now = Date.now()) {
-  const today = todayIso(now);
   const all = db.prepare("SELECT * FROM leagues ORDER BY starts_on DESC, created_at DESC").all() as unknown as LeagueRow[];
-  const out = all.map((l) => ({ row: l, s: summary(db, l, user?.id, today), mine: false }));
+  const out = all.map((l) => ({ row: l, s: summary(db, l, user?.id, todayFor(l, now)), mine: false }));
   for (const o of out) o.mine = o.s.joined || canManage(db, o.row, user?.id);
   // In season: the first night has come and there are nights still to play (or one is on now).
   const active: ActiveLeague[] = out
     .map(({ row, s, mine }) => {
+      const today = todayFor(row, now);
       const live = !!db.prepare("SELECT 1 FROM league_nights WHERE league_id = ? AND status = 'live'").get(row.id);
       const inSeason = live || (row.starts_on <= today && s.nextNight !== null);
       if (!inSeason) return null;
@@ -292,7 +295,7 @@ export function listLeagues(db: DB, user: PublicUser | null | undefined, now = D
 /** What an invite link shows: the league's basics, no roster. */
 export function invitePreview(db: DB, code: string, user: PublicUser | null | undefined, now = Date.now(), provider: PaymentProvider | null = null, platformFeeCents = 0): LeagueInvite {
   const l = byCode(db, code);
-  const s = summary(db, l, user?.id, todayIso(now));
+  const s = summary(db, l, user?.id, todayFor(l, now));
   return {
     id: l.id,
     name: l.name,
@@ -309,7 +312,7 @@ export function invitePreview(db: DB, code: string, user: PublicUser | null | un
     nextNight: s.nextNight,
     joined: s.joined,
     feeCents: l.fee_cents,
-    serviceFeeCents: feeView(db, l, user?.id, provider, todayIso(now), platformFeeCents).serviceFeeCents,
+    serviceFeeCents: feeView(db, l, user?.id, provider, todayFor(l, now), platformFeeCents).serviceFeeCents,
     canManage: canManage(db, l, user?.id),
   };
 }
@@ -330,7 +333,7 @@ export function leagueDetail(db: DB, id: string, user: PublicUser | null | undef
   const ladder = format.kind === "ladder" ? ladderOrder(joinOrder(db, id), nights).filter((p) => roster.some((r) => r.userId === p)) : null;
   const rows = standings(nights, names);
   return {
-    ...summary(db, l, user?.id, todayIso(now)),
+    ...summary(db, l, user?.id, todayFor(l, now)),
     inviteCode: canManage(db, l, user?.id) ? l.invite_code : null,
     teams,
     squads,
@@ -342,7 +345,7 @@ export function leagueDetail(db: DB, id: string, user: PublicUser | null | undef
     roster,
     names,
     nights,
-    fee: feeView(db, l, user?.id, provider, todayIso(now), platformFeeCents),
+    fee: feeView(db, l, user?.id, provider, todayFor(l, now), platformFeeCents),
     fees: canManage(db, l, user?.id) ? feeAdmin(db, l) : null,
     standings:
       format.kind === "team"
@@ -601,7 +604,7 @@ export function resetInvite(db: DB, id: string, user: PublicUser) {
 export function deleteLeague(db: DB, id: string, user: PublicUser) {
   const l = league(db, id);
   mustManage(db, l, user);
-  const blocker = deleteBlocker(db, id, todayIso());
+  const blocker = deleteBlocker(db, id, todayFor(l));
   if (blocker) throw new HttpError(409, blocker);
   db.prepare("DELETE FROM leagues WHERE id = ?").run(id);
 }
@@ -707,7 +710,7 @@ export function setLineup(db: DB, id: string, week: number, round: number, game:
 export async function leaveLeague(db: DB, id: string, user: PublicUser, provider: PaymentProvider | null = null) {
   const l = league(db, id);
   if (!isMember(db, id, user.id)) return { refundedCents: 0, error: null };
-  const refund = refundsOpen(db, id, todayIso());
+  const refund = refundsOpen(db, id, todayFor(l));
   db.prepare("DELETE FROM league_players WHERE league_id = ? AND user_id = ?").run(id, user.id);
   dropFromTeams(db, l, user.id);
   return settleDeparture(db, id, user.id, refund, provider);

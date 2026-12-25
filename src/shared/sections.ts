@@ -1,5 +1,6 @@
 import type { TournamentSummary } from "./api";
-import { timingOf, todayIso, type TournamentTiming } from "./dates";
+import { timingOf, type TournamentTiming } from "./dates";
+import { todayAt } from "./timezones";
 
 export interface Section {
   key: string;
@@ -19,17 +20,18 @@ export interface Section {
  *
  * A tournament is only ever "active" or "playing" on the days it runs: one
  * you're registered for next month is upcoming until its first day.
+ * "Today" is the day where each tournament is played.
  * Lists of what's on now or next run soonest first; finished ones, most recent first.
  */
 /**
  * My tournaments: only ones you're in (registered, linked as a player, on staff) or
  * follow on this device, split into Happening now, Coming up and Past.
  */
-export function myTournamentSections(list: TournamentSummary[], followed: ReadonlySet<string>, today = todayIso()): Section[] {
+export function myTournamentSections(list: TournamentSummary[], followed: ReadonlySet<string>, today?: string): Section[] {
   type Row = { t: TournamentSummary; timing: TournamentTiming };
   const rows: Row[] = list
     .filter((t) => t.entered || !!t.role || followed.has(t.id))
-    .map((t) => ({ t, timing: timingOf(t.startDate, t.endDate, today) }));
+    .map((t) => ({ t, timing: timingOf(t.startDate, t.endDate, today ?? todayAt(t.timeZone)) }));
   const soonest = (a: Row, b: Row) => (a.t.startDate ?? "9999").localeCompare(b.t.startDate ?? "9999") || a.t.name.localeCompare(b.t.name);
   const latest = (a: Row, b: Row) => (b.t.endDate ?? "").localeCompare(a.t.endDate ?? "") || a.t.name.localeCompare(b.t.name);
   return [
@@ -39,9 +41,9 @@ export function myTournamentSections(list: TournamentSummary[], followed: Readon
   ].filter((s) => s.items.length > 0);
 }
 
-export function sectionTournaments(list: TournamentSummary[], today = todayIso()): Section[] {
+export function sectionTournaments(list: TournamentSummary[], today?: string): Section[] {
   type Row = { t: TournamentSummary; timing: TournamentTiming };
-  const rows: Row[] = list.map((t) => ({ t, timing: timingOf(t.startDate, t.endDate, today) }));
+  const rows: Row[] = list.map((t) => ({ t, timing: timingOf(t.startDate, t.endDate, today ?? todayAt(t.timeZone)) }));
   const isMine = (r: Row) => r.t.entered || !!r.t.role;
   /** Took part as a player, not just as staff. */
   const played = (r: Row) => r.t.entered || r.t.role === "player";

@@ -244,7 +244,7 @@ export const emails = {
 
   receipt: (
     to: string,
-    r: { name: string; tournament: string; orderId: string; paidAt: number; currency: string; method: string; items: { description: string; amountCents: number; refunded: boolean }[]; url: string; button?: string },
+    r: { name: string; tournament: string; orderId: string; paidAt: number; timeZone: string; currency: string; method: string; items: { description: string; amountCents: number; refunded: boolean }[]; url: string; button?: string },
   ) => {
     const paid = r.items.filter((i) => !i.refunded);
     const refunded = r.items.filter((i) => i.refunded);
@@ -255,7 +255,7 @@ export const emails = {
       heading: "Payment received",
       lines: [
         `Thanks, ${r.name}. Here's your receipt for ${r.tournament}.`,
-        `Paid ${new Date(r.paidAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC · ${r.method} · Receipt ${r.orderId.slice(0, 8).toUpperCase()}`,
+        `Paid ${new Date(r.paidAt).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: r.timeZone, timeZoneName: "short" })} · ${r.method} · Receipt ${r.orderId.slice(0, 8).toUpperCase()}`,
         ...(refunded.length
           ? [`${refunded.map((i) => i.description).join(", ")} ${refunded.length === 1 ? "was" : "were"} already paid or no longer needed, so ${money(refunded.reduce((s, i) => s + i.amountCents, 0), r.currency)} was refunded.`]
           : []),

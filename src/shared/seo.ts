@@ -5,32 +5,32 @@
 export const SITE_NAME = "Ordinal";
 export const TAGLINE = "Pickleball tournament software";
 export const SITE_DESCRIPTION =
-  "Pickleball tournament software for players, directors and clubs: online registration and payments, brackets, automatic court calls by text or push alert, and live scores.";
+  "Pickleball tournament software for players, directors and clubs: online registration and payments, brackets, automatic court calls with phone alerts, and live scores.";
 
 // The landing page's feature lists. LandingPage renders these; the server repeats them as plain text for crawlers.
 export const PLAYER_FEATURES = [
   {
     icon: "bell",
     title: "Know when you're up",
-    body: "Get a push alert or text the moment your match is called, with the court number. No more hovering by the desk.",
-    tags: ["Push alerts", "Texts"],
+    body: "Get an alert on your phone with your court number as soon as your match is called. Sit in the shade, not by the desk.",
+    tags: ["Phone alerts", "Court number"],
   },
   {
     icon: "live",
-    title: "Live brackets and scores",
-    body: "Follow every bracket, court and score as it happens. Star your friends to see where they're playing next.",
+    title: "Every score, as it happens",
+    body: "Follow any bracket or court live. Star your friends and see where they play next.",
     tags: ["Live scores", "Follow friends"],
   },
   {
     icon: "partners",
     title: "Sign up with your partner",
-    body: "Register and pay online, then invite your partner by email. If a division is full, join the waitlist and we'll offer you the next spot.",
+    body: "Register online and invite your partner by email. Division full? Join the waitlist and get your turn when a spot opens.",
     tags: ["Partner invites", "Waitlists"],
   },
   {
     icon: "medal",
-    title: "A profile that travels with you",
-    body: "See your ratings, wins and medals from every event in one place. Unlock awards as you play, all the way to the Triple Crown.",
+    title: "Watch your game grow",
+    body: "Your rating, wins and medals live in one profile. Earn awards as you play, all the way to the Triple Crown.",
     tags: ["Ratings", "Medals"],
   },
 ];
@@ -40,45 +40,45 @@ export const DIRECTOR_FEATURES = [
   {
     icon: "courts",
     title: "Courts that run themselves",
-    body: "Matches go to the next open court on their own, and players get called. You can keep each bracket on the courts you pick.",
-    tags: ["Automatic court calls", "Text and push alerts", "Courts per bracket"],
+    body: "When a court opens, Ordinal calls the next match and alerts the players. It skips anyone still playing or resting, so you can stop shouting names.",
+    tags: ["Automatic court calls", "Player alerts", "Courts per bracket"],
   },
   {
     icon: "bracket",
-    title: "Any format",
-    body: "Pools into playoffs, single or double elimination, round robin. Seed by rating, then drag to adjust.",
+    title: "The format you want",
+    body: "Run pools into playoffs, single or double elimination, or round robin. Seed by rating, then move teams up or down.",
     tags: ["Pools to playoffs", "Double elimination", "Round robin"],
   },
   {
     icon: "card",
-    title: "Registration and payments",
-    body: "Set team limits and skill and age rules for each division. Players invite partners and join waitlists. Card payments go to your club.",
+    title: "Sign-ups without the spreadsheet",
+    body: "Set your team limits, skill levels and ages once. Ordinal handles partner invites and waitlists, and card payments go to your club.",
     tags: ["Skill and age rules", "Waitlists", "Card payments"],
   },
   {
     icon: "clock",
-    title: "See the day before it starts",
-    body: "The schedule simulator shows when each bracket should finish. Add a court or move a start time before anyone shows up.",
+    title: "Know when you'll finish",
+    body: "Play out the whole day before anyone arrives. Add a court or move a start time, and see when each bracket should end.",
     tags: ["Finish-time forecast", "Try more courts"],
   },
   {
     icon: "check",
-    title: "Check-in and the desk",
-    body: "One-tap check-in, scores confirmed by both teams, and a live court board for the big screen.",
+    title: "A calmer front desk",
+    body: "Check players in with one tap. They enter their own scores and the other team confirms, so you're not chasing score slips.",
     tags: ["One-tap check-in", "Score confirmation", "Court board"],
   },
   {
     icon: "chart",
     title: "Numbers you can hand off",
-    body: "See money, sign-ups and payouts on one dashboard. Download spreadsheets for your treasurer.",
+    body: "See sign-ups, money and payouts in one place. Your treasurer gets a spreadsheet, not a shoebox.",
     tags: ["Live dashboard", "Spreadsheet export"],
   },
 ];
 
 export const HOST_STEPS = [
-  { title: "Start a club", body: "Free, takes a minute. Invite co-directors and desk staff." },
-  { title: "Open registration", body: "Add divisions and limits, then share one link with players." },
-  { title: "Run the day", body: "Draw brackets, hit start, and let the courts call themselves." },
+  { title: "Start your club", body: "It's free and takes about a minute. Add co-directors and desk staff to help." },
+  { title: "Open sign-ups", body: "Pick your divisions, then share one link with your players." },
+  { title: "Run the day", body: "Draw the brackets and start. Ordinal calls the matches from there." },
 ];
 
 export interface PageMeta {

@@ -58,3 +58,18 @@ export const formatAddress = (a: Address | null | undefined) => (a ? `${a.street
 
 /** For grouping cities: same city regardless of capitals or spacing. */
 export const cityKey = (a: Address) => `${a.city.toLowerCase()}|${a.state}`;
+
+// The time zone most of each state is on. timezones.ts handles the states with two.
+const ZONES: [zone: string, states: string][] = [
+  ["America/New_York", "CT DE DC FL GA IN KY ME MD MA MI NH NJ NY NC OH PA RI SC VT VA WV"],
+  ["America/Chicago", "AL AR IL IA KS LA MN MS MO NE ND OK SD TN TX WI"],
+  ["America/Denver", "CO ID MT NM UT WY"],
+  ["America/Phoenix", "AZ"],
+  ["America/Los_Angeles", "CA NV OR WA"],
+  ["America/Anchorage", "AK"],
+  ["Pacific/Honolulu", "HI"],
+  ["America/Puerto_Rico", "PR"],
+];
+
+/** The time zone for a state code. Tournaments from before addresses existed use Central. */
+export const stateTimeZone = (state: string | undefined) => ZONES.find(([, states]) => state && states.split(" ").includes(state))?.[0] ?? "America/Chicago";

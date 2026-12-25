@@ -153,6 +153,8 @@ export interface TournamentState {
   venue: string;
   /** Where it's played. Required for new tournaments; absent on ones made before addresses existed. */
   address?: Address;
+  /** Where its times are, e.g. "America/Chicago". Absent on older ones: read it with timeZoneOf. */
+  timeZone?: string;
   /** A flyer (image or PDF) the directors uploaded. */
   flyer?: TournamentFlyer;
   /** Sponsors to thank, in the order shown. */

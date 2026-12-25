@@ -1,5 +1,6 @@
 import { Loading } from "../ui/Loading";
 import { emptyAddress } from "../shared/address";
+import { timeZoneOf } from "../shared/timezones";
 import { CLUB_ROLE_LABELS } from "../shared/clubs";
 import { useEffect, useState } from "react";
 import { useNavigate as useSiteNavigate } from "react-router-dom";
@@ -18,6 +19,7 @@ export function TournamentSettingsPage() {
     name: state.name,
     venue: state.venue,
     address: state.address ?? emptyAddress(),
+    timeZone: timeZoneOf(state),
     dates: state.dates,
     startDate: state.startDate ?? "",
     endDate: state.endDate ?? "",

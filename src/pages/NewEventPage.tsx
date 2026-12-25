@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "../nav";
 import { buildEvent, FORMAT_LABELS, type FormatKind } from "../engine/formats";
-import { courtBlockLabel, startLabel } from "../engine/scheduler";
+import { useVenueTime } from "../ui/venueTime";
+import { courtBlockLabel } from "../engine/scheduler";
 import { describeRules } from "../engine/scoring";
 import type { ScoringRules } from "../engine/types";
 import { useStore } from "../store";
@@ -9,6 +10,7 @@ import { CourtBlockPicker, EmptyState } from "../ui/components";
 
 export function NewEventPage() {
   const { state, viewer, perform, notify } = useStore();
+  const venue = useVenueTime();
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
   const [name, setName] = useState("");
@@ -70,8 +72,8 @@ export function NewEventPage() {
       type: "createEvent",
       input: {
         name: name.trim(),
-        startsAt: startsAt ? startLabel(new Date(startsAt).getTime()) : "",
-        callFrom: startsAt ? new Date(startsAt).getTime() : null,
+        startsAt: "",
+        callFrom: venue.fromInput(startsAt),
         courtIds,
         format,
         rules,
@@ -101,7 +103,7 @@ export function NewEventPage() {
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Mixed Doubles 4.0" required />
         </label>
         <label>
-          Starts (optional)
+          Starts (optional, {venue.name})
           <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
           <span className="muted small">
             {startsAt ? "Matches won't be called to courts before this time." : "Blank: matches go on courts as soon as the bracket is created."}

@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from "../nav";
-import { courtBlockLabel, eventCourtIds, startLabel } from "../engine/scheduler";
+import { useVenueTime } from "../ui/venueTime";
+import { courtBlockLabel, eventCourtIds } from "../engine/scheduler";
 import { useStore } from "../store";
 import { FollowEventButton } from "../ui/components";
 import { ShareBracketButton } from "../ui/ShareBracket";
@@ -9,6 +10,7 @@ const STATUS_LABEL: Record<EventStatus, string> = { live: "In progress", upcomin
 
 export function EventsPage() {
   const { state, resolver, viewer, following, followingEvents, now } = useStore();
+  const venue = useVenueTime();
   // Filters live in the URL so Back, refresh and shared links keep them.
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
@@ -53,14 +55,14 @@ export function EventsPage() {
               <div className="event-row-main">
                 <strong>{e.name}</strong>
                 <span className="muted small">
-                  {e.formatLabel} · {teamCount} teams · {e.startsAt}
+                  {e.formatLabel} · {teamCount} teams{venue.start(e) && ` · ${venue.start(e)}`}
                   {eventCourtIds(state, e.id) && <> · {courtBlockLabel(state, eventCourtIds(state, e.id))}</>}
                 </span>
                 {followers && <span className="small follow-hint">★ {followers.join(", ")}</span>}
               </div>
               <div className="event-row-side">
                 {prog.status === "upcoming" && (e.paused || (e.callFrom && now < e.callFrom)) ? (
-                  <span className="pill pill-ev-upcoming">{e.paused ? "Paused" : `Starts ${startLabel(e.callFrom!)}`}</span>
+                  <span className="pill pill-ev-upcoming">{e.paused ? "Paused" : `Starts ${venue.label(e.callFrom!)}`}</span>
                 ) : (
                   <span className={`pill pill-ev-${prog.status}`}>{e.paused ? "Paused" : STATUS_LABEL[prog.status]}</span>
                 )}

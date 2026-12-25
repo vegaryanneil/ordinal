@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { sectionTournaments } from "../src/shared/sections";
-import { todayIso } from "../src/shared/dates";
 import { findUserByEmail } from "./auth";
 import { openDb } from "./db";
 import { seedDemo, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
@@ -18,10 +17,9 @@ describe("sample tournaments", () => {
     expect(added).toHaveLength(8);
     expect(await seedSamples(db)).toHaveLength(0); // only once
 
-    const today = todayIso();
     const view = (email: string | null) => {
       const id = email ? findUserByEmail(db, email)!.id : undefined;
-      return Object.fromEntries(sectionTournaments(listTournaments(db, id), today).map((s) => [s.key, s.items.map((i) => `${i.t.id}:${i.timing}`)]));
+      return Object.fromEntries(sectionTournaments(listTournaments(db, id)).map((s) => [s.key, s.items.map((i) => `${i.t.id}:${i.timing}`)]));
     };
 
     expect(view("isaac@courtside.test")).toEqual({

@@ -3,11 +3,16 @@ import { FlyerCard, SponsorsSection } from "../ui/promo";
 import { Link } from "../nav";
 import { estimateWaits } from "../engine/scheduler";
 import { useStore } from "../store";
+import { SelfCheckInButton, useSelfCheckIns } from "../ui/SelfCheckIn";
 import { MatchCard, formatMinutes } from "../ui/components";
 import { eventProgress, playerMatches, sortForPlayer } from "../ui/helpers";
 
 export function HomePage() {
-  const { state, resolver, viewer, following, now } = useStore();
+  const { tid, state, resolver, viewer, following, now, me: account } = useStore();
+  // Reload when the desk checks this player in (or clears it), or a start time moves.
+  const myself = account.playerId ? state.players[account.playerId] : undefined;
+  const checkIns = useSelfCheckIns(`${myself?.checkedInAt ?? ""}|${state.startDate}|${state.events.map((e) => e.callFrom ?? "").join()}`);
+  const checkIn = checkIns.list.find((c) => c.tournamentId === tid);
   const onCourt = resolver
     .allMatches()
     .filter((v) => v.status === "called")
@@ -22,6 +27,17 @@ export function HomePage() {
 
   return (
     <section>
+      {checkIn && (
+        <div className="card self-checkin-card">
+          {!checkIn.checkedInAt && (
+            <div>
+              <h2>You play today</h2>
+              <p className="muted">{checkIn.brackets.join(", ")}. Check in when you get to the venue.</p>
+            </div>
+          )}
+          <SelfCheckInButton checkIn={checkIn} name={state.name} onDone={checkIns.update} />
+        </div>
+      )}
       {me && (
         <div className="card hero">
           <h1>Hi {state.players[me].name.split(" ")[0]}</h1>
