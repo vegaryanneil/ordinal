@@ -254,15 +254,18 @@ export function LandingPage() {
                 stands around asking who&apos;s next.
               </p>
               <div className="lp-ctas">
-                <SiteLink to={FIND} className="btn primary lp-cta">
+                {/* Guests get the application first; "Host a tournament" would open the same page for them. */}
+                {!canCreate && (
+                  <SiteLink to={APPLY} className="btn primary lp-cta">
+                    Be a tournament director
+                  </SiteLink>
+                )}
+                <SiteLink to={FIND} className={`btn lp-cta${canCreate ? " primary" : ""}`}>
                   Find a tournament
                 </SiteLink>
-                <SiteLink to={HOST} className="btn lp-cta">
-                  Host a tournament
-                </SiteLink>
-                {!canCreate && (
-                  <SiteLink to={APPLY} className="btn lp-cta">
-                    Be a tournament director
+                {canCreate && (
+                  <SiteLink to={HOST} className="btn lp-cta">
+                    Host a tournament
                   </SiteLink>
                 )}
               </div>
