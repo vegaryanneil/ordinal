@@ -90,7 +90,7 @@ describe("owner emails", () => {
     await new Promise((r) => setTimeout(r, 20)); // the verify email is sent in the background
     const link = mail.list().find((m) => m.to_email === OWNER)?.text.match(/\/verify\/([\w-]+)/)?.[1];
     expect(link).toBeTruthy();
-    expect((await req("POST", "/api/auth/verify", { token: link })).status).toBe(200);
+    expect((await req("POST", "/api/auth/verify", { token: link, password: "long-password-1" })).status).toBe(200);
     expect(siteRoleOf(db, id)).toBe("owner");
   });
 });

@@ -28,7 +28,7 @@ import {
   userForToken,
   validateSignup,
   passwordProblem,
-  resetTokenOwner,
+  emailTokenOwner,
   verifyPassword,
 } from "./auth";
 import {
@@ -546,10 +546,35 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     res.json({ ok: true });
   });
 
-  app.post("/api/auth/verify", (req: Req, res) => {
-    const t = consumeEmailToken(db, req.body?.token, "verify");
-    if (!t) return res.status(400).json({ ok: false, error: "This link has expired or was already used. Sign in and send a new one from your account page." });
+  // The link alone isn't enough: someone could sign up with another person's email and wait for them to
+  // click it. Whoever confirms must also be signed in to that account, or know its password.
+  app.post("/api/auth/verify", async (req: Req, res) => {
+    const { token, password } = req.body ?? {};
+    const expired = { ok: false, error: "This link has expired or was already used. Sign in and send a new one from your account page." };
+    const owner = emailTokenOwner(db, token, "verify");
+    if (!owner) return res.status(400).json(expired);
+    const signedIn = req.user?.id === owner.userId;
+    if (!signedIn) {
+      if (typeof password !== "string" || !password) return res.status(401).json({ ok: false, needsPassword: true, email: owner.email, error: "Enter your password to confirm this email." });
+      if (!limiter.allow(`${req.ip}|${owner.email.toLowerCase()}`)) {
+        securityLog("rate-limited", { ip: req.ip, what: "email confirm", email: owner.email });
+        return res.status(429).json({ ok: false, needsPassword: true, email: owner.email, error: "Too many attempts. Try again in a few minutes." });
+      }
+      const row = findUserByEmail(db, owner.email);
+      if (!row || !(await verifyPassword(password, row.password_hash))) {
+        securityLog("failed sign-in", { ip: req.ip, email: owner.email, account: "exists" });
+        return res.status(401).json({ ok: false, needsPassword: true, email: owner.email, error: "That password isn't right." });
+      }
+    }
+    const t = consumeEmailToken(db, token, "verify");
+    if (!t) return res.status(400).json(expired);
     confirmEmail(req, t.userId);
+    if (!signedIn) {
+      // They just gave the password, so don't ask for it again.
+      deleteSession(db, req.sessionToken);
+      const s = createSession(db, t.userId);
+      setSessionCookie(res, s.token, s.maxAgeMs);
+    }
     if (ownerEmails.length) applyOwnerEmails(db, ownerEmails); // a confirmed owner address gets its role now
     res.json({ ok: true, email: t.email });
   });
@@ -577,7 +602,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
       securityLog("rate-limited", { ip: req.ip, what: "password reset" });
       return res.status(429).json({ ok: false, error: "Too many attempts. Try again in a few minutes." });
     }
-    const owner = resetTokenOwner(db, token);
+    const owner = emailTokenOwner(db, token, "reset");
     const weak = passwordProblem(password, owner?.email, owner?.name);
     if (weak) return res.status(400).json({ ok: false, error: weak });
     const t = consumeEmailToken(db, token, "reset");

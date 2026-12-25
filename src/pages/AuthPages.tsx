@@ -1,5 +1,5 @@
 import { Loading } from "../ui/Loading";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link as SiteLink, useParams } from "react-router-dom";
 import { isLocalPath, Link, useLocation, useNavigate } from "../nav";
 import { api, useSession, type SignupInput } from "../session";
@@ -427,20 +427,68 @@ export function ResetPasswordPage() {
   );
 }
 
+type VerifyResult = { ok: true; email: string } | { ok: false; error: string; needsPassword?: boolean; email?: string };
+
+/** Confirms at once when they're signed in to that account. Otherwise asks for its password first. */
 export function VerifyEmailPage() {
   const { token = "" } = useParams();
   const { refreshUser } = useSession();
-  const [result, setResult] = useState<{ ok: true; email: string } | { ok: false; error: string } | null>(null);
+  const [result, setResult] = useState<VerifyResult | null>(null);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
   const sent = useRef(false); // links work once: don't send it twice in StrictMode
 
+  const confirm = useCallback(
+    async (body: { password?: string }) => {
+      const { data } = await api<VerifyResult>("POST", "/api/auth/verify", { token, ...body });
+      if (data.ok) await refreshUser();
+      setResult(data);
+    },
+    [token, refreshUser],
+  );
   useEffect(() => {
     if (sent.current) return;
     sent.current = true;
-    api<{ ok: true; email: string } | { ok: false; error: string }>("POST", "/api/auth/verify", { token }).then(({ data }) => {
-      setResult(data);
-      if (data.ok) void refreshUser();
-    });
-  }, [token, refreshUser]);
+    void confirm({});
+  }, [confirm]);
+
+  if (result && !result.ok && result.needsPassword)
+    return (
+      <section className="auth">
+        <h1>Confirm your email</h1>
+        <form
+          className="card form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            setTried(true);
+            await confirm({ password });
+            setBusy(false);
+          }}
+        >
+          <p>
+            Enter your password to confirm <strong>{result.email}</strong>.
+          </p>
+          {/* Lets password managers pick the right account. */}
+          <input type="email" autoComplete="username" value={result.email} readOnly hidden />
+          <label>
+            Password
+            <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          </label>
+          {tried && !busy && <p className="note error" role="alert">{result.error}</p>}
+          <button type="submit" className="btn primary" disabled={busy}>
+            {busy ? "Confirming…" : "Confirm email"}
+          </button>
+          <p className="muted small">
+            <SiteLink className="btn small ghost" to="/forgot" state={{ email: result.email }}>
+              Forgot your password?
+            </SiteLink>
+          </p>
+          <p className="muted small">Didn&apos;t make this account? Someone may have typed your email by mistake. Close this page and nothing will be confirmed.</p>
+        </form>
+      </section>
+    );
 
   return (
     <section className="auth">
@@ -449,11 +497,11 @@ export function VerifyEmailPage() {
         {!result ? (
           <p className="muted">Checking your link…</p>
         ) : result.ok ? (
-          <p>
+          <p role="status">
             <strong>{result.email}</strong> is confirmed. Thanks!
           </p>
         ) : (
-          <p className="note error">{result.error}</p>
+          <p className="note error" role="alert">{result.error}</p>
         )}
         <SiteLink to="/tournaments" className="btn">
           Go to tournaments

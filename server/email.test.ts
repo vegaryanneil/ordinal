@@ -91,7 +91,19 @@ describe("email verification", () => {
     expect((await c.req("GET", "/api/me")).json.user.emailVerified).toBe(false);
 
     const token = linkIn(m, "/verify/");
-    expect((await new Client().req("POST", "/api/auth/verify", { token })).json).toMatchObject({ ok: true, email: "zoe@example.test" });
+    // The link alone doesn't do it: someone else may have signed up with this address.
+    const inbox = new Client();
+    const asked = await inbox.req("POST", "/api/auth/verify", { token });
+    expect(asked.status).toBe(401);
+    expect(asked.json).toMatchObject({ needsPassword: true, email: "zoe@example.test" });
+    expect((await inbox.req("POST", "/api/auth/verify", { token, password: "not-the-password" })).status).toBe(401);
+    // Being signed in to a different account doesn't count either.
+    const other = await Client.as("ann@example.test");
+    expect((await other.req("POST", "/api/auth/verify", { token })).json.needsPassword).toBe(true);
+    expect((await c.req("GET", "/api/me")).json.user.emailVerified).toBe(false);
+    // With the password it works, and signs them in.
+    expect((await inbox.req("POST", "/api/auth/verify", { token, password: PW })).json).toMatchObject({ ok: true, email: "zoe@example.test" });
+    expect((await inbox.req("GET", "/api/me")).json.user.email).toBe("zoe@example.test");
     expect((await c.req("GET", "/api/me")).json.user.emailVerified).toBe(true);
     // Single use
     expect((await new Client().req("POST", "/api/auth/verify", { token })).status).toBe(400);
@@ -109,7 +121,8 @@ describe("email verification", () => {
     const second = linkIn(mail.last("ann@example.test"), "/verify/");
     expect(first).not.toBe(second);
     expect((await new Client().req("POST", "/api/auth/verify", { token: first })).status).toBe(400);
-    expect((await new Client().req("POST", "/api/auth/verify", { token: second })).json.ok).toBe(true);
+    // Signed in to the account already: one click, no password.
+    expect((await ann.req("POST", "/api/auth/verify", { token: second })).json.ok).toBe(true);
   });
 
   it("rejects junk tokens", async () => {

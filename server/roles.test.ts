@@ -138,7 +138,7 @@ describe("applying while signing up", () => {
     expect((await c.owner("POST", `/api/admin/applications/${id}`, { approve: true })).json.error).toMatch(/confirmed their email/);
     expect(mailTo("owner@example.test")!.subject).not.toMatch(/Sam/);
     const token = /\/verify\/([\w-]+)/.exec(mailTo("sam@example.test")!.text)![1];
-    expect((await post("/api/auth/verify", { token })).json.ok).toBe(true);
+    expect((await post("/api/auth/verify", { token, password: account.password })).json.ok).toBe(true);
     expect(mailTo("owner@example.test")!.subject).toMatch(/Sam wants to run tournaments/);
     expect((await c.owner("POST", `/api/admin/applications/${id}`, { approve: true })).json.applications).toEqual([]);
     db.prepare("DELETE FROM club_members WHERE user_id = ?").run(findUserByEmail(db, "sam@example.test")!.id); // the tests below have their own cast

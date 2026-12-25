@@ -143,30 +143,23 @@ export function createEmailToken(db: DB, userId: string, purpose: EmailPurpose, 
   return token;
 }
 
-/**
- * Checks a link token and, if it's good, marks it used. Returns the user it
- * belongs to, or null if it's unknown, expired, used, or was sent to an email
- * address the account no longer has.
- */
-export function consumeEmailToken(db: DB, token: unknown, purpose: EmailPurpose, now = Date.now()): { userId: string; email: string } | null {
+/** Who a still-good link belongs to, without using it up (so a refused password doesn't burn the link). Null if it's unknown, expired, used, or was sent to an email address the account no longer has. */
+export function emailTokenOwner(db: DB, token: unknown, purpose: EmailPurpose, now = Date.now()): { userId: string; email: string; name: string } | null {
   if (typeof token !== "string" || token.length < 20 || token.length > 100) return null;
   const row = db
-    .prepare("SELECT t.user_id, t.email, t.expires_at, t.used_at, u.email AS current FROM email_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.purpose = ?")
-    .get(sha256(token), purpose) as { user_id: string; email: string; expires_at: number; used_at: number | null; current: string } | undefined;
+    .prepare("SELECT t.user_id, t.email, t.expires_at, t.used_at, u.email AS current, u.name FROM email_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.purpose = ?")
+    .get(sha256(token), purpose) as { user_id: string; email: string; expires_at: number; used_at: number | null; current: string; name: string } | undefined;
   if (!row || row.used_at != null || row.expires_at < now || row.email !== row.current) return null;
-  const r = db.prepare("UPDATE email_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL").run(now, sha256(token));
-  if (r.changes !== 1) return null; // used by a concurrent request
-  return { userId: row.user_id, email: row.email };
+  return { userId: row.user_id, email: row.email, name: row.name };
 }
 
-/** Who a still-valid reset link belongs to, without using it up (so a refused password doesn't burn the link). */
-export function resetTokenOwner(db: DB, token: unknown, now = Date.now()): { email: string; name: string } | null {
-  if (typeof token !== "string" || token.length < 20 || token.length > 100) return null;
-  const row = db
-    .prepare("SELECT t.email, t.expires_at, t.used_at, u.email AS current, u.name FROM email_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.purpose = 'reset'")
-    .get(sha256(token)) as { email: string; expires_at: number; used_at: number | null; current: string; name: string } | undefined;
-  if (!row || row.used_at != null || row.expires_at < now || row.email !== row.current) return null;
-  return { email: row.current, name: row.name };
+/** Checks a link token and, if it's good, marks it used. Returns the user it belongs to, or null. */
+export function consumeEmailToken(db: DB, token: unknown, purpose: EmailPurpose, now = Date.now()): { userId: string; email: string } | null {
+  const owner = emailTokenOwner(db, token, purpose, now);
+  if (!owner) return null;
+  const r = db.prepare("UPDATE email_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL").run(now, sha256(token as string));
+  if (r.changes !== 1) return null; // used by a concurrent request
+  return { userId: owner.userId, email: owner.email };
 }
 
 export function markEmailVerified(db: DB, userId: string, now = Date.now()) {

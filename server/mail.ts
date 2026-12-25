@@ -238,9 +238,9 @@ export const emails = {
       to,
       subject: "Confirm your email for Ordinal",
       heading: `Welcome, ${name}`,
-      lines: ["Confirm this is your email address so we can send you password resets, team invites and receipts."],
+      lines: ["Confirm this is your email address so we can send you password resets, team invites and receipts.", "If you aren't signed in, we'll ask for your password."],
       button: { label: "Confirm email", url },
-      footer: "This link works for 3 days. If you didn't create an Ordinal account, ignore this email.",
+      footer: "This link works for 3 days. If you didn't create an Ordinal account, don't confirm. Just ignore this email.",
     }),
 
   reset: (to: string, name: string, url: string) =>
