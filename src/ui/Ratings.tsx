@@ -3,7 +3,7 @@ import { Link } from "../nav";
 import { api } from "../session";
 import { OrsTimingHelp } from "./OrsTimingHelp";
 import { PersonLink, PersonLinks } from "./PlayerLink";
-import type { OrsHistoryEntry, OrsSummary, PersonRef, PlayerAccounts, PlayerRatings, RatingKind, RatingsMe } from "../shared/api";
+import type { OrsHistoryEntry, OrsSummary, OrsTag, PersonRef, PlayerAccounts, PlayerRatings, RatingKind, RatingsMe } from "../shared/api";
 import { FULL_WEIGHT_POINTS, HALF_WEIGHT_GAP, OUTCOME_POINTS, reliability, RELIABLE_AT, type MatchExplanation, PLACEMENT_MATCHES, PLACEMENT_RANGE } from "../shared/ors";
 
 // Ordinal Rating System (ORS) on screen: badges, the account card, and the
@@ -29,6 +29,18 @@ export function OrsBadge({ kind, r }: { kind: RatingKind; r: OrsSummary }) {
       <span className="ors-badge-label">ORS {kind === "doubles" ? "D" : "S"}</span>
       <strong>{fmtRating(r.rating)}</strong>
       {r.provisional && <span className="ors-badge-note">provisional</span>}
+    </span>
+  );
+}
+
+/** The same pill with only the rating: a private player's. */
+export function CurrentRating({ kind, tag }: { kind: RatingKind; tag: OrsTag }) {
+  if (!tag) return null;
+  return (
+    <span className={`ors-badge${tag.provisional ? " provisional" : ""}`} title={`${KIND_LABEL[kind]} ORS ${fmtRating(tag.rating)}`}>
+      <span className="ors-badge-label">ORS {kind === "doubles" ? "D" : "S"}</span>
+      <strong>{fmtRating(tag.rating)}</strong>
+      {tag.provisional && <span className="ors-badge-note">provisional</span>}
     </span>
   );
 }

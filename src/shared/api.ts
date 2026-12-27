@@ -696,12 +696,14 @@ export interface ProfileTournament {
   registeredFor: string[];
 }
 
-/** All anyone else sees of a private profile: no ratings, games, medals or tournaments. */
+/** All anyone else sees of a private profile: the current ratings, but no rating changes, games, medals or tournaments. */
 export interface HiddenProfile {
   id: string;
   /** First name and last initial. */
   name: string;
   hidden: true;
+  /** Current ORS only; null = not rated yet. */
+  ratings: { doubles: OrsTag; singles: OrsTag };
 }
 
 export interface PlayerProfile {

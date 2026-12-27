@@ -705,7 +705,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.get("/api/tournaments/:tid/ratings", (req: Req, res) => {
     const t = loadTournament(db, tidOf(req));
     if (!t) return res.status(404).json({ ok: false, error: "Tournament not found." });
-    res.json({ ok: true, players: ratingsForTournament(db, tidOf(req), t.state), accounts: accountsInTournament(db, tidOf(req)) });
+    res.json({ ok: true, players: ratingsForTournament(db, tidOf(req), t.state, req.user?.id), accounts: accountsInTournament(db, tidOf(req)) });
   });
 
   // Self-serve account deletion (see server/accountDeletion.ts for what's erased and what stays).

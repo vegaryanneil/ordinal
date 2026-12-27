@@ -469,8 +469,12 @@ function peopleInMatches(db: DB, key: string): Map<string, NonNullable<OrsHistor
   return out;
 }
 
-/** Every player in a tournament with a rating, by player id. */
-export function ratingsForTournament(db: DB, tid: string, state: TournamentState, now = Date.now()): Record<string, PlayerRatings> {
+/**
+ * Every player in a tournament with a rating, by player id. A private player's
+ * current rating shows like anyone's, but not how it's moving, how many matches
+ * they've played or when, except to themselves.
+ */
+export function ratingsForTournament(db: DB, tid: string, state: TournamentState, viewerId?: string, now = Date.now()): Record<string, PlayerRatings> {
   const links = new Map(
     (db.prepare("SELECT player_id, user_id FROM player_links WHERE tournament_id = ? AND user_id IS NOT NULL").all(tid) as { player_id: string; user_id: string }[]).map(
       (r) => [r.player_id, r.user_id],
@@ -479,12 +483,15 @@ export function ratingsForTournament(db: DB, tid: string, state: TournamentState
   const keys = Object.keys(state.players).map((pid) => [pid, links.has(pid) ? userKey(links.get(pid)!) : guestKey(tid, pid)] as const);
   const byKey = new Map<string, RatingRow[]>();
   const q = db.prepare("SELECT * FROM ors_ratings WHERE player_key = ?");
+  const isPrivate = stmt(db, "SELECT 1 FROM users WHERE id = ? AND profile_public = 0");
   const out: Record<string, PlayerRatings> = {};
   for (const [pid, key] of keys) {
     if (!byKey.has(key)) byKey.set(key, q.all(key) as unknown as RatingRow[]);
     const rows = byKey.get(key)!;
+    const account = links.get(pid);
+    const quiet = !!account && account !== viewerId && !!isPrivate.get(account);
     // Still placing = not rated yet, for everyone else.
-    const placed = (s: OrsSummary | null) => (s && !s.placement ? s : null);
+    const placed = (s: OrsSummary | null) => (s && !s.placement ? (quiet ? { ...s, matches: 0, lastPlayedAt: null, trend: "normal" as const } : s) : null);
     const doubles = placed(summary(rows.find((r) => r.kind === "doubles"), now));
     const singles = placed(summary(rows.find((r) => r.kind === "singles"), now));
     if (doubles || singles) out[pid] = { doubles, singles, linked: links.has(pid) };

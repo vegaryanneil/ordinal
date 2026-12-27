@@ -82,7 +82,13 @@ describe("Ordinal Rating System", () => {
     const isaacId = (db.prepare("SELECT id FROM users WHERE email = ?").get(isaac.email) as { id: string }).id;
     expect(r.json.accounts.m9).toEqual({ userId: isaacId, isPublic: true });
     db.prepare("UPDATE users SET profile_public = 0 WHERE id = ?").run(isaacId);
-    expect((await req("GET", "/api/tournaments/winter-smash/ratings")).json.accounts.m9.isPublic).toBe(false);
+    const seen = (await req("GET", "/api/tournaments/winter-smash/ratings")).json;
+    expect(seen.accounts.m9.isPublic).toBe(false);
+    // Private: the current rating still shows, but nothing about how it's moving or how much they play
+    expect(r.json.players.m9.doubles.matches).toBeGreaterThan(0);
+    expect(seen.players.m9.doubles).toMatchObject({ rating: r.json.players.m9.doubles.rating, matches: 0, lastPlayedAt: null, trend: "normal" });
+    const own = await req("POST", "/api/auth/login", { email: isaac.email, password: isaac.password });
+    expect((await req("GET", "/api/tournaments/winter-smash/ratings", undefined, own.cookie)).json.players.m9.doubles.matches).toBe(r.json.players.m9.doubles.matches);
     db.prepare("UPDATE users SET profile_public = 1 WHERE id = ?").run(isaacId);
     expect(Object.keys(players).length).toBeGreaterThan(5);
     // Players still in placement show as not rated

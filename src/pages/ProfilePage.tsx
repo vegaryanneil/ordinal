@@ -8,7 +8,7 @@ import type { HiddenProfile, PlayerProfile, ProfileTournament } from "../shared/
 import { clubInitials } from "../shared/clubs";
 import { formatDateRange } from "../shared/dates";
 import { PersonLinks } from "../ui/PlayerLink";
-import { PlayerRatingBadges } from "../ui/Ratings";
+import { CurrentRating, PlayerRatingBadges } from "../ui/Ratings";
 import { ClubChip } from "./ClubPages";
 
 // /u/:id — a player's profile across every tournament: medals, record, ratings,
@@ -214,8 +214,8 @@ function PrivacyCard({ profile, onChange }: { profile: PlayerProfile; onChange: 
   return (
     <section className="card profile-section" aria-labelledby="privacy-title">
       <h2 id="privacy-title">Who can see this page</h2>
-      <p className="muted small">Your name links here wherever you play. If you turn this off, other people see only your first name and last initial here, not your ratings, games,
-        medals or tournaments. Tournament and league pages still show your name and scores. Your email, birth date and phone never appear here.</p>
+      <p className="muted small">Your name links here wherever you play. If you turn this off, other people see only your first name, last initial and current ORS here, not your
+        games, rating changes, medals or tournaments. Tournaments still show your name, ORS and scores. Leagues still show your name and scores. Your email, birth date and phone never appear here.</p>
       <label className="check-row">
         <input
           type="checkbox"
@@ -257,8 +257,9 @@ function PrivacyCard({ profile, onChange }: { profile: PlayerProfile; onChange: 
   );
 }
 
-/** Someone else's private profile: who it is, and nothing they've done. */
+/** Someone else's private profile: who it is and their current ratings, nothing they've played. */
 function PrivateProfile({ profile }: { profile: HiddenProfile }) {
+  const rated = (["doubles", "singles"] as const).flatMap((kind) => (profile.ratings[kind] ? [{ kind, tag: profile.ratings[kind] }] : []));
   return (
     <section className="profile">
       <header className="profile-hero">
@@ -268,8 +269,11 @@ function PrivateProfile({ profile }: { profile: HiddenProfile }) {
         <div className="profile-hero-main">
           <h1>{profile.name}</h1>
           <p className="muted">
-            <span aria-hidden>🔒 </span>This profile is private. Ratings and games are hidden.
+            <span aria-hidden>🔒 </span>This profile is private. Match history and rating changes are hidden.
           </p>
+          <div className="profile-hero-badges">
+            {rated.length ? rated.map(({ kind, tag }) => <CurrentRating key={kind} kind={kind} tag={tag} />) : <span className="muted small">Not rated yet</span>}
+          </div>
         </div>
       </header>
     </section>
@@ -334,7 +338,7 @@ export function ProfilePage() {
           <h1>{profile.name}</h1>
           <p className="muted small">
             On Ordinal since {new Date(profile.memberSince).toLocaleDateString(undefined, { month: "long", year: "numeric" })}
-            {profile.isMe && !profile.isPublic ? " · Private: only you can see this" : ""}
+            {profile.isMe && !profile.isPublic ? " · Private: other people see only your short name and current ORS" : ""}
           </p>
           <div className="profile-hero-badges">
             <MedalCounts medals={profile.medals} always />

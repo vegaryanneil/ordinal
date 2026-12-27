@@ -6,7 +6,7 @@ import { shortNames } from "../src/shared/names";
 import { clubForTournament } from "./clubs";
 import type { DB } from "./db";
 import { followedClubs } from "./discovery";
-import { accountsInTournament, ratingsForUser } from "./ratings";
+import { accountsInTournament, ratingsForUser, ratingTags } from "./ratings";
 import { HttpError, linkedPlayerId, loadTournament } from "./tournaments";
 
 // A player's profile across every tournament they've signed up for or played:
@@ -15,7 +15,7 @@ import { HttpError, linkedPlayerId, loadTournament } from "./tournaments";
 //
 // Public by default (it only gathers results that are already public on each
 // tournament's pages); a player can make it private from their profile, and
-// then everyone else gets hiddenProfile: a short name and nothing they've done.
+// then everyone else gets a short name and the current ratings, nothing they've played.
 
 interface UserRow {
   id: string;
@@ -149,10 +149,13 @@ export function buildProfile(db: DB, userId: string, viewerId: string | undefine
   };
 }
 
-/** What this viewer may see: the full profile, or for someone else's private one, just who it is. */
+/** What this viewer may see: the full profile, or for someone else's private one, who it is and their current ratings. */
 export function profileFor(db: DB, userId: string, viewerId: string | undefined): PlayerProfile | HiddenProfile {
   const u = db.prepare("SELECT id, name, profile_public, deleted_at FROM users WHERE id = ?").get(userId) as UserRow | undefined;
-  if (u && !u.deleted_at && !u.profile_public && viewerId !== userId) return { id: u.id, name: shortNames({ [u.id]: u.name })[u.id], hidden: true };
+  if (u && !u.deleted_at && !u.profile_public && viewerId !== userId) {
+    const tags = ratingTags(db);
+    return { id: u.id, name: shortNames({ [u.id]: u.name })[u.id], hidden: true, ratings: { doubles: tags.user(u.id, "doubles"), singles: tags.user(u.id, "singles") } };
+  }
   return buildProfile(db, userId, viewerId);
 }
 
