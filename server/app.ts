@@ -61,6 +61,8 @@ import type { PaymentProvider } from "./payments";
 import type { PushService } from "./push";
 import { addStandardDivisions, expireHolds, setBirthDate, setGender, signupAlerts, signupSnapshot } from "./registration";
 import { mountMedia, rawBody } from "./media";
+import { findPlayers, setPlace } from "./findPlayers";
+import { placeProblem } from "../src/shared/address";
 import { decidePhoto, dismissRejected, photoFor, photosToReview, photosWaiting, removePhotos, reportPhoto, uploadPhoto } from "./photos";
 import { MAX_PHOTO_BYTES } from "../src/shared/photos";
 import { mountLeagues } from "./leagues";
@@ -476,7 +478,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
 
   // ---- Auth ----
   app.post("/api/auth/signup", async (req: Req, res) => {
-    const { email = "", name = "", password = "", claimCode, tournamentId, acceptTerms, gender, phone, textAlerts, application } = req.body ?? {};
+    const { email = "", name = "", password = "", claimCode, tournamentId, acceptTerms, gender, phone, textAlerts, application, city, state } = req.body ?? {};
     if (gender != null && gender !== "" && gender !== "male" && gender !== "female") return res.status(400).json({ ok: false, error: "Choose male, female or prefer not to say." });
     if (![email, name, password].every((v) => typeof v === "string")) return res.status(400).json({ ok: false, error: "Invalid request." });
     if (acceptTerms !== true) return res.status(400).json({ ok: false, error: "Tick the box to agree to the Terms of Service and Privacy Policy." });
@@ -490,6 +492,8 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     if (/@courtside\.test$/i.test(email.trim())) return res.status(400).json({ ok: false, error: "That email domain is reserved for the demo. Use your own email." });
     const phoneErr = signupPhoneProblem(phone, textAlerts);
     if (phoneErr) return res.status(400).json({ ok: false, error: phoneErr });
+    const placeErr = placeProblem({ city, state });
+    if (placeErr) return res.status(400).json({ ok: false, error: placeErr });
     if (application != null) {
       try {
         readApplication(db, application);
@@ -500,6 +504,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     if (findUserByEmail(db, email)) return res.status(409).json({ ok: false, error: "An account with that email already exists. Sign in instead." });
     const user = await createUser(db, email, name, password);
     db.prepare("UPDATE users SET terms_version = ?, terms_accepted_at = ?, gender = ? WHERE id = ?").run(TERMS_VERSION, Date.now(), gender || null, user.id);
+    setPlace(db, user.id, { city, state });
     await saveSignupPhone(db, sms, user.id, phone, textAlerts === true);
     if (ownerEmails.length) applyOwnerEmails(db, ownerEmails);
     let claimError: string | null = null;
@@ -1087,6 +1092,22 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     signedIn((req, u) => {
       setProfilePublic(db, u.id, req.body?.public);
       return { profile: buildProfile(db, u.id, u.id) };
+    }),
+  );
+  app.put(
+    "/api/profiles/me/place",
+    signedIn((req, u) => {
+      setPlace(db, u.id, req.body);
+      return { profile: buildProfile(db, u.id, u.id) };
+    }),
+  );
+  // Enough for typing a lot of searches, not for copying out every player.
+  const playerSearches = new AttemptLimiter(300, 10 * 60_000);
+  app.get(
+    "/api/players",
+    signedIn((req, u) => {
+      if (!playerSearches.allow(u.id)) throw new HttpError(429, "Too many searches. Try again in a few minutes.");
+      return findPlayers(db, u.id, req.query);
     }),
   );
   // ---- Profile photos: nobody else sees one until a site owner approves it ----

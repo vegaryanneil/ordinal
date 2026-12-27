@@ -539,7 +539,7 @@ export function SiteAccountPage() {
         {siteRole === "owner" && (
           <p>
             <Link className="btn small ghost" to="/admin">
-              Manage users and roles
+              Site admin
             </Link>
           </p>
         )}

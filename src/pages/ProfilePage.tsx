@@ -5,10 +5,12 @@ import { Link, useLocation, useParams } from "../nav";
 import { api, useSession } from "../session";
 import type { Achievement, AchievementGroup } from "../shared/achievements";
 import type { HiddenProfile, PlayerProfile, ProfileTournament } from "../shared/api";
-import { bestRating, tierFor, type Tier } from "../shared/tiers";
+import { cityState } from "../shared/address";
+import { bestRating, tierFor } from "../shared/tiers";
 import { formatDateRange } from "../shared/dates";
-import { ProfilePicture } from "../ui/OrsBorder";
+import { ProfilePicture, TierPill } from "../ui/OrsBorder";
 import { PersonLinks } from "../ui/PlayerLink";
+import { PlaceCard } from "../ui/PlaceFields";
 import { PhotoCard, ReportPhoto } from "../ui/ProfilePhoto";
 import { CurrentRating, PlayerRatingBadges } from "../ui/Ratings";
 import { ClubChip } from "./ClubPages";
@@ -217,7 +219,7 @@ function PrivacyCard({ profile, onChange }: { profile: PlayerProfile; onChange: 
     <section className="card profile-section" aria-labelledby="privacy-title">
       <h2 id="privacy-title">Who can see this page</h2>
       <p className="muted small">Your name links here wherever you play. If you turn this off, other people see only your first name, last initial and current ORS here, not your
-        photo, games, rating changes, medals or tournaments. Tournaments still show your name, ORS and scores. Leagues still show your name and scores. Your email, birth date and phone never appear here.</p>
+        photo, city, games, rating changes, medals or tournaments, and you won&apos;t come up in Find players. Tournaments still show your name, ORS and scores. Leagues still show your name and scores. Your email, birth date and phone never appear here.</p>
       <label className="check-row">
         <input
           type="checkbox"
@@ -258,8 +260,6 @@ function PrivacyCard({ profile, onChange }: { profile: PlayerProfile; onChange: 
     </section>
   );
 }
-
-const TierPill = ({ tier }: { tier: Tier | null }) => (tier ? <span className={`tier-pill tier-${tier.level}`}>{tier.name}</span> : null);
 
 /** Someone else's private profile: who it is and their current ratings, nothing they've played. */
 function PrivateProfile({ profile }: { profile: HiddenProfile }) {
@@ -343,7 +343,7 @@ export function ProfilePage() {
         <div className="profile-hero-main">
           <h1>{profile.name}</h1>
           <p className="muted small">
-            On Ordinal since {new Date(profile.memberSince).toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+            {profile.place && `${cityState(profile.place)} · `}On Ordinal since {new Date(profile.memberSince).toLocaleDateString(undefined, { month: "long", year: "numeric" })}
             {profile.isMe && !profile.isPublic ? " · Private: other people see only your short name and current ORS" : ""}
           </p>
           <div className="profile-hero-badges">
@@ -414,6 +414,7 @@ export function ProfilePage() {
         <TournamentHistory list={profile.tournaments} />
       </section>
 
+      {profile.isMe && <PlaceCard profile={profile} onChange={setProfile} />}
       {profile.isMe && <PrivacyCard profile={profile} onChange={setProfile} />}
     </section>
   );

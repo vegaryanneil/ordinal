@@ -64,7 +64,7 @@ describe("account deletion", () => {
     // Signed out everywhere, can't sign back in, and the email is free again.
     expect((await req(cookie, "GET", "/api/account/deletion")).status).toBe(401);
     expect((await req("", "POST", "/api/auth/login", { email: "pat@example.test", password: PW })).status).toBe(401);
-    expect((await req("", "POST", "/api/auth/signup", { acceptTerms: true, email: "pat@example.test", name: "Pat", password: PW })).status).toBe(200);
+    expect((await req("", "POST", "/api/auth/signup", { acceptTerms: true, city: "Austin", state: "TX", email: "pat@example.test", name: "Pat", password: PW })).status).toBe(200);
     // The played result stays with the tournament's player, unlinked.
     expect(db.prepare("SELECT user_id FROM player_links WHERE tournament_id = 'past' AND player_id = 'p1'").get()).toEqual({ user_id: null });
   });

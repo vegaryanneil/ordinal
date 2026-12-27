@@ -120,7 +120,7 @@ describe("applying while signing up", () => {
     const res = await fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     return { status: res.status, json: await res.json() };
   };
-  const account = { email: "sam@example.test", name: "Sam", password: PW, acceptTerms: true };
+  const account = { email: "sam@example.test", name: "Sam", password: PW, acceptTerms: true, city: "Austin", state: "TX" };
 
   it("makes the account and the application together, or neither", async () => {
     for (const application of [{}, { clubName: "S" }, { club: "no-such-club" }, "River Club"]) {

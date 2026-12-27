@@ -35,6 +35,10 @@ export interface SignupInput {
   tournamentId?: string;
   /** Ticked "I agree to the Terms and Privacy Policy". */
   acceptTerms?: boolean;
+  /** Where they play. */
+  city: string;
+  /** Two-letter code. */
+  state: string;
   /** "" = prefer not to say. */
   gender?: "male" | "female" | "";
   /** Optional mobile number. */

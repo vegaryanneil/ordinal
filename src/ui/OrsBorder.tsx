@@ -429,3 +429,6 @@ export function ProfilePicture({ name, photoId, src, tier, size = "lg" }: { name
     </span>
   );
 }
+
+/** The border's name, for beside a rating. */
+export const TierPill = ({ tier }: { tier: Tier | null }) => (tier ? <span className={`tier-pill tier-${tier.level}`}>{tier.name}</span> : null);

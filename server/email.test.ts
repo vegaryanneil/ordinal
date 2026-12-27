@@ -82,7 +82,7 @@ beforeEach(() => {
 describe("email verification", () => {
   it("sends a link on sign-up that confirms the address once", async () => {
     const c = new Client();
-    const r = await c.req("POST", "/api/auth/signup", { acceptTerms: true, email: "Zoe@Example.test", name: "Zoe", password: PW });
+    const r = await c.req("POST", "/api/auth/signup", { acceptTerms: true, city: "Austin", state: "TX", email: "Zoe@Example.test", name: "Zoe", password: PW });
     expect(r.json.ok).toBe(true);
     await flush();
     const m = mail.last("zoe@example.test");

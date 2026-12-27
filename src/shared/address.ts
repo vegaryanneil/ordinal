@@ -44,6 +44,16 @@ export function addressProblem(a: Partial<Record<keyof Address, unknown>> | null
   return null;
 }
 
+/** The first problem with where a player says they play; null when it's fine. */
+export function placeProblem(a: { city?: unknown; state?: unknown } | null | undefined): string | null {
+  const s = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  if (!s(a?.city)) return "Add your city.";
+  if (s(a?.city).length > 60) return "Keep the city under 60 characters.";
+  if (!/\p{L}/u.test(s(a?.city))) return "Enter your city's name.";
+  if (!STATE_NAMES.has(s(a?.state).toUpperCase())) return "Choose your state.";
+  return null;
+}
+
 /** Trimmed, with the state in capitals and the city's spacing tidied. Call after addressProblem says it's fine. */
 export function cleanAddress(a: Record<keyof Address, unknown>): Address {
   const s = (v: unknown) => String(v).trim().replace(/\s+/g, " ");
@@ -51,7 +61,7 @@ export function cleanAddress(a: Record<keyof Address, unknown>): Address {
 }
 
 /** "Austin, TX" */
-export const cityState = (a: Address | null | undefined) => (a ? `${a.city}, ${a.state}` : "");
+export const cityState = (a: Pick<Address, "city" | "state"> | null | undefined) => (a ? `${a.city}, ${a.state}` : "");
 
 /** "1200 Example Ave, Austin, TX 78701" */
 export const formatAddress = (a: Address | null | undefined) => (a ? `${a.street}, ${a.city}, ${a.state} ${a.postalCode}` : "");

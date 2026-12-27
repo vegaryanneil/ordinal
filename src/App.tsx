@@ -24,6 +24,7 @@ import { AccountPage, DevMailPage, ForgotPasswordPage, LoginPage, ResetPasswordP
 import { HomePage } from "./pages/HomePage";
 import { LandingPage } from "./pages/LandingPage";
 import { FindPage } from "./pages/FindPage";
+import { FindPlayersPage } from "./pages/FindPlayersPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { OrsPage } from "./pages/OrsPage";
 import { onJumpClick, prefersReducedMotion } from "./ui/jump";
@@ -318,6 +319,9 @@ function SiteMenu({ owner, guide, applications }: { owner: boolean; guide: boole
         <SiteLink to="/find" aria-current={current("/find")}>
           Find events
         </SiteLink>
+        <SiteLink to="/players" aria-current={current("/players")}>
+          Find players
+        </SiteLink>
         {guide && (
           <SiteLink to="/guide" aria-current={current("/guide")}>
             Director guide
@@ -325,7 +329,7 @@ function SiteMenu({ owner, guide, applications }: { owner: boolean; guide: boole
         )}
         {owner && (
           <SiteLink to="/admin" aria-current={current("/admin")}>
-            Users &amp; roles{applications > 0 && ` (${applications} new)`}
+            Site admin{applications > 0 && ` (${applications} new)`}
           </SiteLink>
         )}
       </div>
@@ -353,6 +357,9 @@ function SiteLayout() {
               <SiteLink to="/find" className="btn small ghost" aria-current={location.pathname === "/find" ? "page" : undefined}>
                 Find events
               </SiteLink>
+              <SiteLink to="/players" className="btn small ghost" aria-current={location.pathname === "/players" ? "page" : undefined}>
+                Find players
+              </SiteLink>
               {user && runsEvents && (
                 <SiteLink to="/guide" className="btn small ghost" aria-current={location.pathname === "/guide" ? "page" : undefined}>
                   Director guide
@@ -360,7 +367,7 @@ function SiteLayout() {
               )}
               {siteRole === "owner" && (
                 <SiteLink to="/admin" className="btn small ghost">
-                  Users &amp; roles{toAnswer > 0 && ` (${toAnswer} new)`}
+                  Site admin{toAnswer > 0 && ` (${toAnswer} new)`}
                 </SiteLink>
               )}
             </nav>
@@ -554,6 +561,7 @@ const router = createBrowserRouter([
             children: [
               { path: "/tournaments", element: <TournamentsPage /> },
               { path: "/find", element: <FindPage /> },
+              { path: "/players", element: <FindPlayersPage /> },
               // Leagues used to have their own page.
               { path: "/leagues", element: <Navigate to="/find?type=leagues" replace /> },
               { path: "/leagues/new", element: <NewLeaguePage /> },
@@ -576,7 +584,7 @@ const router = createBrowserRouter([
               { path: "/clubs/:slug", element: <ClubPage /> },
               { path: "/pay/test/connect/:slug", element: <TestConnectPage /> },
               { path: "/pay/test/:orderId", element: <TestPayPage /> },
-              ...["/events/*", "/players/*", "/following", "/courts", "/director/*", "/register"].map((path) => ({ path, element: <LegacyRedirect /> })),
+              ...["/events/*", "/players/:playerId", "/following", "/courts", "/director/*", "/register"].map((path) => ({ path, element: <LegacyRedirect /> })),
             ],
           },
           { path: "*", element: notFound },

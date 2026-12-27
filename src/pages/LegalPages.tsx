@@ -328,7 +328,7 @@ export function PrivacyPage() {
             <strong>Account:</strong> your name, email address and password. We store the password in a scrambled form that can&apos;t be read back.
           </li>
           <li>
-            <strong>Profile:</strong> your date of birth, if you add it, to check age limits. Your gender, if you add it, to point you to men&apos;s,
+            <strong>Profile:</strong> your city and state, so other players can find you. Your date of birth, if you add it, to check age limits. Your gender, if you add it, to point you to men&apos;s,
             women&apos;s and mixed divisions. Your DUPR ID and DUPR ratings, if you add them. A profile photo, if you add one. We remove location and
             camera details from it.
           </li>
@@ -395,6 +395,11 @@ export function PrivacyPage() {
             at each new photo, and at photos someone reports.
           </li>
           <li>
+            <strong>Anyone signed in:</strong> your city and state, and the clubs you belong to or have played at. People can search for players by name, club, city
+            and state. If you make your profile private, you don&apos;t come up in search and none of this shows. If you tell us you&apos;re under 18, we don&apos;t show your
+            city or state to anyone else.
+          </li>
+          <li>
             <strong>Organizers and their staff, for their own events:</strong> your sign-up. That includes your name, email, partner, whether you&apos;ve paid,
             check-in, the DUPR you entered, and your mobile number, so they can reach you on event day. They only see your number while you&apos;re signed
             up for their event: not before, and not after you withdraw. If a division has age limits, they see whether you meet them, but not your date of
@@ -403,7 +408,7 @@ export function PrivacyPage() {
           <li>
             <strong>Only you can see:</strong> your gender, date of birth and password. Your phone number too, except for the organizers of events you&apos;re
             signed up for. Your email is never public. Only the organizers of events
-            you sign up for, the clubs you join, and Ordinal&apos;s site staff can see it. We don&apos;t collect your location. The places you see are the venues organizers list for their events.
+            you sign up for, the clubs you join, and Ordinal&apos;s site staff can see it. We never track where your device is.
           </li>
         </ul>
       </S>

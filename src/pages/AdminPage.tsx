@@ -40,7 +40,7 @@ export function AdminPage() {
   }, [q, siteRole, load]);
 
   if (user === undefined) return <Loading />;
-  if (siteRole !== "owner") return <p className="empty">Only the site owner can manage users and roles.</p>;
+  if (siteRole !== "owner") return <p className="empty">Only the site owner can use this page.</p>;
 
   const setRole = async (u: AdminUser, value: string) => {
     if (value === "owner" && !confirm(`Make ${u.name} an owner? Owners have full control of every tournament and club, and can change anyone's role, including yours.`))
@@ -112,9 +112,9 @@ export function AdminPage() {
   return (
     <section>
       <div className="page-head">
-        <h1>Users and roles</h1>
+        <h1>Site admin</h1>
       </div>
-      <div className="tabs sub" role="tablist" aria-label="Users and roles">
+      <div className="tabs sub" role="tablist" aria-label="Site admin">
         {(["applications", "photos", "accounts"] as const).map((k) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => setParams({ tab: k }, { replace: true })}>
             {k === "accounts" ? "Accounts" : k === "photos" ? `Photos (${photosWaiting})` : `Applications (${waiting ?? pendingApplications})`}

@@ -56,7 +56,7 @@ describe("password rules", () => {
   });
 
   it("is enforced at sign-up and on password reset, without using up the reset link", async () => {
-    const weak = await req("POST", "/api/auth/signup", { email: "weak@example.test", name: "Weak Pat", password: "password1", acceptTerms: true });
+    const weak = await req("POST", "/api/auth/signup", { email: "weak@example.test", name: "Weak Pat", password: "password1", acceptTerms: true, city: "Austin", state: "TX" });
     expect(weak.status).toBe(400);
     expect(weak.json.error).toMatch(/too common/);
 

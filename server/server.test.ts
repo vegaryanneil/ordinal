@@ -98,9 +98,9 @@ describe("auth", () => {
 
   it("validates sign-up and refuses duplicate emails", async () => {
     const c = new Client();
-    expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, email: "bad", name: "X", password: "longenough" })).status).toBe(400);
-    expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, email: "x@example.test", name: "X", password: "short" })).status).toBe(400);
-    expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, email: "ALICE@example.test", name: "X", password: "longenough" })).status).toBe(409);
+    expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, city: "Austin", state: "TX", email: "bad", name: "X", password: "longenough" })).status).toBe(400);
+    expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, city: "Austin", state: "TX", email: "x@example.test", name: "X", password: "short" })).status).toBe(400);
+    expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, city: "Austin", state: "TX", email: "ALICE@example.test", name: "X", password: "longenough" })).status).toBe(409);
   });
 
   it("tells the app who runs events (for the director guide)", async () => {
@@ -118,7 +118,7 @@ describe("auth", () => {
     const refused = await c.req("POST", "/api/auth/signup", { email: "terms@example.test", name: "Tess", password: "longenough" });
     expect(refused.status).toBe(400);
     expect(refused.json.error).toMatch(/Terms of Service/);
-    expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, email: "terms@example.test", name: "Tess", password: "longenough" })).status).toBe(200);
+    expect((await c.req("POST", "/api/auth/signup", { acceptTerms: true, city: "Austin", state: "TX", email: "terms@example.test", name: "Tess", password: "longenough" })).status).toBe(200);
     const row = db.prepare("SELECT terms_version, terms_accepted_at FROM users WHERE email = ?").get("terms@example.test") as { terms_version: string; terms_accepted_at: number };
     expect(row.terms_version).toBe(TERMS_VERSION);
     expect(row.terms_accepted_at).toBeGreaterThan(0);
@@ -225,7 +225,7 @@ describe("claim codes", () => {
     expect(JSON.stringify(pub.json)).not.toContain(p2.claimCode);
 
     const bob = new Client();
-    const s = await bob.req("POST", "/api/auth/signup", { acceptTerms: true,
+    const s = await bob.req("POST", "/api/auth/signup", { acceptTerms: true, city: "Austin", state: "TX",
       email: "bob@example.test",
       name: "Bob",
       password: PW,
@@ -236,7 +236,7 @@ describe("claim codes", () => {
     expect((await bob.req("GET", `/api/me?tournament=${TID}`)).json.playerId).toBe("p2");
 
     const eve = new Client();
-    const e = await eve.req("POST", "/api/auth/signup", { acceptTerms: true, email: "eve@example.test", name: "Eve", password: PW, claimCode: p2.claimCode, tournamentId: TID });
+    const e = await eve.req("POST", "/api/auth/signup", { acceptTerms: true, city: "Austin", state: "TX", email: "eve@example.test", name: "Eve", password: PW, claimCode: p2.claimCode, tournamentId: TID });
     expect(e.json.claimError).toMatch(/already linked/);
   });
 });

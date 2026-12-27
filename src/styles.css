@@ -257,18 +257,21 @@ h3 {
   color: var(--accent);
   font-weight: 600;
 }
-@media (max-width: 720px) {
+/* Up to five links: they need this much room to stay on one row. */
+@media (max-width: 920px) {
   .site-links {
     display: none;
   }
   .site-menu {
     display: block;
   }
+}
+@media (max-width: 720px) {
   .site-account {
     gap: 6px;
   }
   .site-user {
-    max-width: 96px;
+    max-width: max(96px, 26vw);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -553,6 +556,12 @@ main:focus {
   color: var(--muted);
   white-space: nowrap;
 }
+/* A pill on its own line can hold a tournament's name: wrap it rather than run off the edge. */
+p.pill {
+  max-width: 100%;
+  white-space: normal;
+  border-radius: 12px;
+}
 .pill-ready,
 .pill-ev-upcoming {
   background: var(--info-soft);
@@ -779,6 +788,11 @@ a.event-row:hover {
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
+/* Numbers and records ("0–3") stay whole; names wrap instead. */
+.pool .standings th:not(:nth-child(2)),
+.pool .standings td:not(:nth-child(2)) {
+  white-space: nowrap;
+}
 .standings tr.advancing td:first-child {
   box-shadow: inset 3px 0 0 var(--accent);
   font-weight: 700;
@@ -964,6 +978,9 @@ table.card {
   border-top: 1px solid var(--border);
   background: var(--info-soft);
   color: var(--info);
+}
+.note + .card {
+  margin-top: 12px;
 }
 .card > .note,
 form .note {
@@ -1180,6 +1197,10 @@ form .note {
 @media (max-width: 640px) {
   .brand-sub {
     display: none;
+  }
+  /* The search box gets its own row here, clear of the buttons above it. */
+  .topbar-row + .topbar-row:has(.search) {
+    margin-top: 10px;
   }
   .search {
     order: -1;
@@ -1668,6 +1689,10 @@ button.link {
 .director-row {
   justify-content: space-between;
   gap: 8px;
+}
+.director-row > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere; /* long emails */
 }
 .add-director {
   gap: 8px;
@@ -2416,11 +2441,14 @@ details.tournament-section[open] > summary .section-title::before {
 }
 .segmented {
   display: inline-flex;
+  flex-wrap: wrap; /* a second row beats running off a small screen */
+  max-width: 100%;
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
 }
 .segmented button {
+  white-space: nowrap;
   border: 0;
   background: none;
   color: var(--text);
@@ -2436,6 +2464,10 @@ details.tournament-section[open] > summary .section-title::before {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+}
+.checkin-row .btn {
+  flex: none;
+  white-space: nowrap;
 }
 .checkin-row {
   padding: 8px 0;
@@ -3995,6 +4027,71 @@ html[data-contrast="high"] .lp-final :focus-visible {
   flex: 0 0 auto;
   white-space: nowrap;
 }
+.player-list {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 12px;
+}
+.player-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 0;
+}
+.player-card-pic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.player-card-main {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.player-card h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 1.05rem;
+}
+.player-card p {
+  margin: 2px 0 0;
+}
+.player-card .player-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.place-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 12px;
+}
+.place-fields input,
+.place-fields select {
+  width: 100%;
+}
+.place-hint {
+  margin: -6px 0 0;
+}
+.place-form {
+  display: grid;
+  gap: 12px;
+  max-width: 34rem;
+}
 .find-more {
   font-size: 0.875rem;
   padding-left: 13px;
@@ -4007,6 +4104,9 @@ html[data-contrast="high"] .lp-final :focus-visible {
 }
 .find-results-head h2 {
   margin: 0 0 12px;
+}
+.find-results-head .btn {
+  margin-bottom: 12px;
 }
 .find-list,
 .find-club-list {
@@ -4813,6 +4913,7 @@ h3.reg-group-title {
     grid-column: 1 / -1;
   }
   .league-team {
+    font-size: 0.9rem; /* so "Christopher B." fits on one line */
     overflow-wrap: anywhere;
   }
   .league-score {

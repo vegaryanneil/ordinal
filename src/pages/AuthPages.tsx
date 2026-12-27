@@ -5,6 +5,7 @@ import { isLocalPath, Link, useLocation, useNavigate } from "../nav";
 import { api, useSession, type SignupInput } from "../session";
 import { roleNames } from "../shared/permissions";
 import { useStore } from "../store";
+import { PlaceFields } from "../ui/PlaceFields";
 import { LEGAL, LEGAL_PATHS } from "../shared/legal";
 
 /** Where to go after signing in: back to the page that sent you here. */
@@ -134,6 +135,7 @@ export function SignupForm({
   // Came from a tournament page? Then a claim code can link this account to a player there.
   const tournamentId = /^\/t\/([^/?#]+)/.exec(returnTo)?.[1];
   const [form, setForm] = useState({ name: "", email: "", password: "", claimCode: "" });
+  const [place, setPlace] = useState({ city: "", state: "" });
   const [gender, setGender] = useState<"male" | "female" | "">("");
   const [phone, setPhone] = useState("");
   const [textAlerts, setTextAlerts] = useState(false);
@@ -148,7 +150,7 @@ export function SignupForm({
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
-        const input = { ...form, gender, phone, textAlerts: textAlerts && !!phone.trim(), acceptTerms: agreed, application };
+        const input = { ...form, ...place, gender, phone, textAlerts: textAlerts && !!phone.trim(), acceptTerms: agreed, application };
         const res = await signup(tournamentId ? { ...input, tournamentId: decodeURIComponent(tournamentId) } : { ...input, claimCode: "" });
         setBusy(false);
         if (!res.ok) return setError(res.error);
@@ -171,6 +173,8 @@ export function SignupForm({
         Password (at least 8 characters)
         <input type="password" autoComplete="new-password" minLength={8} required value={form.password} onChange={set("password")} />
       </label>
+      <PlaceFields value={place} onChange={setPlace} />
+      <p className="muted small place-hint">So other players near you can find you. Your profile shows it to people who are signed in. You can change it or take it off later.</p>
       <label>
         Gender (optional)
         <select value={gender} onChange={(e) => setGender(e.target.value as typeof gender)}>
@@ -282,6 +286,7 @@ export function AccountPage() {
           </p>
         ) : (
           <form
+            className="form"
             onSubmit={async (e) => {
               e.preventDefault();
               const res = await claim(code);

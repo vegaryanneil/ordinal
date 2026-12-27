@@ -721,6 +721,8 @@ export interface PlayerProfile {
   tournaments: ProfileTournament[];
   achievements: import("./achievements").Achievement[];
   clubs: ClubBrand[];
+  /** Where they play, if they added it. Not shown to guests, or for someone we know is under 18 (except to themselves). */
+  place: { city: string; state: string } | null;
   /** Their approved photo (see photos.ts). */
   photoId: string | null;
   /** Only on your own profile. */

@@ -144,7 +144,7 @@ describe("match alert settings", () => {
 
 describe("mobile number at sign-up", () => {
   const signup = (email: string, extra: object) =>
-    new Client().req("POST", "/api/auth/signup", { email, name: "New Player", password: PW, acceptTerms: true, ...extra });
+    new Client().req("POST", "/api/auth/signup", { email, name: "New Player", password: PW, acceptTerms: true, city: "Austin", state: "TX", ...extra });
 
   it("is optional, and checked when given", async () => {
     expect((await signup("nophone@example.test", {})).status).toBe(200);

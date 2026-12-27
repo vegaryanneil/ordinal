@@ -6,6 +6,7 @@ import { shortNames } from "../src/shared/names";
 import { clubForTournament } from "./clubs";
 import type { DB } from "./db";
 import { followedClubs } from "./discovery";
+import { shownPlace } from "./findPlayers";
 import { approvedPhoto, myPhoto } from "./photos";
 import { accountsInTournament, ratingsForUser, ratingTags } from "./ratings";
 import { HttpError, linkedPlayerId, loadTournament } from "./tournaments";
@@ -24,6 +25,9 @@ interface UserRow {
   created_at: number;
   profile_public: number;
   deleted_at: number | null;
+  city: string | null;
+  state: string | null;
+  birth_date: string | null;
 }
 
 const tournamentCreated = (db: DB, tid: string) => (db.prepare("SELECT created_at FROM tournaments WHERE id = ?").get(tid) as { created_at: number } | undefined)?.created_at ?? 0;
@@ -96,7 +100,7 @@ function pendingDivisions(db: DB, tid: string, userId: string): string[] {
 }
 
 export function buildProfile(db: DB, userId: string, viewerId: string | undefined, now = Date.now()): PlayerProfile {
-  const u = db.prepare("SELECT id, name, created_at, profile_public, deleted_at FROM users WHERE id = ?").get(userId) as UserRow | undefined;
+  const u = db.prepare("SELECT id, name, created_at, profile_public, deleted_at, city, state, birth_date FROM users WHERE id = ?").get(userId) as UserRow | undefined;
   const isMe = !!viewerId && viewerId === userId;
   if (!u || u.deleted_at || (!u.profile_public && !isMe)) throw new HttpError(404, "This player's profile isn't available.");
 
@@ -147,6 +151,7 @@ export function buildProfile(db: DB, userId: string, viewerId: string | undefine
     achievements: achievementsFor(facts),
     // Which clubs someone follows is theirs to know.
     clubs: isMe ? followedClubs(db, userId) : [],
+    place: isMe ? (u.city && u.state ? { city: u.city, state: u.state } : null) : viewerId ? shownPlace(u, now) : null,
     photoId: approvedPhoto(db, userId),
     ...(isMe ? { myPhoto: myPhoto(db, userId) } : {}),
   };

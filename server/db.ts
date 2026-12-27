@@ -506,6 +506,11 @@ function migrate(db: DB) {
     db.exec("ALTER TABLE users ADD COLUMN terms_accepted_at INTEGER");
   }
   // Set when the person deleted their account (the row stays, emptied, behind payment records and played results).
+  // Where they play, for Find players. Asked at sign-up; older accounts add it themselves.
+  if (!cols("users").has("city")) {
+    db.exec("ALTER TABLE users ADD COLUMN city TEXT");
+    db.exec("ALTER TABLE users ADD COLUMN state TEXT"); // two-letter code
+  }
   if (!cols("users").has("deleted_at")) db.exec("ALTER TABLE users ADD COLUMN deleted_at INTEGER");
   // 'male' | 'female' | null (prefer not to say). Checked against men's and women's divisions.
   if (!cols("users").has("gender")) db.exec("ALTER TABLE users ADD COLUMN gender TEXT");

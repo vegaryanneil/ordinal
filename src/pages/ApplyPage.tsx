@@ -6,7 +6,7 @@ import type { DirectorApplication } from "../shared/api";
 import { SignupForm } from "./AuthPages";
 
 // /apply: ask to be a Tournament Director, for a new club or one already on
-// Ordinal. New people make their account on the same form. The site owner answers on the Users and roles page.
+// Ordinal. New people make their account on the same form. The site owner answers on the Site admin page.
 
 type Res<T> = ({ ok: true } & T) | { ok: false; error: string };
 /** Not a possible slug, so it can't be mistaken for a club. */
