@@ -1,7 +1,8 @@
 import { Loading } from "../ui/Loading";
 import { PrizeEditor, PrizeLine } from "../ui/Prize";
 import { RatingTag } from "../ui/Ratings";
-import { useCallback, useEffect, useState } from "react";
+import { PersonLink } from "../ui/PlayerLink";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "../nav";
 import { FORMAT_LABELS, type FormatKind } from "../engine/formats";
 import { useVenueTime } from "../ui/venueTime";
@@ -554,7 +555,13 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
         <ul className="reg-teams small">
           {withdrawn.map((e) => (
             <li key={e.id}>
-              {e.members.map((m) => m.name ?? m.email ?? "open").join(" / ")} <span className="muted">· {e.withdrawnReason}</span>
+              {e.members.map((m, i) => (
+                <Fragment key={m.memberId}>
+                  {i > 0 && " / "}
+                  {m.name ? <PersonLink person={m}>{m.name}</PersonLink> : (m.email ?? "open")}
+                </Fragment>
+              ))}{" "}
+              <span className="muted">· {e.withdrawnReason}</span>
             </li>
           ))}
         </ul>
@@ -641,7 +648,7 @@ function EntryRow({
           <div key={m.memberId} className="reg-member">
             {m.status === "accepted" ? (
               <>
-                {m.name}
+                <PersonLink person={m}>{m.name}</PersonLink>
                 <RatingTag tag={m.ors} />{" "}
                 <span className="member-contact muted small">
                   {m.email}

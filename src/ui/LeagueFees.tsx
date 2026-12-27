@@ -1,3 +1,4 @@
+import { PersonLink } from "./PlayerLink";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
@@ -124,7 +125,7 @@ export function LeagueFeeTotals({ l, act }: { l: LeagueDetail; act: FeeAction })
             {f.departed.map((d) => (
               <li key={d.userId}>
                 <span className="small">
-                  {d.name} · {formatMoney(d.paidCents)}
+                  <PersonLink person={d}>{d.name}</PersonLink> · {formatMoney(d.paidCents)}
                 </span>
                 <button type="button" className="btn small ghost" onClick={() => confirmRefund(d.name, d.paidCents, d.method) && act(d.userId, "refund")}>
                   Refund

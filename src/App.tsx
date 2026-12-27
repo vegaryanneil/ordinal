@@ -42,9 +42,10 @@ import { InvitePage, RegisterPage, TestPayPage } from "./pages/RegisterPage";
 import { DirectorRegistrationPage } from "./pages/DirectorRegistrationPage";
 import { ClubBadge, ClubJoinPage, ClubPage, NewClubPage, TestConnectPage } from "./pages/ClubPages";
 import { DisplayMenu } from "./ui/display";
+import { profilePath } from "./ui/PlayerLink";
 
 function GlobalSearch() {
-  const { state, ratings } = useStore();
+  const { state, ratings, accounts } = useStore();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -59,14 +60,14 @@ function GlobalSearch() {
       .slice(0, 6)
       .map((p) => {
         const r = pickRating(ratings[p.id]);
-        return { key: p.id, label: p.name, hint: r ? `Player · ORS ${r.r.rating.toFixed(2)}` : "Player · NR", href: `/players/${p.id}` };
+        return { key: p.id, label: p.name, hint: r ? `Player · ORS ${r.r.rating.toFixed(2)}` : "Player · NR", href: accounts?.[p.id] ? profilePath(accounts[p.id].userId) : `/players/${p.id}` };
       });
     const events = state.events
       .filter((e) => e.name.toLowerCase().includes(needle))
       .slice(0, 4)
       .map((e) => ({ key: e.id, label: e.name, hint: e.formatLabel, href: `/events/${e.id}` }));
     return [...players, ...events];
-  }, [q, state, ratings]);
+  }, [q, state, ratings, accounts]);
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {

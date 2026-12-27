@@ -78,6 +78,12 @@ describe("Ordinal Rating System", () => {
     const players = r.json.players as Record<string, { doubles: { placement: unknown } | null; singles: { placement: unknown } | null; linked: boolean }>;
     expect(players.m9).toMatchObject({ linked: true }); // Isaac
     expect(Object.values(players).some((p) => !p.linked)).toBe(true); // guests are rated too
+    // Names link to the account behind them; a private one says so
+    const isaacId = (db.prepare("SELECT id FROM users WHERE email = ?").get(isaac.email) as { id: string }).id;
+    expect(r.json.accounts.m9).toEqual({ userId: isaacId, isPublic: true });
+    db.prepare("UPDATE users SET profile_public = 0 WHERE id = ?").run(isaacId);
+    expect((await req("GET", "/api/tournaments/winter-smash/ratings")).json.accounts.m9.isPublic).toBe(false);
+    db.prepare("UPDATE users SET profile_public = 1 WHERE id = ?").run(isaacId);
     expect(Object.keys(players).length).toBeGreaterThan(5);
     // Players still in placement show as not rated
     for (const p of Object.values(players)) for (const k of [p.doubles, p.singles]) if (k) expect(k.placement).toBeNull();
@@ -99,6 +105,18 @@ describe("Ordinal Rating System", () => {
       expect(page.matches[i].before).toBeCloseTo(page.matches[i - 1].after, 3);
     }
     expect(page.matches.at(-1)!.after).toBeCloseTo(page.current!.rating, 3);
+    // Everyone in a match is named one by one, adding up to the same names, and each has somewhere to link
+    for (const m of page.matches) {
+      expect(m.people!.partner?.name ?? null).toBe(m.partner);
+      expect(m.people!.opponents.map((p) => p.name).join(" & ")).toBe(m.opponents);
+      for (const p of [m.people!.partner!, ...m.people!.opponents]) {
+        if (p.userId) expect((db.prepare("SELECT COUNT(*) AS n FROM users WHERE id = ?").get(p.userId) as { n: number }).n).toBe(1);
+        else {
+          const row = db.prepare("SELECT partner FROM ors_history WHERE player_key = ? AND match_id = ?").get(`g:${p.tournamentId}:${p.playerId}`, m.matchId) as { partner: string };
+          expect(row.partner).not.toBe(p.name);
+        }
+      }
+    }
     // Anything but "singles" means doubles; singles has nothing yet for Isaac
     const singles = (await req("GET", "/api/ratings/me/history?kind=singles", undefined, login.cookie)).json as OrsHistoryPage;
     expect(singles.matches.every((m) => m.kind === "singles")).toBe(true);

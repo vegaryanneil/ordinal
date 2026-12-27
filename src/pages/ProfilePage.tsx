@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "../nav";
 import { api, useSession } from "../session";
 import type { Achievement, AchievementGroup } from "../shared/achievements";
-import type { PlayerProfile, ProfileTournament } from "../shared/api";
+import type { HiddenProfile, PlayerProfile, ProfileTournament } from "../shared/api";
 import { clubInitials } from "../shared/clubs";
 import { formatDateRange } from "../shared/dates";
+import { PersonLinks } from "../ui/PlayerLink";
 import { PlayerRatingBadges } from "../ui/Ratings";
 import { ClubChip } from "./ClubPages";
 
@@ -159,6 +160,11 @@ function TournamentHistory({ list }: { list: ProfileTournament[] }) {
             </Link>
             <span className="muted small">{t.dates || (t.startDate ? formatDateRange(t.startDate) : "Dates to be announced")}</span>
             {t.club && <ClubChip club={t.club} />}
+            {t.playerId && (
+              <Link className="btn small ghost" to={`/t/${encodeURIComponent(t.id)}/players/${encodeURIComponent(t.playerId)}`}>
+                Matches<span className="visually-hidden"> in {t.name}</span>
+              </Link>
+            )}
           </div>
           <ul className="profile-brackets">
             {t.brackets.map((b) => (
@@ -173,7 +179,12 @@ function TournamentHistory({ list }: { list: ProfileTournament[] }) {
                   <span className="muted small">
                     {" "}
                     · {KIND_LABEL[b.kind]}
-                    {b.partners.length ? ` with ${b.partners.join(" & ")}` : ""}
+                    {b.partners.length > 0 && (
+                      <>
+                        {" "}
+                        with <PersonLinks people={b.partners} sep=" & " />
+                      </>
+                    )}
                   </span>
                 </span>
                 <span className="profile-record">
@@ -203,7 +214,8 @@ function PrivacyCard({ profile, onChange }: { profile: PlayerProfile; onChange: 
   return (
     <section className="card profile-section" aria-labelledby="privacy-title">
       <h2 id="privacy-title">Who can see this page</h2>
-      <p className="muted small">Your profile only gathers results that are already public on each tournament&apos;s pages. Your email, birth date and phone never appear here.</p>
+      <p className="muted small">Your name links here wherever you play. If you turn this off, other people see only your first name and last initial here, not your ratings, games,
+        medals or tournaments. Tournament and league pages still show your name and scores. Your email, birth date and phone never appear here.</p>
       <label className="check-row">
         <input
           type="checkbox"
@@ -245,28 +257,58 @@ function PrivacyCard({ profile, onChange }: { profile: PlayerProfile; onChange: 
   );
 }
 
+/** Someone else's private profile: who it is, and nothing they've done. */
+function PrivateProfile({ profile }: { profile: HiddenProfile }) {
+  return (
+    <section className="profile">
+      <header className="profile-hero">
+        <span className="profile-avatar" aria-hidden>
+          {clubInitials(profile.name)}
+        </span>
+        <div className="profile-hero-main">
+          <h1>{profile.name}</h1>
+          <p className="muted">
+            <span aria-hidden>🔒 </span>This profile is private. Ratings and games are hidden.
+          </p>
+        </div>
+      </header>
+    </section>
+  );
+}
+
 export function ProfilePage() {
   const { id = "" } = useParams();
   const { user } = useSession();
   // Opened from a tournament's header? Then Account goes back to that tournament's account page (claim codes, your role there).
-  const from = (useLocation().state as { accountPath?: string } | null)?.accountPath;
+  const came = useLocation().state as { accountPath?: string; matches?: string } | null;
+  const from = came?.accountPath;
+  // Opened from a name in a tournament: a way to that player's matches there.
+  const matchesPath = came?.matches && /^\/t\/[^/]+\/players\/[^/]+$/.test(came.matches) ? came.matches : null;
   const accountPath = from && /^\/(t\/[^/]+\/)?account$/.test(from) ? from : "/account";
-  const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  const [found, setProfile] = useState<PlayerProfile | HiddenProfile | null>(null);
+  const hidden = found && "hidden" in found ? found : null;
+  const profile = found && !("hidden" in found) ? found : null;
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (id === "me" && user === undefined) return; // wait to know who "me" is
     if (id === "me" && !user) return setError("Sign in to see your profile.");
     setError(null);
-    api<Res<{ profile: PlayerProfile }>>("GET", `/api/profiles/${encodeURIComponent(id)}`).then(
-      ({ data }) => (data.ok ? setProfile(data.profile) : setError(data.error)),
-      () => setError("Can't reach the server."),
+    // Going from one player to another: never the last one's page under the new address.
+    setProfile(null);
+    let live = true;
+    api<Res<{ profile: PlayerProfile | HiddenProfile }>>("GET", `/api/profiles/${encodeURIComponent(id)}`).then(
+      ({ data }) => live && (data.ok ? setProfile(data.profile) : setError(data.error)),
+      () => live && setError("Can't reach the server."),
     );
+    return () => {
+      live = false;
+    };
   }, [id, user]);
 
   const winPct = useMemo(() => (profile && profile.stats.matches ? Math.round((profile.stats.wins / profile.stats.matches) * 100) : null), [profile]);
 
-  useTitle(profile && (id === "me" ? profile.isMe : profile.id === id) ? profile.name : null);
+  useTitle(hidden?.id === id ? hidden.name : profile && (id === "me" ? profile.isMe : profile.id === id) ? profile.name : null);
 
   if (error)
     return (
@@ -279,6 +321,7 @@ export function ProfilePage() {
         )}
       </div>
     );
+  if (hidden) return <PrivateProfile profile={hidden} />;
   if (!profile) return <Loading />;
 
   return (
@@ -298,6 +341,13 @@ export function ProfilePage() {
             <PlayerRatingBadges ratings={profile.ratings} />
           </div>
         </div>
+        {!profile.isMe && matchesPath && (
+          <div className="row wrap profile-hero-action">
+            <Link to={matchesPath} className="btn small">
+              Matches in this tournament
+            </Link>
+          </div>
+        )}
         {profile.isMe && (
           <div className="row wrap profile-hero-action">
             <Link to="/find" className="btn primary small">

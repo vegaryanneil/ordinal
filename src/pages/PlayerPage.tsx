@@ -1,9 +1,11 @@
 import { useTitle } from "../title";
 import { useContext, useEffect, useState } from "react";
 import { Link as SiteLink } from "react-router-dom";
-import { Link, TidContext, useParams } from "../nav";
+import { Link, Navigate, TidContext, useParams } from "../nav";
 import { api } from "../session";
 import type { PlayerProfile } from "../shared/api";
+import { Loading } from "../ui/Loading";
+import { profilePath } from "../ui/PlayerLink";
 import { MedalCounts } from "./ProfilePage";
 import { estimateWaits } from "../engine/scheduler";
 import { useStore } from "../store";
@@ -38,17 +40,21 @@ function CareerLine({ playerId }: { playerId: string }) {
 
 export function PlayerPage() {
   const { playerId = "" } = useParams();
-  const { state, resolver, viewer, now, ratings } = useStore();
+  const { state, resolver, viewer, now, ratings, accounts } = useStore();
   const player = state.players[playerId];
   useTitle(player ? player.name : "Player not found");
   if (!player) return <EmptyState>Player not found.</EmptyState>;
+
+  // Someone who keeps their profile private keeps this page private too.
+  const isMe = viewer.role === "player" && viewer.playerId === playerId;
+  if (!isMe && !accounts) return <Loading />;
+  if (!isMe && accounts?.[playerId]?.isPublic === false) return <Navigate to={profilePath(accounts[playerId].userId)} replace />;
 
   const teams = teamsOfPlayer(state, playerId);
   const ms = sortForPlayer(playerMatches(state, resolver, playerId));
   const live = ms.filter((v) => v.status !== "final" && v.status !== "waiting");
   const done = ms.filter((v) => v.status === "final");
   const waits = estimateWaits(state, 20, now);
-  const isMe = viewer.role === "player" && viewer.playerId === playerId;
 
   return (
     <section>

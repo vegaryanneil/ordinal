@@ -6,7 +6,7 @@ import type { OrsHistoryEntry, OrsHistoryPage, RatingKind } from "../shared/api"
 import { HelpTip } from "../ui/HelpTip";
 import { Loading } from "../ui/Loading";
 import { OrsTimingHelp } from "../ui/OrsTimingHelp";
-import { fmtRating, OrsExplainer } from "../ui/Ratings";
+import { fmtRating, OrsExplainer, MatchPeople } from "../ui/Ratings";
 
 // /ratings — your own Ordinal Rating: where it stands, how this year went, and a
 // graph of every rated match. Only you can see this page.
@@ -200,7 +200,14 @@ function OrsBody({ data, year, inYear }: { data: OrsHistoryPage; year: number; i
                       {m.tournament}
                       <span className="muted small"> · {m.event}</span>
                     </td>
-                    <td>{m.partner ? `${m.partner} · vs ${m.opponents}` : `vs ${m.opponents}`}</td>
+                    <td>
+                      {m.partner && (
+                        <>
+                          <MatchPeople h={m} side="partner" /> ·{" "}
+                        </>
+                      )}
+                      vs <MatchPeople h={m} side="opponents" />
+                    </td>
                     <td>
                       {m.won ? "W" : "L"} {m.score}
                     </td>

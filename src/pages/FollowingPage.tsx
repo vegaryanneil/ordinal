@@ -7,7 +7,7 @@ import { api } from "../store";
 import { useVenueTime } from "../ui/venueTime";
 import { estimateWaits, eventHold } from "../engine/scheduler";
 import { useStore } from "../store";
-import { EmptyState, FollowEventButton, FollowStar, MatchCard, TeamName, formatMinutes } from "../ui/components";
+import { EmptyState, FollowEventButton, FollowStar, MatchCard, PlayerNameLink, TeamName, formatMinutes } from "../ui/components";
 import { eventProgress, playerMatches, sortForPlayer } from "../ui/helpers";
 
 // Following works without an account: the list lives on this device. A share
@@ -196,9 +196,9 @@ export function FollowingPage() {
               return (
                 <div key={pid} className="card follow-card">
                   <div className="follow-head">
-                    <Link to={`/players/${pid}`}>
+                    <PlayerNameLink playerId={pid}>
                       <strong>{state.players[pid].name}</strong>
-                    </Link>
+                    </PlayerNameLink>
                     <PlayerRatingTag ratings={ratings[pid]} />
                     <FollowStar playerId={pid} />
                   </div>

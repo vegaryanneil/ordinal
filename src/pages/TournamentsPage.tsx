@@ -15,9 +15,10 @@ import { myTournamentSections, sectionTournaments, type Section } from "../share
 import { followedTournamentIds } from "../store";
 import { MatchNotificationsCard } from "../ui/Notifications";
 import { DeleteAccountCard } from "../ui/DeleteAccount";
+import { MyLeagues } from "./LeaguePages";
 import { MyRatingsCard, NameList } from "../ui/Ratings";
 
-// Site-wide pages: My tournaments, the tournament card (also used by Find events and club pages), and creating a new one.
+// Site-wide pages: My tournaments (with your leagues under them), the tournament card (also used by Find events and club pages), and creating a new one.
 
 export function useTournaments() {
   const { user } = useSession();
@@ -60,7 +61,7 @@ function BracketSignupRow({ b }: { b: BracketSignup }) {
           <ol className="bracket-names">
             {teams.map((t, i) => (
               <li key={i}>
-                {t.names.length ? <NameList names={t.names} ratings={t.ratings} sep=" & " kind={doubles ? "doubles" : "singles"} /> : "Player"}
+                {t.names.length ? <NameList names={t.names} people={t.people} ratings={t.ratings} sep=" & " kind={doubles ? "doubles" : "singles"} /> : "Player"}
                 {t.needsPartner && <span className="muted"> & partner TBD</span>}
               </li>
             ))}
@@ -293,6 +294,7 @@ export function TournamentsPage() {
           </Link>
         </p>
       )}
+      {user && <MyLeagues />}
       {user && !canCreate && (
         <p className="muted small">
           Want to run a tournament? Apply to be a Tournament Director. It&apos;s free.{" "}

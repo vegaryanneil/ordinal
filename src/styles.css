@@ -930,8 +930,22 @@ table.card {
   color: var(--accent);
   font-weight: 700;
 }
+/* Names are links everywhere: a light underline says so without shouting in a full bracket. */
 .player-link {
   color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.player-link:hover {
+  text-decoration-color: currentColor;
+}
+@media (pointer: coarse) {
+  /* Easier to tap; padding on inline text doesn't move anything. */
+  .player-link {
+    padding-block: 4px;
+  }
 }
 .player-link.followed::after {
   content: " ★";

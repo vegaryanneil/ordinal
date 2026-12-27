@@ -4,6 +4,7 @@ import { LEGAL_PATHS } from "../shared/legal";
 import { FlyerCard, SponsorsSection } from "../ui/promo";
 import { eventGroupOf, STANDARD_EVENTS } from "../shared/standardBrackets";
 import { NameList } from "../ui/Ratings";
+import { PersonLink } from "../ui/PlayerLink";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
 import { formatMoney, SERVICE_FEE_LABEL, type MyEntry, type MyRegistration, type PublicDivision, type RatingsMe, type RegistrationOverview } from "../shared/api";
@@ -289,7 +290,10 @@ export function RegisterPage() {
           <ul className="card reg-partners">
             {overview.needPartners.map((p, i) => (
               <li key={i}>
-                <strong>{p.name}</strong> <span className="muted">· {p.division}</span>
+                <strong>
+                  <PersonLink person={p}>{p.name}</PersonLink>
+                </strong>{" "}
+                <span className="muted">· {p.division}</span>
               </li>
             ))}
           </ul>
@@ -376,7 +380,7 @@ function MyEntryRow({ entry: e, now, onChange }: { entry: MyEntry; now: number; 
             {i > 0 && " / "}
             {m.status === "accepted" ? (
               <>
-                {m.name} <span className={m.paid ? "ok" : "muted"}>{m.paid ? "✓ paid" : "· unpaid"}</span>
+                <PersonLink person={m}>{m.name}</PersonLink> <span className={m.paid ? "ok" : "muted"}>{m.paid ? "✓ paid" : "· unpaid"}</span>
               </>
             ) : m.status === "invited" ? (
               <span className="muted">invited{m.inviteEmail ? ` (${m.inviteEmail})` : ""}</span>
@@ -562,7 +566,7 @@ function DivisionCard({
           <ul className="reg-teams">
             {d.teams.map((t, i) => (
               <li key={i}>
-                <NameList names={t.names} ratings={t.ratings} sep=" / " kind={d.teamSize === 2 ? "doubles" : "singles"} />
+                <NameList names={t.names} people={t.people} ratings={t.ratings} sep=" / " kind={d.teamSize === 2 ? "doubles" : "singles"} />
                 {t.needsPartner && <span className="muted"> / partner TBD</span>}
                 {t.confirmed && <span className="ok"> ✓</span>}
               </li>

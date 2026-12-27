@@ -33,6 +33,7 @@ import {
   type NewLeagueInput,
 } from "../shared/league";
 import { byName, sortIds } from "../shared/names";
+import { PersonLink, PersonLinks, profilePath } from "../ui/PlayerLink";
 import { US_STATES } from "../shared/address";
 import {
   DEFAULT_FORMAT,
@@ -102,6 +103,47 @@ function ActiveCard({ a }: { a: ActiveLeague }) {
     </>
   );
   return <li>{a.id ? <Link to={`/leagues/${encodeURIComponent(a.id)}`} className="card league-card">{body}</Link> : <div className="card league-card static">{body}</div>}</li>;
+}
+
+/** Under My tournaments: the leagues you play in or run. */
+export function MyLeagues() {
+  const { user } = useSession();
+  const [mine, setMine] = useState<LeagueSummary[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+    api<Res<ListRes>>("GET", "/api/leagues").then(
+      ({ data }) => (data.ok ? setMine(data.mine) : setFailed(true)),
+      () => setFailed(true),
+    );
+  }, [user?.id]);
+  return (
+    <section className="tournament-section my-leagues" aria-labelledby="my-leagues">
+      <div className="page-head">
+        <h2 id="my-leagues" className="section-title">
+          My leagues {mine && mine.length > 0 && <span className="muted section-count">{mine.length}</span>}
+        </h2>
+        <Link className="btn small" to="/leagues">
+          All leagues
+        </Link>
+      </div>
+      {failed ? (
+        <p className="note error" role="alert">
+          Couldn&apos;t load your leagues.
+        </p>
+      ) : !mine ? (
+        <Loading inline label="Finding your leagues…" />
+      ) : mine.length ? (
+        <ul className="league-list">
+          {mine.map((l) => (
+            <LeagueCard key={l.id} l={l} />
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">Leagues you join or run show up here. To join one, ask its organizer for the invite link.</p>
+      )}
+    </section>
+  );
 }
 
 type ListRes = { mine: LeagueSummary[]; active: ActiveLeague[]; canCreate: boolean };
@@ -1211,7 +1253,7 @@ function NightBody({ l, n, me, call }: { l: LeagueDetail; n: LeagueNight; me?: s
           </button>
         </div>
       )}
-      {isRiverKind(l.format.kind) && <RiverStatus l={l} n={n} name={name} />}
+      {isRiverKind(l.format.kind) && <RiverStatus l={l} n={n} />}
       {l.format.kind === "team" && <TeamMatches l={l} n={n} me={me} call={call} path={path} />}
       {kind !== "team" && n.rounds.map((r, ri) => (
         <div key={ri} className="league-round">
@@ -1231,13 +1273,15 @@ function NightBody({ l, n, me, call }: { l: LeagueDetail; n: LeagueNight; me?: s
               label={`Court ${g.court}`}
               a={team(g.a)}
               b={team(g.b)}
+              idsA={sortIds(l.names, g.a)}
+              idsB={sortIds(l.names, g.b)}
               {...scoring(l, n, g, me)}
               gamesTo={l.gamesTo}
               call={call}
               path={`${path}/rounds/${ri}/games/${gi}`}
             />
           ))}
-          {editing !== ri && r.byes.length > 0 && <p className="muted small">Sitting out: {sortIds(l.names, r.byes).map(name).join(", ")}</p>}
+          {editing !== ri && r.byes.length > 0 && <p className="muted small">Sitting out: <Names l={l} ids={sortIds(l.names, r.byes)} /></p>}
         </div>
       ))}
       {canChange && kind !== "team" && !isRiverKind(kind) && (
@@ -1341,7 +1385,8 @@ function TeamMatches({ l, n, me, call, path }: { l: LeagueDetail; n: LeagueNight
   const [lineup, setLineup] = useState<string | null>(null);
   const [rematch, setRematch] = useState(false);
   // A DreamBreaker's players take turns, so they stay in the order they were picked.
-  const side = (g: LeagueGame, ids: string[]) => (g.match?.slot === "dreambreaker" ? ids : sortIds(l.names, ids)).map(name).join(" & ");
+  const order = (g: LeagueGame, ids: string[]) => (g.match?.slot === "dreambreaker" ? ids : sortIds(l.names, ids));
+  const side = (g: LeagueGame, ids: string[]) => order(g, ids).map(name).join(" & ");
   const sitting = n.rounds[0]?.byes ?? [];
   const locked = (m: { a: string; b: string }) => n.rounds.some((r) => r.games.some((g) => isScored(g) && g.match?.a === m.a && g.match?.b === m.b));
   if (rematch)
@@ -1395,6 +1440,8 @@ function TeamMatches({ l, n, me, call, path }: { l: LeagueDetail; n: LeagueNight
                     label={g.match ? SLOT_LABELS[g.match.slot] : ""}
                     a={side(g, g.a)}
                     b={side(g, g.b)}
+                    idsA={order(g, g.a)}
+                    idsB={order(g, g.b)}
                     {...scoring(l, n, g, me)}
                     gamesTo={g.match?.slot === "dreambreaker" ? DREAMBREAKER_TO : l.gamesTo}
                     call={call}
@@ -1429,7 +1476,7 @@ function TeamMatches({ l, n, me, call, path }: { l: LeagueDetail; n: LeagueNight
           </div>
         );
       })}
-      {sitting.length > 0 && <p className="muted small">Not playing today: {sortIds(l.names, sitting).map(name).join(", ")}</p>}
+      {sitting.length > 0 && <p className="muted small">Not playing today: <Names l={l} ids={sortIds(l.names, sitting)} /></p>}
     </div>
   );
 }
@@ -1507,7 +1554,7 @@ function LineupEditor({
 }
 
 /** Up and down the river: which round it's on, and who ended on top. */
-function RiverStatus({ l, n, name }: { l: LeagueDetail; n: LeagueNight; name: (id: string) => string }) {
+function RiverStatus({ l, n }: { l: LeagueDetail; n: LeagueNight }) {
   const last = n.rounds[n.rounds.length - 1];
   const lastDone = !!last && last.games.every((g) => g.score);
   if (n.rounds.length >= l.roundsPerNight && lastDone) {
@@ -1515,7 +1562,7 @@ function RiverStatus({ l, n, name }: { l: LeagueDetail; n: LeagueNight; name: (i
     const kings = top?.score ? (top.score[0] > top.score[1] ? top.a : top.b) : [];
     return (
       <p className="note success small">
-        👑 King of the Court: {sortIds(l.names, kings).map(name).join(" & ")}, winners on Court 1 in the last round.
+        👑 King of the Court: <Names l={l} ids={sortIds(l.names, kings)} sep=" & " />, winners on Court 1 in the last round.
       </p>
     );
   }
@@ -1630,7 +1677,7 @@ function CheckIn({ l, initial, start, onCancel }: { l: LeagueDetail; initial: st
           </ul>
         </>
       )}
-      {unpaired.length > 0 && <p className="muted small">Not on a team yet, so not playing: {unpaired.map((r) => r.name).join(", ")}</p>}
+      {unpaired.length > 0 && <p className="muted small">Not on a team yet, so not playing: <Names l={l} ids={unpaired.map((r) => r.userId)} /></p>}
       <div className="row">
         <button
           type="button"
@@ -1654,14 +1701,22 @@ function CheckIn({ l, initial, start, onCancel }: { l: LeagueDetail; initial: st
   );
 }
 
-/** "Ann B. & Ben C." that wraps between the two names, and inside one only if it's too long for the line. */
-function Side({ names }: { names: string }) {
+/** Players' names in a row, each a link to their profile. */
+function Names({ l, ids, sep = ", " }: { l: LeagueDetail; ids: string[]; sep?: string }) {
+  return <PersonLinks people={ids.map((userId) => ({ userId, name: l.names[userId] ?? "Player" }))} sep={sep} />;
+}
+
+/**
+ * "Ann B. & Ben C." that wraps between the two names, and inside one only if it's too long for the line.
+ * With `ids` (in the same order as the names), each name links to that player's profile.
+ */
+function Side({ names, ids }: { names: string; ids?: string[] }) {
   const all = names.split(" & ");
   return all.map((n, i) => (
     <Fragment key={i}>
       <span className="league-name">
         {i > 0 && "& "}
-        {n}
+        <PersonLink person={ids?.length === all.length ? { userId: ids[i] } : null}>{n}</PersonLink>
       </span>{" "}
     </Fragment>
   ));
@@ -1672,6 +1727,8 @@ function GameRow({
   label,
   a,
   b,
+  idsA,
+  idsB,
   mine,
   canEdit,
   canOk,
@@ -1684,6 +1741,9 @@ function GameRow({
   label: string;
   a: string;
   b: string;
+  /** The players on each side, in the order their names show. */
+  idsA: string[];
+  idsB: string[];
   mine: boolean;
   /** Can enter or change this score. */
   canEdit: boolean;
@@ -1718,7 +1778,7 @@ function GameRow({
       <span className="muted small league-court">{label}</span>
       {!editing && (
         <>
-          <span className={`league-team ${won === "a" ? "won" : ""}`}><Side names={a} /></span>
+          <span className={`league-team ${won === "a" ? "won" : ""}`}><Side names={a} ids={idsA} /></span>
           <span className="league-score">
             {shown ? (
               <strong className={g.score ? "" : "unconfirmed"}>
@@ -1728,7 +1788,7 @@ function GameRow({
               <span className="muted">vs</span>
             )}
           </span>
-          <span className={`league-team ${won === "b" ? "won" : ""}`}><Side names={b} /></span>
+          <span className={`league-team ${won === "b" ? "won" : ""}`}><Side names={b} ids={idsB} /></span>
         </>
       )}
       {canEdit && !editing && !g.pending && (
@@ -1742,7 +1802,7 @@ function GameRow({
             <span className="muted">First choice: set once their Round 1 scores are confirmed</span>
           ) : (
             <>
-              <span className="muted">First choice to serve or receive:</span> <strong>{g.first === "a" ? a : b}</strong>
+              <span className="muted">First choice to serve or receive:</span> <strong>{g.first === "a" ? <Side names={a} ids={idsA} /> : <Side names={b} ids={idsB} />}</strong>
             </>
           )}
         </p>
@@ -1830,7 +1890,9 @@ function Standings({ l, me }: { l: LeagueDetail; me?: string }) {
             return (
               <tr key={r.userId} className={mine ? "me" : ""}>
                 <td>{i + 1}</td>
-                <td>{r.name}</td>
+                <td>
+                  <Names l={l} ids={sortIds(l.names, r.userId.split("+"))} sep=" & " />
+                </td>
                 <td>
                   {r.wins}–{r.losses}
                 </td>
@@ -1922,7 +1984,7 @@ function Squads({ l, call }: { l: LeagueDetail; call: Call }) {
             <ul className="league-roster">
               {sq.players.map((p) => (
                 <li key={p}>
-                  <span>{name(p)}</span>
+                  <PersonLink person={{ userId: p }}>{name(p)}</PersonLink>
                   {l.canManage && (
                     <button type="button" className="btn small ghost" onClick={() => save(l.squads.map((x) => (x.id === sq.id ? { ...x, players: x.players.filter((y) => y !== p) } : x)))}>
                       Take off
@@ -1982,7 +2044,7 @@ function Squads({ l, call }: { l: LeagueDetail; call: Call }) {
           </button>
         </form>
       )}
-      {free.length > 0 && <p className="muted small">Not on a team yet: {free.map((r) => r.name).join(", ")}</p>}
+      {free.length > 0 && <p className="muted small">Not on a team yet: <Names l={l} ids={free.map((r) => r.userId)} /></p>}
       {!l.canManage && <p className="muted small">The organizer sets the teams.</p>}
     </div>
   );
@@ -2007,7 +2069,9 @@ function Teams({ l, call }: { l: LeagueDetail; call: Call }) {
         <ul className="league-roster">
           {l.teams.map((t) => (
             <li key={t.join("+")}>
-              <span>{t.map(name).join(" & ")}</span>
+              <span>
+                <Names l={l} ids={t} sep=" & " />
+              </span>
               {l.canManage && (
                 <button type="button" className="btn small ghost" onClick={() => save(l.teams.filter((x) => x !== t), "Team split up")}>
                   Split up
@@ -2022,7 +2086,7 @@ function Teams({ l, call }: { l: LeagueDetail; call: Call }) {
       {l.canManage && unpaired.length > 0 && (
         <>
           <p className="small">
-            <strong>Not on a team ({unpaired.length}):</strong> {unpaired.map((r) => r.name).join(", ")}
+            <strong>Not on a team ({unpaired.length}):</strong> <Names l={l} ids={unpaired.map((r) => r.userId)} />
           </p>
           {unpaired.length >= 2 && (
             <form
@@ -2113,7 +2177,7 @@ function Players({ l, call, feeAction }: { l: LeagueDetail; call: Call; feeActio
         <ul className="league-roster">
           {l.roster.map((r) => (
             <li key={r.userId}>
-              <Link className="btn small ghost" to={`/u/${encodeURIComponent(r.userId)}`}>{r.name}</Link>
+              <Link className="btn small ghost" to={profilePath(r.userId)}>{r.name}</Link>
               {l.canManage && (
                 <button type="button" className="btn small ghost danger" onClick={() => (l.fees?.players[r.userId]?.status === "paid" ? setRemoving(r.userId) : confirm(`Remove ${r.name} from ${l.name}?`) && remove(r.userId, false))}>
                   Remove

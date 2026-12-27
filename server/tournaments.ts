@@ -1,7 +1,7 @@
 import { Resolver } from "../src/engine/resolve";
 import { addressProblem, cleanAddress, type Address } from "../src/shared/address";
 import { placeOnCourt } from "../src/engine/courts";
-import { kindForTeamSize, ratingTags } from "./ratings";
+import { accountsInTournament, kindForTeamSize, ratingTags } from "./ratings";
 import { formatDateRange, isIsoDate, parseDateText } from "../src/shared/dates";
 import { isTimeZone, sameClock, timeZoneOf, zoneForAddress } from "../src/shared/timezones";
 import { randomBytes } from "node:crypto";
@@ -476,6 +476,7 @@ function divisionSignups(
       accepted.forEach((m) => ids.add(m.playerId ? `p:${m.playerId}` : `u:${m.userId}`));
       return {
         names: accepted.map((m) => m.name ?? "Player"),
+        people: accepted.map((m) => ({ userId: m.userId })),
         ratings: accepted.map((m) => tags?.user(m.userId, kindForTeamSize(d.team_size)) ?? null),
         needsPartner: d.team_size > 1 && accepted.length < d.team_size,
       };
@@ -501,6 +502,7 @@ export function tournamentSignups(db: DB, id: string): BracketSignup[] {
   if (!loaded) throw new HttpError(404, "Tournament not found.");
   const state = loaded.state;
   const tags = ratingTags(db);
+  const accounts = accountsInTournament(db, id);
   const drawn: BracketSignup[] = state.events.map((ev) => {
     const teams = Object.values(state.teams)
       .filter((t) => t.eventId === ev.id)
@@ -514,6 +516,7 @@ export function tournamentSignups(db: DB, id: string): BracketSignup[] {
       teamCount: teams.length,
       teams: teams.map((t) => ({
         names: t.playerIds.map((p) => state.players[p]?.name ?? "Player"),
+        people: t.playerIds.map((p) => (accounts[p] ? { userId: accounts[p].userId } : { userId: null, playerId: p, tournamentId: id })),
         ratings: t.playerIds.map((p) => tags.player(id, p, kindForTeamSize(t.playerIds.length))),
         needsPartner: false,
       })),

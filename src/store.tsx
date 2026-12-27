@@ -1,5 +1,5 @@
 import { useTournamentRatings } from "./ui/Ratings";
-import type { PlayerRatings } from "./shared/api";
+import type { PlayerAccounts, PlayerRatings } from "./shared/api";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Actor } from "./engine/actions";
 import { followAlerts } from "./engine/alerts";
@@ -95,6 +95,8 @@ interface Store {
   state: TournamentState;
   /** ORS for players in this tournament who have one, by player id. */
   ratings: Record<Id, PlayerRatings>;
+  /** The accounts behind players' names; null until loaded. */
+  accounts: PlayerAccounts | null;
   resolver: Resolver;
   now: number;
   connected: boolean;
@@ -147,7 +149,10 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
   const [connected, setConnected] = useState(false);
   const [me, setMe] = useState<Me>(NOBODY);
   const [now, setNow] = useState(() => Date.now());
-  const ratings = useTournamentRatings(tid, state ? Object.values(state.results).filter((r) => r.status === "final").length : -1);
+  const { ratings, accounts } = useTournamentRatings(
+    tid,
+    state ? `${Object.values(state.results).filter((r) => r.status === "final").length}/${Object.keys(state.players).length}` : "",
+  );
   const [following, setFollowing] = useState<Id[]>(() => (migrateOldFollows(), loadList(FOLLOW_KEY)));
   const [followingEvents, setFollowingEvents] = useState<Id[]>(() => loadList(FOLLOW_EVENTS_KEY));
   const [alerts, setAlertsState] = useState<AlertsState>(alertsState);
@@ -429,6 +434,7 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
     can: (perm) => can(me.roles, perm),
     state,
     ratings,
+    accounts,
     resolver,
     now,
     connected,

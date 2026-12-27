@@ -117,7 +117,7 @@ export interface BracketSignup {
    * The teams (or single players), in seed or sign-up order. Only from
    * GET /api/tournaments/:tid/signups; the tournament list leaves them out.
    */
-  teams?: { names: string[]; ratings?: OrsTag[]; needsPartner: boolean }[];
+  teams?: { names: string[]; people?: PersonRef[]; ratings?: OrsTag[]; needsPartner: boolean }[];
   /** drawn = a bracket with teams; open / closed = a division still taking (or done taking) registrations. */
   status: "drawn" | "open" | "closed";
 }
@@ -177,6 +177,17 @@ export interface OrsSummary {
   trend: "moving" | "normal" | "steady";
 }
 
+/** Who a name is, so it can link to their profile: their account, or (no account) their player page in a tournament. */
+export interface PersonRef {
+  userId: Id | null;
+  /** Only when there's no account. */
+  playerId?: Id;
+  tournamentId?: Id;
+}
+
+/** The accounts behind a tournament's players, by player id. */
+export type PlayerAccounts = Record<Id, { userId: Id; isPublic: boolean }>;
+
 /** A rating to show next to a name; null = not rated yet. */
 export type OrsTag = { rating: number; provisional: boolean } | null;
 
@@ -200,6 +211,8 @@ export interface OrsHistoryEntry {
   reason: string | null;
   partner: string | null;
   opponents: string;
+  /** The same people one by one, so each name can link to a profile. */
+  people?: { partner: (PersonRef & { name: string }) | null; opponents: (PersonRef & { name: string })[] };
   score: string;
   won: boolean;
   tournament: string;
@@ -314,6 +327,8 @@ export interface RegistrationSettings {
 
 export interface PublicTeam {
   names: string[];
+  /** Who each name is. */
+  people?: PersonRef[];
   /** ORS for each name (doubles or singles, to match the division). */
   ratings?: OrsTag[];
   confirmed: boolean;
@@ -358,7 +373,7 @@ export interface RegistrationOverview {
   settings: RegistrationSettings;
   divisions: PublicDivision[];
   /** "Players needing partners" */
-  needPartners: { divisionId: Id; division: string; name: string }[];
+  needPartners: { divisionId: Id; division: string; name: string; userId: Id | null }[];
   /** off = players can't pay online for this event (no club, or its Stripe setup isn't finished). */
   payments: "stripe" | "test" | "off";
   /** Ordinal's service fee per player on online payments; 0 when they're off. */
@@ -378,7 +393,7 @@ export interface MyEntry {
   offerExpiresAt: number | null;
   isCaptain: boolean;
   waitlistPosition: number | null;
-  members: { role: "captain" | "partner"; name: string | null; status: MemberStatus; paid: boolean; inviteEmail: string | null }[];
+  members: { role: "captain" | "partner"; userId: Id | null; name: string | null; status: MemberStatus; paid: boolean; inviteEmail: string | null }[];
   withdrawnReason: string | null;
 }
 
@@ -661,7 +676,7 @@ export interface ProfileBracket {
   eventId: Id;
   name: string;
   kind: import("./achievements").BracketKind;
-  partners: string[];
+  partners: (PersonRef & { name: string })[];
   wins: number;
   losses: number;
   /** Medal, once the bracket is decided. */
@@ -675,15 +690,25 @@ export interface ProfileTournament {
   dates: string;
   startDate: string | null;
   club: ClubBrand | null;
+  /** Their player page there, with every match; null until a bracket is drawn. */
+  playerId: Id | null;
   brackets: ProfileBracket[];
   registeredFor: string[];
+}
+
+/** All anyone else sees of a private profile: no ratings, games, medals or tournaments. */
+export interface HiddenProfile {
+  id: string;
+  /** First name and last initial. */
+  name: string;
+  hidden: true;
 }
 
 export interface PlayerProfile {
   id: string;
   name: string;
   isMe: boolean;
-  /** Shown to everyone; when false only the player sees it. */
+  /** Shown to everyone; when false others get a HiddenProfile. */
   isPublic: boolean;
   memberSince: number;
   ratings: PlayerRatings;

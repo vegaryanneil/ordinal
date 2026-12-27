@@ -5,7 +5,7 @@ import * as RR from "react-router-dom";
 // short paths like "/events/x"; these wrappers add the tournament prefix, so a
 // page works the same in any tournament. Site-wide pages are left alone.
 
-const SITE_PATHS = ["/login", "/signup", "/new", "/host", "/apply", "/admin", "/invite/", "/pay/", "/t/", "/clubs/", "/terms", "/privacy", "/text-terms", "/prize-rules", "/guide"];
+const SITE_PATHS = ["/login", "/signup", "/new", "/host", "/apply", "/admin", "/invite/", "/pay/", "/t/", "/clubs/", "/u/", "/terms", "/privacy", "/text-terms", "/prize-rules", "/guide"];
 
 /** A path on this site, safe to go to when it came from the address or another page. "//x" and "/\\x" are other sites. */
 export const isLocalPath = (to: unknown): to is string => typeof to === "string" && /^\/(?![/\\\s])/.test(to);

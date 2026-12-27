@@ -2,7 +2,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "../nav";
 import { api } from "../session";
 import { OrsTimingHelp } from "./OrsTimingHelp";
-import type { OrsHistoryEntry, OrsSummary, PlayerRatings, RatingKind, RatingsMe } from "../shared/api";
+import { PersonLink, PersonLinks } from "./PlayerLink";
+import type { OrsHistoryEntry, OrsSummary, PersonRef, PlayerAccounts, PlayerRatings, RatingKind, RatingsMe } from "../shared/api";
 import { FULL_WEIGHT_POINTS, HALF_WEIGHT_GAP, OUTCOME_POINTS, reliability, RELIABLE_AT, type MatchExplanation, PLACEMENT_MATCHES, PLACEMENT_RANGE } from "../shared/ors";
 
 // Ordinal Rating System (ORS) on screen: badges, the account card, and the
@@ -50,14 +51,14 @@ export function RatingTag({ tag, kind }: { tag: { rating: number; provisional: b
   );
 }
 
-/** "Ana 3.64 / Ben NR": names with their ratings. */
-export function NameList({ names, ratings, sep, kind }: { names: string[]; ratings?: ({ rating: number; provisional: boolean } | null)[]; sep: string; kind?: RatingKind }) {
+/** "Ana 3.64 / Ben NR": names with their ratings, each a link to the player's profile. */
+export function NameList({ names, people, ratings, sep, kind }: { names: string[]; people?: PersonRef[]; ratings?: ({ rating: number; provisional: boolean } | null)[]; sep: string; kind?: RatingKind }) {
   return (
     <>
       {names.map((n, i) => (
         <Fragment key={i}>
           {i > 0 && sep}
-          {n}
+          <PersonLink person={people?.[i]}>{n}</PersonLink>
           {ratings && <RatingTag tag={ratings[i]} kind={kind} />}
         </Fragment>
       ))}
@@ -71,21 +72,25 @@ export function PlayerRatingTag({ ratings, kind }: { ratings: PlayerRatings | un
   return <RatingTag tag={p ? { rating: p.r.rating, provisional: p.r.provisional } : null} kind={p?.kind ?? kind} />;
 }
 
-/** A tournament's ratings, by player id. */
+/** A tournament's ratings and the accounts behind its players, by player id. */
 export function useTournamentRatings(tid: string, refreshKey: unknown) {
   const [ratings, setRatings] = useState<Record<string, PlayerRatings>>({});
+  const [accounts, setAccounts] = useState<PlayerAccounts | null>(null);
   const loaded = useRef(false);
   useEffect(() => {
     let live = true;
     // Ratings are recalculated a moment after results change: wait for that, except on first load.
     const t = setTimeout(
       () =>
-        api<{ ok: boolean; players?: Record<string, PlayerRatings> }>("GET", `/api/tournaments/${encodeURIComponent(tid)}/ratings`).then(
+        api<{ ok: boolean; players?: Record<string, PlayerRatings>; accounts?: PlayerAccounts }>("GET", `/api/tournaments/${encodeURIComponent(tid)}/ratings`).then(
           ({ data }) => {
-            if (!live || !data.ok) return;
+            if (!live) return;
+            if (!data.ok) return setAccounts((a) => a ?? {});
             loaded.current = true;
             setRatings(data.players ?? {});
+            setAccounts(data.accounts ?? {});
           },
+          () => live && setAccounts((a) => a ?? {}),
         ),
       loaded.current ? 2500 : 0,
     );
@@ -94,7 +99,7 @@ export function useTournamentRatings(tid: string, refreshKey: unknown) {
       clearTimeout(t);
     };
   }, [tid, refreshKey]);
-  return ratings;
+  return { ratings, accounts };
 }
 
 export function PlayerRatingBadges({ ratings }: { ratings: PlayerRatings | undefined }) {
@@ -146,6 +151,12 @@ function RatingTile({ kind, r, dupr }: { kind: RatingKind; r: OrsSummary | null;
   );
 }
 
+/** A rated match's partner or opponents, linked when we know who they are. */
+export function MatchPeople({ h, side }: { h: OrsHistoryEntry; side: "partner" | "opponents" }) {
+  const list = side === "partner" ? (h.people?.partner ? [h.people.partner] : []) : (h.people?.opponents ?? []);
+  return list.length ? <PersonLinks people={list} sep=" & " /> : <>{h[side]}</>;
+}
+
 function HistoryRow({ h }: { h: OrsHistoryEntry }) {
   return (
     <li className="ors-history-row">
@@ -153,7 +164,12 @@ function HistoryRow({ h }: { h: OrsHistoryEntry }) {
         <div className="ors-history-main">
           <span>
             <span className={`pill ${h.won ? "pill-ev-live" : ""}`}>{h.won ? "W" : "L"}</span> <strong className="tabular">{h.score}</strong>{" "}
-            {h.partner ? `with ${h.partner} ` : ""}vs {h.opponents}
+            {h.partner && (
+              <>
+                with <MatchPeople h={h} side="partner" />{" "}
+              </>
+            )}
+            vs <MatchPeople h={h} side="opponents" />
           </span>
           <span className="muted small">
             {h.tournament} · {h.event} · {new Date(h.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} · {KIND_LABEL[h.kind]}

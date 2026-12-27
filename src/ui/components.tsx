@@ -1,6 +1,7 @@
 import { PlayerRatingTag } from "./Ratings";
-import { Fragment, useEffect, useRef, useState } from "react";
-import { Link } from "../nav";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, tpath, useTid } from "../nav";
+import { profilePath } from "./PlayerLink";
 import { canScore } from "../engine/actions";
 import { describeSource } from "../engine/resolve";
 import { useVenueTime } from "./venueTime";
@@ -92,7 +93,27 @@ export function FollowTeamStar({ teamId }: { teamId: Id }) {
   );
 }
 
-/** Team name where each player is a link to their page. */
+/** Where a player's name goes: their ORS profile, or their page in this tournament if they have no account. */
+export function usePlayerPath() {
+  const { accounts } = useStore();
+  return (playerId: Id) => (accounts?.[playerId] ? profilePath(accounts[playerId].userId) : `/players/${encodeURIComponent(playerId)}`);
+}
+
+/** A player's name (or whatever stands for it) as a link to their profile. */
+export function PlayerNameLink({ playerId, className, children }: { playerId: Id; className?: string; children?: ReactNode }) {
+  const { state } = useStore();
+  const path = usePlayerPath();
+  const tid = useTid();
+  // The profile offers a way back to this player's matches here.
+  const matches = tpath(tid, `/players/${encodeURIComponent(playerId)}`);
+  return (
+    <Link to={path(playerId)} state={{ matches }} className={className}>
+      {children ?? state.players[playerId]?.name ?? playerId}
+    </Link>
+  );
+}
+
+/** Team name where each player is a link to their profile. */
 export function TeamName({ teamId, fallback }: { teamId: Resolved; fallback?: string }) {
   const { state, following, viewer, ratings } = useStore();
   if (teamId === BYE) return <span className="muted">Bye</span>;
@@ -105,9 +126,7 @@ export function TeamName({ teamId, fallback }: { teamId: Resolved; fallback?: st
         return (
           <Fragment key={p}>
             {i > 0 && <span className="muted"> / </span>}
-            <Link to={`/players/${p}`} className={`player-link ${following.includes(p) ? "followed" : ""} ${me ? "me" : ""}`}>
-              {state.players[p]?.name ?? p}
-            </Link>
+            <PlayerNameLink playerId={p} className={`player-link ${following.includes(p) ? "followed" : ""} ${me ? "me" : ""}`} />
             <PlayerRatingTag ratings={ratings[p]} kind={team.playerIds.length >= 2 ? "doubles" : "singles"} />
           </Fragment>
         );

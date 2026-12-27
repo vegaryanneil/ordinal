@@ -9,7 +9,7 @@ import type { Settings } from "../engine/types";
 import { DEMO_TOURNAMENT_ID, type PlayerRosterEntry } from "../shared/api";
 import { roleNames } from "../shared/permissions";
 import { useStore } from "../store";
-import { EmptyState, MatchCard } from "../ui/components";
+import { EmptyState, MatchCard, PlayerNameLink } from "../ui/components";
 import { eventProgress } from "../ui/helpers";
 
 export function DirectorPage() {
@@ -300,7 +300,7 @@ export function DirectorPage() {
                   .map((r) => (
                     <tr key={r.playerId}>
                       <td>
-                        <Link to={`/players/${r.playerId}`}>{r.name}</Link>
+                        <PlayerNameLink playerId={r.playerId}>{r.name}</PlayerNameLink>
                         <PlayerRatingTag ratings={ratings[r.playerId]} />
                       </td>
                       <td>

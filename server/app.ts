@@ -56,7 +56,7 @@ import { clubPayouts, dashboardLink, finishTestOnboarding, startOnboarding } fro
 import { emails, OutboxMailer, sendQuietly, type Mailer } from "./mail";
 import { confirmPhone, MatchNotifier, notifySettings, removePhone, saveSignupPhone, signupPhoneProblem, startPhoneVerification, updateNotifySettings } from "./matchNotify";
 import { OutboxSms, type SmsSender } from "./sms";
-import { ratingHistoryForUser, ratingsForTournament, ratingsForUser, RatingService, setDupr } from "./ratings";
+import { accountsInTournament, ratingHistoryForUser, ratingsForTournament, ratingsForUser, RatingService, setDupr } from "./ratings";
 import type { PaymentProvider } from "./payments";
 import type { PushService } from "./push";
 import { addStandardDivisions, expireHolds, setBirthDate, setGender, signupAlerts, signupSnapshot } from "./registration";
@@ -65,7 +65,7 @@ import { mountLeagues } from "./leagues";
 import { mountRegistration, mountStripeWebhook, sendReceipt } from "./registrationRoutes";
 import { sendOffers } from "./waitlistOffers";
 import { discoverEvents, listClubs, setFollowClub } from "./discovery";
-import { buildProfile, profileForPlayer, setProfilePublic } from "./profiles";
+import { buildProfile, profileFor, profileForPlayer, setProfilePublic } from "./profiles";
 import {
   addDirectorByEmail,
   applyAction,
@@ -705,7 +705,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   app.get("/api/tournaments/:tid/ratings", (req: Req, res) => {
     const t = loadTournament(db, tidOf(req));
     if (!t) return res.status(404).json({ ok: false, error: "Tournament not found." });
-    res.json({ ok: true, players: ratingsForTournament(db, tidOf(req), t.state) });
+    res.json({ ok: true, players: ratingsForTournament(db, tidOf(req), t.state), accounts: accountsInTournament(db, tidOf(req)) });
   });
 
   // Self-serve account deletion (see server/accountDeletion.ts for what's erased and what stays).
@@ -1075,7 +1075,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     const id = req.params.id === "me" ? req.user?.id : String(req.params.id);
     if (!id) return res.status(401).json({ ok: false, error: "Sign in to see your profile." });
     try {
-      res.json({ ok: true, profile: buildProfile(db, id, req.user?.id) });
+      res.json({ ok: true, profile: profileFor(db, id, req.user?.id) });
     } catch (e) {
       fail(res, e);
     }

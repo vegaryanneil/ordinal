@@ -2,7 +2,7 @@ import { formatPhone } from "./sms";
 import { leagueGamesForRatings } from "./leagues";
 import { Resolver } from "../src/engine/resolve";
 import type { TournamentState } from "../src/engine/types";
-import type { OrsHistoryEntry, OrsHistoryPage, OrsSummary, OrsTag, PlayerRatings, RatingKind, RatingsMe } from "../src/shared/api";
+import type { OrsHistoryEntry, OrsHistoryPage, OrsSummary, OrsTag, PersonRef, PlayerAccounts, PlayerRatings, RatingKind, RatingsMe } from "../src/shared/api";
 import { closePeriod, current, isPlacing, newRating, PLACEMENT_MATCHES, rateMatch, reliability, RELIABLE_AT, type MatchExplanation, type RatingState } from "../src/shared/ors";
 import { stmt, tx, type DB } from "./db";
 import { HttpError, listTournamentVersions, loadTournament } from "./tournaments";
@@ -389,6 +389,7 @@ export function ratingsForUser(db: DB, userId: string, now = Date.now()): Rating
        FROM ors_history WHERE player_key = ? ORDER BY at DESC, rowid DESC LIMIT 50`,
     )
     .all(userKey(userId)) as unknown as RatingsMe["history"];
+  const people = peopleInMatches(db, userKey(userId));
   return {
     dupr: { id: u?.dupr_id ?? null, doubles: u?.dupr_doubles ?? null, singles: u?.dupr_singles ?? null },
     birthDate: u?.birth_date ?? null,
@@ -398,6 +399,7 @@ export function ratingsForUser(db: DB, userId: string, now = Date.now()): Rating
     singles: summary(rows.find((r) => r.kind === "singles"), now),
     history: (history as (RatingsMe["history"][number] & { detail: string | null })[]).map(({ detail, ...h }) => ({
       ...h,
+      people: people.get(matchKey(h.tournamentId, h.matchId)),
       counted: !!h.counted,
       won: !!h.won,
       why: detail ? (JSON.parse(detail) as MatchExplanation) : null,
@@ -419,12 +421,52 @@ export function ratingHistoryForUser(db: DB, userId: string, kind: RatingKind, n
        FROM ors_history WHERE player_key = ? AND kind = ? ORDER BY at ASC, rowid ASC LIMIT 5000`,
     )
     .all(userKey(userId), kind) as unknown as (Omit<OrsHistoryEntry, "why" | "counted" | "won" | "placement"> & { counted: number; won: number; placement: string | null })[];
+  const people = peopleInMatches(db, userKey(userId));
   return {
     kind,
     current: summary(row, now),
     startingDupr: (kind === "doubles" ? u?.dupr_doubles : u?.dupr_singles) ?? null,
-    matches: rows.map((h) => ({ ...h, counted: !!h.counted, won: !!h.won, why: null, placement: h.placement ? JSON.parse(h.placement) : null })),
+    matches: rows.map((h) => ({ ...h, people: people.get(matchKey(h.tournamentId, h.matchId)), counted: !!h.counted, won: !!h.won, why: null, placement: h.placement ? JSON.parse(h.placement) : null })),
   };
+}
+
+/** The accounts behind a tournament's players, for linking names to profiles. */
+export function accountsInTournament(db: DB, tid: string): PlayerAccounts {
+  const rows = stmt(db, "SELECT l.player_id, u.id, u.profile_public FROM player_links l JOIN users u ON u.id = l.user_id WHERE l.tournament_id = ?").all(tid) as {
+    player_id: string;
+    id: string;
+    profile_public: number;
+  }[];
+  return Object.fromEntries(rows.map((r) => [r.player_id, { userId: r.id, isPublic: !!r.profile_public }]));
+}
+
+/**
+ * Who was in each of a player's rated matches, by match. History rows keep names
+ * as text ("Ann & Ben"); everyone else's row for the same match says who they are:
+ * an opponent's name is the opponents' text without that opponent's own partner.
+ */
+function peopleInMatches(db: DB, key: string): Map<string, NonNullable<OrsHistoryEntry["people"]>> {
+  const rows = stmt(
+    db,
+    `SELECT me.tournament_id AS tid, me.match_id AS mid, me.partner AS partner, me.opponents AS opponents, o.player_key AS key, o.opponents AS theirOpponents, o.partner AS theirPartner
+     FROM ors_history me JOIN ors_history o ON o.tournament_id = me.tournament_id AND o.match_id = me.match_id AND o.player_key != me.player_key
+     WHERE me.player_key = ?`,
+  ).all(key) as { tid: string; mid: string; partner: string | null; opponents: string; key: string; theirOpponents: string; theirPartner: string | null }[];
+  const out = new Map<string, NonNullable<OrsHistoryEntry["people"]>>();
+  for (const r of rows) {
+    const at = matchKey(r.tid, r.mid);
+    if (!out.has(at)) out.set(at, { partner: null, opponents: [] });
+    const m = out.get(at)!;
+    const guest = guestKey(r.tid, "");
+    const ref: PersonRef = r.key.startsWith("u:") ? { userId: r.key.slice(2) } : { userId: null, playerId: r.key.slice(guest.length), tournamentId: r.tid };
+    // Partners share the same opponents.
+    if (r.theirOpponents === r.opponents) {
+      if (r.partner) m.partner = { ...ref, name: r.partner };
+    } else if (!r.theirPartner) m.opponents.push({ ...ref, name: r.opponents });
+    else if (r.opponents.endsWith(` & ${r.theirPartner}`)) m.opponents.unshift({ ...ref, name: r.opponents.slice(0, -(r.theirPartner.length + 3)) });
+    else m.opponents.push({ ...ref, name: r.opponents.slice(r.theirPartner.length + 3) });
+  }
+  return out;
 }
 
 /** Every player in a tournament with a rating, by player id. */

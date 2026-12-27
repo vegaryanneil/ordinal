@@ -193,10 +193,21 @@ describe("profile and follow routes", () => {
     expect((await req(null, "GET", `/api/profiles/${annId}`)).json.profile).toMatchObject({ name: "Ann", isMe: false });
     expect((await req("ann", "PUT", "/api/profiles/me", { public: "nope" })).status).toBe(400);
     expect((await req("ann", "PUT", "/api/profiles/me", { public: false })).status).toBe(200);
-    expect((await req(null, "GET", `/api/profiles/${annId}`)).status).toBe(404);
-    expect((await req("bob", "GET", `/api/profiles/${annId}`)).status).toBe(404);
+    // Private: who it is, and not one thing more.
+    const hidden = { id: annId, name: "Ann S.", hidden: true };
+    db.prepare("UPDATE users SET name = 'Ann Secretname' WHERE id = ?").run(annId);
+    for (const who of [null, "bob"]) {
+      const r = await req(who, "GET", `/api/profiles/${annId}`);
+      expect(r.status).toBe(200);
+      expect(r.json.profile).toEqual(hidden);
+      expect(JSON.stringify(r.json)).not.toMatch(/Secretname|rating|medal|tournament/i);
+    }
+    db.prepare("UPDATE users SET name = 'Ann' WHERE id = ?").run(annId);
     expect((await req("ann", "GET", `/api/profiles/${annId}`)).json.profile.isPublic).toBe(false);
     expect((await req(null, "GET", "/api/profiles/no-such-user")).status).toBe(404);
+    // A deleted account has no page at all.
+    db.prepare("INSERT INTO users (id, name, email, password_hash, created_at, profile_public, deleted_at) VALUES ('gone', 'Deleted account', 'gone@x.invalid', '', 1, 0, 2)").run();
+    expect((await req(null, "GET", "/api/profiles/gone")).status).toBe(404);
   });
 
   it("follows clubs only when signed in", async () => {

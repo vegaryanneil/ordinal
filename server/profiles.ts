@@ -1,11 +1,12 @@
 import { Resolver } from "../src/engine/resolve";
 import { BYE, type TournamentState } from "../src/engine/types";
 import { achievementsFor, bracketKind, isTripleCrown, medalCounts, type AchievementFacts, type BracketKind, type Place } from "../src/shared/achievements";
-import type { PlayerProfile, ProfileBracket, ProfileTournament } from "../src/shared/api";
+import type { HiddenProfile, PlayerProfile, ProfileBracket, ProfileTournament } from "../src/shared/api";
+import { shortNames } from "../src/shared/names";
 import { clubForTournament } from "./clubs";
 import type { DB } from "./db";
 import { followedClubs } from "./discovery";
-import { ratingsForUser } from "./ratings";
+import { accountsInTournament, ratingsForUser } from "./ratings";
 import { HttpError, linkedPlayerId, loadTournament } from "./tournaments";
 
 // A player's profile across every tournament they've signed up for or played:
@@ -13,13 +14,15 @@ import { HttpError, linkedPlayerId, loadTournament } from "./tournaments";
 // registrations each time, so it's always in step with corrected scores.
 //
 // Public by default (it only gathers results that are already public on each
-// tournament's pages); a player can make it private from their profile.
+// tournament's pages); a player can make it private from their profile, and
+// then everyone else gets hiddenProfile: a short name and nothing they've done.
 
 interface UserRow {
   id: string;
   name: string;
   created_at: number;
   profile_public: number;
+  deleted_at: number | null;
 }
 
 const tournamentCreated = (db: DB, tid: string) => (db.prepare("SELECT created_at FROM tournaments WHERE id = ?").get(tid) as { created_at: number } | undefined)?.created_at ?? 0;
@@ -41,7 +44,8 @@ function signupsByTournament(db: DB, userId: string): Map<string, number> {
 }
 
 /** Brackets one player was in, with their record and medal, plus the facts achievements need. */
-function bracketsIn(s: TournamentState, playerId: string) {
+function bracketsIn(db: DB, s: TournamentState, playerId: string) {
+  const accounts = accountsInTournament(db, s.id);
   const r = new Resolver(s);
   const brackets: ProfileBracket[] = [];
   const wins: number[] = [];
@@ -69,7 +73,7 @@ function bracketsIn(s: TournamentState, playerId: string) {
       eventId: ev.id,
       name: ev.name,
       kind,
-      partners: team.playerIds.filter((p) => p !== playerId).map((p) => s.players[p]?.name ?? "Partner"),
+      partners: team.playerIds.filter((p) => p !== playerId).map((p) => ({ name: s.players[p]?.name ?? "Partner", ...(accounts[p] ? { userId: accounts[p].userId } : { userId: null, playerId: p, tournamentId: s.id }) })),
       wins: w,
       losses: l,
       place,
@@ -91,9 +95,9 @@ function pendingDivisions(db: DB, tid: string, userId: string): string[] {
 }
 
 export function buildProfile(db: DB, userId: string, viewerId: string | undefined, now = Date.now()): PlayerProfile {
-  const u = db.prepare("SELECT id, name, created_at, profile_public FROM users WHERE id = ?").get(userId) as UserRow | undefined;
+  const u = db.prepare("SELECT id, name, created_at, profile_public, deleted_at FROM users WHERE id = ?").get(userId) as UserRow | undefined;
   const isMe = !!viewerId && viewerId === userId;
-  if (!u || (!u.profile_public && !isMe)) throw new HttpError(404, "This player's profile isn't public.");
+  if (!u || u.deleted_at || (!u.profile_public && !isMe)) throw new HttpError(404, "This player's profile isn't available.");
 
   const signups = signupsByTournament(db, userId);
   const facts: AchievementFacts = { signups: [...signups.values()], medals: [], wins: [], tripleCrowns: [] };
@@ -105,7 +109,7 @@ export function buildProfile(db: DB, userId: string, viewerId: string | undefine
     if (!t) continue;
     const s = t.state;
     const pid = linkedPlayerId(db, tid, userId);
-    const played = pid ? bracketsIn(s, pid) : { brackets: [], wins: [], medals: [] };
+    const played = pid ? bracketsIn(db, s, pid) : { brackets: [], wins: [], medals: [] };
     facts.wins.push(...played.wins);
     facts.medals.push(...played.medals);
     losses += played.brackets.reduce((n, b) => n + b.losses, 0);
@@ -118,6 +122,7 @@ export function buildProfile(db: DB, userId: string, viewerId: string | undefine
       dates: s.dates,
       startDate,
       club: clubForTournament(db, tid),
+      playerId: pid && played.brackets.length ? pid : null,
       brackets: played.brackets,
       registeredFor: pendingDivisions(db, tid, userId),
     });
@@ -142,6 +147,13 @@ export function buildProfile(db: DB, userId: string, viewerId: string | undefine
     // Which clubs someone follows is theirs to know.
     clubs: isMe ? followedClubs(db, userId) : [],
   };
+}
+
+/** What this viewer may see: the full profile, or for someone else's private one, just who it is. */
+export function profileFor(db: DB, userId: string, viewerId: string | undefined): PlayerProfile | HiddenProfile {
+  const u = db.prepare("SELECT id, name, profile_public, deleted_at FROM users WHERE id = ?").get(userId) as UserRow | undefined;
+  if (u && !u.deleted_at && !u.profile_public && viewerId !== userId) return { id: u.id, name: shortNames({ [u.id]: u.name })[u.id], hidden: true };
+  return buildProfile(db, userId, viewerId);
 }
 
 export function setProfilePublic(db: DB, userId: string, value: unknown) {

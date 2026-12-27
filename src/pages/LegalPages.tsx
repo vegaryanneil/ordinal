@@ -389,7 +389,8 @@ export function PrivacyPage() {
         <ul>
           <li>
             <strong>Anyone using Ordinal, including guests:</strong> events, brackets, schedules and scores. Also standings, and players&apos; names and
-            ratings. They can see your public profile too. It shows your results from all your events.
+            ratings. They can see your profile too, with your results from all your events. If you make it private, it shows them only your first name and last
+            initial.
           </li>
           <li>
             <strong>Organizers and their staff, for their own events:</strong> your sign-up. That includes your name, email, partner, whether you&apos;ve paid,

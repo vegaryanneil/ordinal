@@ -1,5 +1,5 @@
 import { useVenueTime } from "../ui/venueTime";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { DEFAULT_NO_SHOW_MINUTES } from "../engine/checkin";
 import type { Id } from "../engine/types";
 import { Link } from "../nav";
@@ -7,7 +7,8 @@ import { api } from "../session";
 import type { CheckInCode, CheckInWaitInfo } from "../shared/api";
 import { formatDateRange } from "../shared/dates";
 import { useStore } from "../store";
-import { EmptyState, formatMinutes } from "../ui/components";
+import { EmptyState, formatMinutes, PlayerNameLink } from "../ui/components";
+import { profilePath } from "../ui/PlayerLink";
 
 // Check-in desk: mark players present, see who is holding up a ready match,
 // and turn on "require check-in" so the dispatcher skips teams that aren't here.
@@ -171,7 +172,14 @@ export function CheckInPage() {
               return (
                 <li key={matchId} className={`card checkin-wait ${noShow ? "no-show" : ""}`}>
                   <div>
-                    <strong>{missing.map((w) => state.players[w.playerId]?.name ?? "Player").join(" & ")}</strong>
+                    <strong>
+                      {missing.map((w, i) => (
+                        <Fragment key={w.playerId}>
+                          {i > 0 && " & "}
+                          <PlayerNameLink playerId={w.playerId} />
+                        </Fragment>
+                      ))}
+                    </strong>
                     {noShow && <span className="pill pill-ev-done"> No-show</span>}
                     <br />
                     <span className="muted small">
@@ -219,11 +227,13 @@ export function CheckInPage() {
             <li key={p.id} className="row director-row checkin-row">
               <span>
                 {p.undrawn ? (
-                  <strong>{p.name}</strong>
-                ) : (
-                  <Link to={`/players/${encodeURIComponent(p.id)}`}>
+                  <Link to={profilePath(p.id)}>
                     <strong>{p.name}</strong>
                   </Link>
+                ) : (
+                  <PlayerNameLink playerId={p.id}>
+                    <strong>{p.name}</strong>
+                  </PlayerNameLink>
                 )}
                 <br />
                 <span className="muted small">{p.undrawn ? `${p.undrawn.join(" · ")} (not drawn yet)` : (brackets.get(p.id) ?? []).join(" · ") || "No bracket"}</span>

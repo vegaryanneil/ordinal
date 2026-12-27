@@ -160,7 +160,7 @@ describe("doubles team with partner invite", () => {
     expect(a.entries[0].holdExpiresAt).toBeNull();
 
     const pub: RegistrationOverview = (await new Client().req("GET", ann.R())).json;
-    expect(pub.divisions[0].teams).toEqual([{ names: ["Ann", "Ben"], ratings: [null, null], confirmed: true, needsPartner: false }]);
+    expect(pub.divisions[0].teams).toEqual([{ names: ["Ann", "Ben"], people: [{ userId: expect.any(String) }, { userId: expect.any(String) }], ratings: [null, null], confirmed: true, needsPartner: false }]);
     expect(pub.divisions[0].spotsLeft).toBe(1);
   });
 
@@ -172,7 +172,7 @@ describe("doubles team with partner invite", () => {
   it("lists players looking for a partner", async () => {
     await cat.req("POST", cat.R("/register"), { divisionId: divId, lookingForPartner: true });
     const pub: RegistrationOverview = (await new Client().req("GET", cat.R())).json;
-    expect(pub.needPartners).toEqual([{ divisionId: divId, division: "Mixed 3.5", name: "Cat" }]);
+    expect(pub.needPartners).toEqual([{ divisionId: divId, division: "Mixed 3.5", name: "Cat", userId: expect.any(String) }]);
   });
 
   it("the entry fee is charged once across divisions", async () => {
@@ -469,11 +469,11 @@ describe("tournament list signup counts", () => {
         players: 3,
         teamCount: 2,
         teams: [
-          { names: ["Ann", "Ben"], ratings: [null, null], needsPartner: false },
-          { names: ["Cat"], ratings: [null], needsPartner: true },
+          { names: ["Ann", "Ben"], people: [{ userId: expect.any(String) }, { userId: expect.any(String) }], ratings: [null, null], needsPartner: false },
+          { names: ["Cat"], people: [{ userId: expect.any(String) }], ratings: [null], needsPartner: true },
         ],
       },
-      { id: singles.json.id, name: "Singles", status: "open", teamSize: 1, players: 1, teamCount: 1, teams: [{ names: ["Ann"], ratings: [null], needsPartner: false }] },
+      { id: singles.json.id, name: "Singles", status: "open", teamSize: 1, players: 1, teamCount: 1, teams: [{ names: ["Ann"], people: [{ userId: expect.any(String) }], ratings: [null], needsPartner: false }] },
     ]);
     // Everyone here is already in the drawn bracket, so nobody is counted twice
     expect(t.players).toBe(4);

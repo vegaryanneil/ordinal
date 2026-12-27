@@ -648,8 +648,8 @@ export function overview(db: DB, tid: string, provider: PaymentProvider | null, 
       const names = accepted.map((m) => userName(db, m.user_id) ?? "Player");
       const ratings = accepted.map((m) => tags.user(m.user_id, kindForTeamSize(d.team_size)));
       const needsPartner = d.team_size === 2 && ms.some((m) => m.status !== "accepted");
-      if (needsPartner && e.looking_for_partner) needPartners.push({ divisionId: d.id, division: d.name, name: names[0] ?? "Player" });
-      return { names, ratings, confirmed: isConfirmed(db, tid, d, e), needsPartner };
+      if (needsPartner && e.looking_for_partner) needPartners.push({ divisionId: d.id, division: d.name, name: names[0] ?? "Player", userId: accepted[0]?.user_id ?? null });
+      return { names, people: accepted.map((m) => ({ userId: m.user_id })), ratings, confirmed: isConfirmed(db, tid, d, e), needsPartner };
     });
     return publicDivision(
       d,
@@ -755,6 +755,8 @@ export function mine(db: DB, tid: string, user: PublicUser, provider: PaymentPro
       waitlistPosition,
       members: ms.map((m) => ({
         role: m.role,
+        // Someone who was only invited hasn't agreed to be linked here.
+        userId: m.status === "accepted" ? m.user_id : null,
         name: userName(db, m.user_id),
         status: m.status,
         paid: memberPaid(db, tid, d, m),
@@ -1306,6 +1308,7 @@ export function adminView(db: DB, tid: string, provider: PaymentProvider | null)
     const active = entries.filter((e) => e.state === "active");
     const teams = active.map((e) => ({
       names: e.members.filter((m) => m.status === "accepted").map((m) => m.name ?? "Player"),
+      people: e.members.filter((m) => m.status === "accepted").map((m) => ({ userId: m.userId })),
       ratings: e.members.filter((m) => m.status === "accepted").map((m) => m.ors ?? null),
       confirmed: e.confirmed,
       needsPartner: d.team_size === 2 && e.members.some((m) => m.status !== "accepted"),
