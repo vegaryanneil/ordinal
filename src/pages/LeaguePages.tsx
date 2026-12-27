@@ -4,7 +4,7 @@ import { HelpTip } from "../ui/HelpTip";
 import { formatMoney, SERVICE_FEE_CENTS } from "../shared/api";
 import { LeagueFeeTotals, MyLeagueFee, PlayerFee, type FeeAction } from "../ui/LeagueFees";
 import { MatchupEditor, type Matchup } from "../ui/MatchupEditor";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "../nav";
 import { api, useSession } from "../session";
 import { canCreateTournaments } from "../shared/permissions";
@@ -1654,6 +1654,19 @@ function CheckIn({ l, initial, start, onCancel }: { l: LeagueDetail; initial: st
   );
 }
 
+/** "Ann B. & Ben C." that wraps between the two names, and inside one only if it's too long for the line. */
+function Side({ names }: { names: string }) {
+  const all = names.split(" & ");
+  return all.map((n, i) => (
+    <Fragment key={i}>
+      <span className="league-name">
+        {i > 0 && "& "}
+        {n}
+      </span>{" "}
+    </Fragment>
+  ));
+}
+
 function GameRow({
   g,
   label,
@@ -1705,7 +1718,7 @@ function GameRow({
       <span className="muted small league-court">{label}</span>
       {!editing && (
         <>
-          <span className={`league-team ${won === "a" ? "won" : ""}`}>{a}</span>
+          <span className={`league-team ${won === "a" ? "won" : ""}`}><Side names={a} /></span>
           <span className="league-score">
             {shown ? (
               <strong className={g.score ? "" : "unconfirmed"}>
@@ -1715,7 +1728,7 @@ function GameRow({
               <span className="muted">vs</span>
             )}
           </span>
-          <span className={`league-team ${won === "b" ? "won" : ""}`}>{b}</span>
+          <span className={`league-team ${won === "b" ? "won" : ""}`}><Side names={b} /></span>
         </>
       )}
       {canEdit && !editing && !g.pending && (
@@ -1743,11 +1756,11 @@ function GameRow({
           }}
         >
           <label>
-            <span>{a}</span>
+            <span><Side names={a} /></span>
             <input type="number" inputMode="numeric" min={0} max={99} required autoFocus value={sa} onChange={(e) => setSa(e.target.value)} />
           </label>
           <label>
-            <span>{b}</span>
+            <span><Side names={b} /></span>
             <input type="number" inputMode="numeric" min={0} max={99} required value={sb} onChange={(e) => setSb(e.target.value)} />
           </label>
           <div className="row wrap">
