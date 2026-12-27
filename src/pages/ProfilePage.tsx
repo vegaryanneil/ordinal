@@ -145,7 +145,7 @@ function TournamentHistory({ list }: { list: ProfileTournament[] }) {
     return (
       <p className="muted">
         No tournaments yet.{" "}
-        <Link className="btn small ghost" to="/find">
+        <Link className="btn small ghost" to="/find?type=tournaments">
           Find one to sign up for
         </Link>
       </p>
@@ -248,7 +248,7 @@ function PrivacyCard({ profile, onChange }: { profile: PlayerProfile; onChange: 
       ) : (
         <p className="muted small">
           None yet. Follow a club on Find events to get an email when it opens registration.{" "}
-          <Link className="btn small ghost" to="/find">
+          <Link className="btn small ghost" to="/find?type=tournaments">
             Find events
           </Link>
         </p>
@@ -354,7 +354,7 @@ export function ProfilePage() {
         )}
         {profile.isMe && (
           <div className="row wrap profile-hero-action">
-            <Link to="/find" className="btn primary small">
+            <Link to="/find?type=tournaments" className="btn primary small">
               Find a tournament
             </Link>
             <Link to="/ratings" className="btn small">

@@ -1,6 +1,6 @@
 import { Loading } from "./ui/Loading";
 import { PromoPage } from "./pages/PromoPage";
-import { LeagueJoinPage, LeaguePage, LeaguesPage, NewLeaguePage } from "./pages/LeaguePages";
+import { LeagueJoinPage, LeaguePage, NewLeaguePage } from "./pages/LeaguePages";
 import { LegalLinks, PrivacyPage, PrizeRulesPage, TermsPage, TextTermsPage } from "./pages/LegalPages";
 import { cityState } from "./shared/address";
 import { pickRating } from "./ui/Ratings";
@@ -228,7 +228,7 @@ function TournamentLayout() {
       <header className={`topbar ${club ? "club-branded" : ""}`} style={club ? ({ "--club-color": club.color } as React.CSSProperties) : undefined}>
         <span className="row gap topbar-links">
           <SiteLink to="/tournaments" className="all-tournaments small">
-            ‹ My tournaments
+            ‹ My events
           </SiteLink>
           {club && (
             <SiteLink to={`/clubs/${club.slug}`} className="club-host small">
@@ -313,13 +313,10 @@ function SiteMenu({ owner, guide, applications }: { owner: boolean; guide: boole
       </button>
       <div ref={panel} id="site-menu" className="site-menu-panel" hidden={!open}>
         <SiteLink to="/tournaments" aria-current={current("/tournaments")}>
-          My tournaments
+          My events
         </SiteLink>
         <SiteLink to="/find" aria-current={current("/find")}>
           Find events
-        </SiteLink>
-        <SiteLink to="/leagues" aria-current={current("/leagues")}>
-          Leagues
         </SiteLink>
         {guide && (
           <SiteLink to="/guide" aria-current={current("/guide")}>
@@ -350,13 +347,10 @@ function SiteLayout() {
           <div className="account site-account">
             <nav className="site-links" aria-label="Site">
               <SiteLink to="/tournaments" className="btn small ghost" aria-current={location.pathname === "/tournaments" ? "page" : undefined}>
-                My tournaments
+                My events
               </SiteLink>
               <SiteLink to="/find" className="btn small ghost" aria-current={location.pathname === "/find" ? "page" : undefined}>
                 Find events
-              </SiteLink>
-              <SiteLink to="/leagues" className="btn small ghost" aria-current={location.pathname.startsWith("/leagues") ? "page" : undefined}>
-                Leagues
               </SiteLink>
               {user && runsEvents && (
                 <SiteLink to="/guide" className="btn small ghost" aria-current={location.pathname === "/guide" ? "page" : undefined}>
@@ -475,7 +469,7 @@ function TournamentRoot() {
                 )}
                 {status !== "loading" && (
                   <p>
-                    <SiteLink className="btn small ghost" to="/find">
+                    <SiteLink className="btn small ghost" to="/find?type=tournaments">
                       Find a tournament
                     </SiteLink>
                   </p>
@@ -559,7 +553,8 @@ const router = createBrowserRouter([
             children: [
               { path: "/tournaments", element: <TournamentsPage /> },
               { path: "/find", element: <FindPage /> },
-              { path: "/leagues", element: <LeaguesPage /> },
+              // Leagues used to have their own page.
+              { path: "/leagues", element: <Navigate to="/find?type=leagues" replace /> },
               { path: "/leagues/new", element: <NewLeaguePage /> },
               { path: "/leagues/join/:code", element: <LeagueJoinPage /> },
               { path: "/leagues/:id", element: <LeaguePage /> },

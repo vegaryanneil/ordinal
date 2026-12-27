@@ -288,11 +288,21 @@ export function listLeagues(db: DB, user: PublicUser | null | undefined, now = D
         .prepare("SELECT date FROM league_nights WHERE league_id = ? AND (status = 'live' OR (status != 'done' AND date >= ?)) ORDER BY status = 'live' DESC, week LIMIT 1")
         .get(row.id, today) as { date: string } | undefined;
       const week = current ? Math.min(row.weeks, Math.max(1, weekOf(row.starts_on, current.date))) : row.weeks;
-      return { id: mine ? row.id : null, name: row.name, city: row.city, state: row.state, schedule: row.schedule, week, weeks: row.weeks, players: s.players, live, format: FORMATS[formatOf(row).kind].name };
+      return {
+        id: mine ? row.id : null,
+        name: row.name,
+        city: row.city,
+        state: row.state,
+        schedule: row.schedule,
+        week,
+        weeks: row.weeks,
+        players: s.players,
+        live,
+        format: FORMATS[formatOf(row).kind].name,
+      };
     })
     .filter((a): a is ActiveLeague => a !== null)
-    .sort((a, b) => Number(b.live) - Number(a.live) || b.players - a.players)
-    .slice(0, 24);
+    .sort((a, b) => Number(b.live) - Number(a.live) || b.players - a.players);
   return {
     mine: out.filter((o) => o.mine).map(({ s }) => s),
     active,

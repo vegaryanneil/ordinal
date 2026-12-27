@@ -119,7 +119,7 @@ function OrsBody({ data, year, inYear }: { data: OrsHistoryPage; year: number; i
           Your {word} ORS starts after your first {PLACEMENT_MATCHES} rated matches: it&apos;s the average of how you played in them. Tournament matches and league games
           both count.
         </p>
-        <Link to="/find" className="btn primary small">
+        <Link to="/find?type=tournaments" className="btn primary small">
           Find a tournament
         </Link>
       </div>

@@ -3741,6 +3741,46 @@ html[data-contrast="high"] .lp-final :focus-visible {
 }
 
 /* ---- Event finder ---- */
+/* The one question to answer first: accent border and tint so it stands out. */
+.find-type {
+  background: var(--accent-soft);
+  border: 2px solid var(--accent);
+  margin-bottom: 18px;
+}
+.find-type label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.find-required {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.78rem;
+}
+.find-type select {
+  width: 100%;
+  font-weight: 600;
+  border-color: var(--accent);
+}
+.find-type p {
+  margin: 8px 0 0;
+}
+.find-league-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+.find-league-note p {
+  margin: 0;
+}
 /* A wrapping row: each filter grows to share the space, but never below the
    width its text needs (in em, so it holds at larger text sizes too). */
 .find-filters {

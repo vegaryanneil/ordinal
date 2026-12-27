@@ -19,7 +19,7 @@ describe("tab titles", () => {
 
   it("puts the page first, then the tournament", () => {
     expect(titleFor("/", null, null)).toBe("Ordinal · Pickleball tournament software");
-    expect(titleFor("/find", null, null)).toBe("Find a tournament · Ordinal");
+    expect(titleFor("/find", null, null)).toBe("Find events · Ordinal");
     expect(titleFor("/t/a", null, "Spring Open")).toBe("Spring Open · Ordinal");
     expect(titleFor("/t/a/courts", null, "Spring Open")).toBe("Courts · Spring Open · Ordinal");
     expect(titleFor("/t/a/events/e1", "Mixed 3.5", "Spring Open")).toBe("Mixed 3.5 · Spring Open · Ordinal");

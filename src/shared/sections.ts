@@ -24,7 +24,7 @@ export interface Section {
  * Lists of what's on now or next run soonest first; finished ones, most recent first.
  */
 /**
- * My tournaments: only ones you're in (registered, linked as a player, on staff) or
+ * My events: only ones you're in (registered, linked as a player, on staff) or
  * follow on this device, split into Happening now, Coming up and Past.
  */
 export function myTournamentSections(list: TournamentSummary[], followed: ReadonlySet<string>, today?: string): Section[] {

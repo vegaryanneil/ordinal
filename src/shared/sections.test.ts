@@ -118,7 +118,7 @@ describe("tournament list sections", () => {
   });
 });
 
-describe("My tournaments", () => {
+describe("My events", () => {
   it("keeps only tournaments you're in, run or follow, grouped by when", () => {
     const today = "2026-12-07";
     const list = [

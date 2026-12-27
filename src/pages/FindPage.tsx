@@ -9,10 +9,13 @@ import { ClubBadge } from "./ClubPages";
 import { TournamentCard, useTournaments } from "./TournamentsPage";
 import { followedTournamentIds } from "../store";
 import { Loading } from "../ui/Loading";
+import { ActiveCard, LeagueCard, type ListRes } from "./LeaguePages";
+import { allLeagues, findType, leaguePlace, matchesLeague, type FindType, type LeagueFilters } from "../shared/find";
 
-// /find — the public event finder: search every tournament by name, venue,
-// address or club, filter by state, city and dates; and follow clubs to hear when
-// they open registration. Filters live in the URL, so a search can be shared or bookmarked.
+// /find — the event finder. You first pick tournaments or leagues; the filters and
+// results for that follow. Tournaments: search by name, venue, address or club, and
+// follow clubs to hear when they open registration. Leagues: yours, plus every league
+// in season. Filters live in the URL, so a search can be shared or bookmarked.
 
 type Res<T> = ({ ok: true } & T) | { ok: false; error: string };
 type When = "upcoming" | "30" | "90" | "past" | "all";
@@ -99,7 +102,7 @@ function ClubCardView({ c, onToggle }: { c: ClubCard; onToggle: (c: ClubCard) =>
           {c.following ? "Following ✓" : "Follow"}
         </button>
       ) : (
-        <Link to="/login" state={{ from: "/find" }} className="btn small">
+        <Link to="/login" state={{ from: "/find?type=tournaments" }} className="btn small">
           Sign in to follow
         </Link>
       )}
@@ -107,11 +110,202 @@ function ClubCardView({ c, onToggle }: { c: ClubCard; onToggle: (c: ClubCard) =>
   );
 }
 
-export function FindPage() {
-  const { user, notify } = useSession();
+/** The filters in the address bar. */
+function useFilters() {
   const [params, setParams] = useSearchParams();
+  const set = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    setParams(next, { replace: true });
+  };
+  return { params, set };
+}
+
+/** State and city, offering only places that have something, with how many. */
+function PlaceFilters({ places }: { places: { state: string; label: string }[] }) {
+  const { params, set } = useFilters();
+  const state = (params.get("state") ?? "").toUpperCase();
+  const city = params.get("city") ?? "";
+  const { states, cities } = useMemo(() => {
+    const states = new Map<string, number>();
+    const cities = new Map<string, { label: string; state: string; n: number }>();
+    for (const p of places) {
+      if (!p.state) continue;
+      states.set(p.state, (states.get(p.state) ?? 0) + 1);
+      if (p.label === p.state) continue; // no city given
+      const c = cities.get(p.label.toLowerCase()) ?? { ...p, n: 0 };
+      c.n++;
+      cities.set(p.label.toLowerCase(), c);
+    }
+    return {
+      states: [...states].map(([code, n]) => ({ code, n })).sort((a, b) => stateName(a.code).localeCompare(stateName(b.code))),
+      cities: [...cities.values()].sort((a, b) => a.label.localeCompare(b.label)),
+    };
+  }, [places]);
+  // A state or city from a shared link that has nothing right now still shows as a choice.
+  const stateChoices = state && !states.some((x) => x.code === state) ? [...states, { code: state, n: 0 }] : states;
+  const cityChoices = cities.filter((c) => !state || c.state === state);
+  const picked = cityChoices.find((c) => c.label.toLowerCase() === city.toLowerCase());
+  if (city && !picked) cityChoices.push({ label: city, state, n: 0 });
+  return (
+    <>
+      <label>
+        <span>State</span>
+        <select
+          value={state}
+          onChange={(e) => {
+            const v = e.target.value;
+            // Keep the city only if it's in the new state.
+            set({ state: v, ...(v && city && !city.toUpperCase().endsWith(`, ${v}`) ? { city: null } : {}) });
+          }}
+        >
+          <option value="">Any state</option>
+          {stateChoices.map((x) => (
+            <option key={x.code} value={x.code}>
+              {stateName(x.code)} ({x.n})
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span>City</span>
+        <select
+          value={picked?.label ?? city}
+          onChange={(e) => {
+            const pick = cityChoices.find((c) => c.label === e.target.value);
+            set(pick ? { city: pick.label, state: pick.state } : { city: null });
+          }}
+        >
+          <option value="">{state ? `Any city in ${stateName(state)}` : "Any city"}</option>
+          {cityChoices.map((c) => (
+            <option key={c.label} value={c.label}>
+              {c.label} ({c.n})
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  );
+}
+
+function ResultsHead({ title, filtersOn, type }: { title: string; filtersOn: boolean; type: FindType }) {
+  const [, setParams] = useSearchParams();
+  return (
+    <div className="find-results-head">
+      <h2 aria-live="polite">{title}</h2>
+      {filtersOn && (
+        <button type="button" className="btn small ghost" onClick={() => setParams({ type }, { replace: true })}>
+          Clear filters
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function FindPage() {
+  const { user } = useSession();
+  const [params, setParams] = useSearchParams();
+  const type = findType(params);
+  return (
+    <section className="find">
+      <div className="page-head">
+        <h1>Find events</h1>
+        {user && (
+          <Link to="/u/me" className="btn small">
+            My profile
+          </Link>
+        )}
+      </div>
+      <div className="card find-type">
+        <label htmlFor="find-type">
+          What are you looking for? <span className="find-required">Required</span>
+        </label>
+        <select id="find-type" required value={type ?? ""} aria-describedby={type ? undefined : "find-type-hint"} onChange={(e) => setParams({ type: e.target.value })}>
+          <option value="" disabled>
+            Choose Tournaments or Leagues
+          </option>
+          <option value="tournaments">Tournaments</option>
+          <option value="leagues">Leagues</option>
+        </select>
+        {!type && (
+          <p id="find-type-hint" className="small">
+            Pick one to see what&apos;s on and narrow it down.
+          </p>
+        )}
+      </div>
+      {type === "tournaments" && <FindTournaments />}
+      {type === "leagues" && <FindLeagues />}
+    </section>
+  );
+}
+
+function FindLeagues() {
+  const { user } = useSession();
+  const { params, set } = useFilters();
+  const [data, setData] = useState<ListRes | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<Res<ListRes>>("GET", "/api/leagues").then(
+      ({ data }) => (data.ok ? setData(data) : setError(data.error)),
+      () => setError("Can't reach the server."),
+    );
+  }, [user?.id]);
+
+  const all = useMemo(() => (data ? allLeagues(data.mine, data.active) : []), [data]);
+  const places = useMemo(() => all.map(leaguePlace), [all]);
+  const by: LeagueFilters = {
+    name: params.get("q") ?? "",
+    state: (params.get("state") ?? "").toUpperCase(),
+    city: params.get("city") ?? "",
+  };
+  const results = all.filter((l) => matchesLeague(l, by));
+  const filtersOn = !!(by.name || by.state || by.city);
+
+  return (
+    <>
+      <form className="card find-filters" role="search" aria-label="Find leagues" onSubmit={(e) => e.preventDefault()}>
+        <label className="find-q">
+          <span>Name</span>
+          <input type="search" value={by.name} placeholder="League name" onChange={(e) => set({ q: e.target.value })} />
+        </label>
+        <PlaceFilters places={places} />
+      </form>
+
+      {error && (
+        <p className="note error" role="alert">
+          {error}
+        </p>
+      )}
+      <ResultsHead type="leagues" filtersOn={filtersOn} title={data ? `${results.length} ${results.length === 1 ? "league" : "leagues"}` : "Finding leagues…"} />
+      <div className="find-league-note">
+        <p className="muted">Leagues in season, plus your own. To join one, ask its organizer for the invite link.</p>
+        {data?.canCreate && (
+          <Link className="btn small" to="/leagues/new">
+            New league
+          </Link>
+        )}
+      </div>
+      {!data ? (
+        !error && <Loading label="Finding leagues…" />
+      ) : !results.length ? (
+        <p className="empty">{filtersOn ? "No leagues match. Try another name or place." : "No leagues are in season right now."}</p>
+      ) : (
+        <ul className="league-list">
+          {results.map((l, i) => (l.mine ? <LeagueCard key={l.mine.id} l={l.mine} /> : <ActiveCard key={`${l.active.name}-${i}`} a={l.active} />))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function FindTournaments() {
+  const { user, notify } = useSession();
+  const { params, set } = useFilters();
   const [events, setEvents] = useState<DiscoverEvent[] | null>(null);
-  // The same cards as My tournaments (cover, your role, players by bracket), joined by id.
+  // The same cards as My events (cover, your role, players by bracket), joined by id.
   const { list: summaries } = useTournaments();
   const cards = useMemo(() => new Map((summaries ?? []).map((t) => [t.id, t])), [summaries]);
   const [followed] = useState(followedTournamentIds);
@@ -123,13 +317,6 @@ export function FindPage() {
   const openOnly = params.get("open") === "1";
   const place = (params.get("state") ?? "").toUpperCase();
   const city = params.get("city") ?? "";
-
-  const set = (k: string, v: string | null) => {
-    const next = new URLSearchParams(params);
-    if (v) next.set(k, v);
-    else next.delete(k);
-    setParams(next, { replace: true });
-  };
 
   useEffect(() => {
     api<Res<{ events: DiscoverEvent[]; clubs: ClubCard[] }>>("GET", "/api/discover").then(
@@ -165,28 +352,11 @@ export function FindPage() {
       });
   }, [events, q, when, openOnly, place, city]);
 
-  // States and cities that have tournaments in the chosen time window, with how many.
-  const places = useMemo(() => {
-    const states = new Map<string, number>();
-    const cities = new Map<string, { label: string; state: string; n: number }>();
-    for (const e of events ?? []) {
-      if (!e.address || !inWindow(e, when)) continue;
-      states.set(e.address.state, (states.get(e.address.state) ?? 0) + 1);
-      const label = cityState(e.address);
-      const key = label.toLowerCase();
-      const c = cities.get(key) ?? { label, state: e.address.state, n: 0 };
-      c.n++;
-      cities.set(key, c);
-    }
-    return {
-      states: [...states].map(([code, n]) => ({ code, n })).sort((a, b) => stateName(a.code).localeCompare(stateName(b.code))),
-      cities: [...cities.values()].sort((a, b) => a.label.localeCompare(b.label)),
-    };
-  }, [events, when]);
-  const cityChoices = places.cities.filter((c) => !place || c.state === place);
-  // A state or city from a shared link that has nothing in this window still shows as a choice.
-  const stateChoices = place && !places.states.some((x) => x.code === place) ? [...places.states, { code: place, n: 0 }] : places.states;
-  if (city && !cityChoices.some((c) => c.label.toLowerCase() === city.toLowerCase())) cityChoices.push({ label: city, state: place, n: 0 });
+  // Places that have tournaments in the chosen time window.
+  const places = useMemo(
+    () => (events ?? []).flatMap((e) => (e.address && inWindow(e, when) ? [{ state: e.address.state, label: cityState(e.address) }] : [])),
+    [events, when],
+  );
 
   const toggleFollow = async (c: ClubCard) => {
     const { data } = await api<Res<{ following: boolean; followers: number }>>("PUT", `/api/clubs/${encodeURIComponent(c.slug)}/follow`, { follow: !c.following });
@@ -198,67 +368,16 @@ export function FindPage() {
   const filtersOn = !!(q || openOnly || place || city || when !== "upcoming");
 
   return (
-    <section className="find">
-      <div className="page-head">
-        <h1>Find a tournament</h1>
-        {user && (
-          <Link to="/u/me" className="btn small">
-            My profile
-          </Link>
-        )}
-      </div>
-
+    <>
       <form className="card find-filters" role="search" aria-label="Find tournaments" onSubmit={(e) => e.preventDefault()}>
         <label className="find-q">
           <span>Search</span>
-          <input type="search" value={q} placeholder="Tournament, venue, address or club" onChange={(e) => set("q", e.target.value || null)} />
+          <input type="search" value={q} placeholder="Tournament, venue, address or club" onChange={(e) => set({ q: e.target.value })} />
         </label>
-        <label>
-          <span>State</span>
-          <select
-            value={place}
-            onChange={(e) => {
-              const next = new URLSearchParams(params);
-              if (e.target.value) next.set("state", e.target.value);
-              else next.delete("state");
-              // Keep the city only if it's in the new state.
-              if (e.target.value && city && !city.toUpperCase().endsWith(`, ${e.target.value}`)) next.delete("city");
-              setParams(next, { replace: true });
-            }}
-          >
-            <option value="">Any state</option>
-            {stateChoices.map((x) => (
-              <option key={x.code} value={x.code}>
-                {stateName(x.code)} ({x.n})
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>City</span>
-          <select
-            value={cityChoices.find((c) => c.label.toLowerCase() === city.toLowerCase())?.label ?? ""}
-            onChange={(e) => {
-              const next = new URLSearchParams(params);
-              const pick = cityChoices.find((c) => c.label === e.target.value);
-              if (pick) {
-                next.set("city", pick.label);
-                next.set("state", pick.state);
-              } else next.delete("city");
-              setParams(next, { replace: true });
-            }}
-          >
-            <option value="">{place ? `Any city in ${stateName(place)}` : "Any city"}</option>
-            {cityChoices.map((c) => (
-              <option key={c.label} value={c.label}>
-                {c.label} ({c.n})
-              </option>
-            ))}
-          </select>
-        </label>
+        <PlaceFilters places={places} />
         <label className="find-when">
           <span>When</span>
-          <select value={when} onChange={(e) => set("when", e.target.value === "upcoming" ? null : e.target.value)}>
+          <select value={when} onChange={(e) => set({ when: e.target.value === "upcoming" ? null : e.target.value })}>
             {(Object.keys(WHEN_LABEL) as When[]).map((w) => (
               <option key={w} value={w}>
                 {WHEN_LABEL[w]}
@@ -267,7 +386,7 @@ export function FindPage() {
           </select>
         </label>
         <label className="check-row find-open">
-          <input type="checkbox" checked={openOnly} onChange={(e) => set("open", e.target.checked ? "1" : null)} /> Registration open only
+          <input type="checkbox" checked={openOnly} onChange={(e) => set({ open: e.target.checked ? "1" : null })} /> Registration open only
         </label>
       </form>
 
@@ -277,14 +396,7 @@ export function FindPage() {
         </p>
       )}
 
-      <div className="find-results-head">
-        <h2 aria-live="polite">{events && summaries ? `${results.length} ${results.length === 1 ? "tournament" : "tournaments"}` : "Finding tournaments…"}</h2>
-        {filtersOn && (
-          <button type="button" className="btn small ghost" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
-            Clear filters
-          </button>
-        )}
-      </div>
+      <ResultsHead type="tournaments" filtersOn={filtersOn} title={events && summaries ? `${results.length} ${results.length === 1 ? "tournament" : "tournaments"}` : "Finding tournaments…"} />
       {!events || !summaries ? (
         !error && <Loading label="Finding tournaments…" />
       ) : !results.length ? (
@@ -311,6 +423,6 @@ export function FindPage() {
           </ul>
         </section>
       )}
-    </section>
+    </>
   );
 }

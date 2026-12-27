@@ -63,7 +63,7 @@ type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const where = (l: Pick<LeagueSummary, "venue" | "city" | "state">) => [l.venue, [l.city, l.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
 
-function LeagueCard({ l }: { l: LeagueSummary }) {
+export function LeagueCard({ l }: { l: LeagueSummary }) {
   return (
     <li>
       <Link to={`/leagues/${encodeURIComponent(l.id)}`} className="card league-card">
@@ -84,7 +84,7 @@ function LeagueCard({ l }: { l: LeagueSummary }) {
 }
 
 /** A league in season, for everyone: shows activity, never who's playing. */
-function ActiveCard({ a }: { a: ActiveLeague }) {
+export function ActiveCard({ a }: { a: ActiveLeague }) {
   const body = (
     <>
       <span className="row gap league-card-title">
@@ -105,7 +105,7 @@ function ActiveCard({ a }: { a: ActiveLeague }) {
   return <li>{a.id ? <Link to={`/leagues/${encodeURIComponent(a.id)}`} className="card league-card">{body}</Link> : <div className="card league-card static">{body}</div>}</li>;
 }
 
-/** Under My tournaments: the leagues you play in or run. */
+/** Under My events: the leagues you play in or run. */
 export function MyLeagues() {
   const { user } = useSession();
   const [mine, setMine] = useState<LeagueSummary[] | null>(null);
@@ -123,8 +123,8 @@ export function MyLeagues() {
         <h2 id="my-leagues" className="section-title">
           My leagues {mine && mine.length > 0 && <span className="muted section-count">{mine.length}</span>}
         </h2>
-        <Link className="btn small" to="/leagues">
-          All leagues
+        <Link className="btn small" to="/find?type=leagues">
+          Find leagues
         </Link>
       </div>
       {failed ? (
@@ -146,55 +146,7 @@ export function MyLeagues() {
   );
 }
 
-type ListRes = { mine: LeagueSummary[]; active: ActiveLeague[]; canCreate: boolean };
-
-export function LeaguesPage() {
-  const { user } = useSession();
-  const [data, setData] = useState<ListRes | null>(null);
-  useEffect(() => {
-    api<Res<ListRes>>("GET", "/api/leagues").then(({ data }) => data.ok && setData(data));
-  }, [user?.id]);
-  if (!data) return <Loading label="Finding leagues…" />;
-  return (
-    <section>
-      <div className="page-head">
-        <h1>Leagues</h1>
-        {data.canCreate && (
-          <Link className="btn primary" to="/leagues/new">
-            New league
-          </Link>
-        )}
-      </div>
-      <p className="muted">
-        Weekly leagues: show up, get new partners every round, and climb the season standings. Leagues are private: the organizer shares an invite link with
-        their players.
-      </p>
-      <h2>Your leagues</h2>
-      {data.mine.length > 0 ? (
-        <ul className="league-list">
-          {data.mine.map((l) => (
-            <LeagueCard key={l.id} l={l} />
-          ))}
-        </ul>
-      ) : (
-        <div className="card league-empty">
-          <strong>Not in a league yet?</strong>
-          <p className="muted small">Ask your league's organizer for its invite link. Open it and tap Join; the league shows up here.</p>
-        </div>
-      )}
-      <h2>Happening now</h2>
-      {data.active.length ? (
-        <ul className="league-list">
-          {data.active.map((a, i) => (
-            <ActiveCard key={a.id ?? `${a.name}-${i}`} a={a} />
-          ))}
-        </ul>
-      ) : (
-        <p className="muted">No leagues are in season right now.</p>
-      )}
-    </section>
-  );
-}
+export type ListRes = { mine: LeagueSummary[]; active: ActiveLeague[]; canCreate: boolean };
 
 const nextTuesday = () => {
   const d = new Date();
@@ -693,7 +645,7 @@ export function LeagueJoinPage() {
         <div className="card">
           <h1>Invite link not working</h1>
           <p className="muted">{error}</p>
-          <Link className="btn small ghost" to="/leagues">See your leagues</Link>
+          <Link className="btn small ghost" to="/tournaments">See your leagues</Link>
         </div>
       </section>
     );
@@ -846,7 +798,7 @@ export function LeaguePage() {
         <div className="card">
           <h1>Private league</h1>
           <p className="muted">{error}</p>
-          <Link className="btn small ghost" to="/leagues">‹ Your leagues</Link>
+          <Link className="btn small ghost" to="/tournaments">‹ My events</Link>
         </div>
       </section>
     );
@@ -856,7 +808,7 @@ export function LeaguePage() {
   return (
     <section>
       <p className="small">
-        <Link className="btn small ghost" to="/leagues">‹ All leagues</Link>
+        <Link className="btn small ghost" to="/tournaments">‹ My events</Link>
       </p>
       {welcome && l.joined && (
         <div className="card league-welcome" role="status">
@@ -921,7 +873,7 @@ export function LeaguePage() {
                     ? `You left ${l.name}, but the refund didn't go through. Ask the organizer to refund you.`
                     : `You left ${l.name}${data.refundedCents ? `. ${formatMoney(data.refundedCents)} refunded` : ""}`,
                 );
-                navigate("/leagues", { replace: true });
+                navigate("/tournaments", { replace: true });
               }}
             >
               Leave league
@@ -944,7 +896,7 @@ export function LeaguePage() {
             const { data } = await api<Res>("DELETE", base, {});
             if (!data.ok) return notify(data.error);
             notify(`Deleted ${l.name}`);
-            navigate("/leagues", { replace: true });
+            navigate("/tournaments", { replace: true });
           }}
           base={base}
         />

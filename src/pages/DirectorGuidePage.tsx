@@ -483,7 +483,7 @@ const FAQS: Faq[] = [
     q: "How do leagues work?",
     a: (
       <p>
-        Leagues (in the site menu) set up a weekly season: day and time, first session, number of weeks, courts, rounds per session and a player limit. Each session,
+        Leagues (on Find events, pick Leagues, then New league) set up a weekly season: day and time, first session, number of weeks, courts, rounds per session and a player limit. Each session,
         check in who showed up and Ordinal builds rotating-partner doubles rounds with fair sit-outs. Standings rank by games won, then point difference. Running
         a league is free. You can also charge players a season fee.
       </p>

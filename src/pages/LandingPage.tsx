@@ -260,7 +260,7 @@ export function LandingPage() {
                     Be a tournament director
                   </SiteLink>
                 )}
-                <SiteLink to={FIND} className={`btn lp-cta${canCreate ? " primary" : ""}`}>
+                <SiteLink to={`${FIND}?type=tournaments`} className={`btn lp-cta${canCreate ? " primary" : ""}`}>
                   Find a tournament
                 </SiteLink>
                 {canCreate && (
@@ -302,7 +302,7 @@ export function LandingPage() {
                 </li>
               ))}
             </ul>
-            <SiteLink to={FIND} className="btn primary">
+            <SiteLink to={`${FIND}?type=tournaments`} className="btn primary">
               Find your next tournament
             </SiteLink>
           </section>
@@ -390,7 +390,7 @@ export function LandingPage() {
           <Wordmark />
           <nav aria-label="Footer">
             <SiteLink to={FIND}>Find events</SiteLink>
-            <SiteLink to={APP}>My tournaments</SiteLink>
+            <SiteLink to={APP}>My events</SiteLink>
             <SiteLink to={HOST}>Host a tournament</SiteLink>
             <SiteLink to={DEMO}>Demo</SiteLink>
             <SiteLink to={signedIn ? "/account" : "/login"}>{signedIn ? "Account" : "Sign in"}</SiteLink>

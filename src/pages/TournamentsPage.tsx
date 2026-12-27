@@ -18,7 +18,7 @@ import { DeleteAccountCard } from "../ui/DeleteAccount";
 import { MyLeagues } from "./LeaguePages";
 import { MyRatingsCard, NameList } from "../ui/Ratings";
 
-// Site-wide pages: My tournaments (with your leagues under them), the tournament card (also used by Find events and club pages), and creating a new one.
+// Site-wide pages: My events (with your leagues under them), the tournament card (also used by Find events and club pages), and creating a new one.
 
 export function useTournaments() {
   const { user } = useSession();
@@ -186,7 +186,7 @@ export function TournamentCard({ t, timing, following, extra }: { t: TournamentS
 
 /**
  * Tournaments in titled groups: by default Active, Playing, Completed, Upcoming and
- * Past (a club's page); My tournaments passes its own.
+ * Past (a club's page); My events passes its own.
  */
 export function TournamentSections({
   list,
@@ -245,7 +245,7 @@ export function TournamentsPage() {
   return (
     <section>
       <div className="page-head">
-        <h1>My tournaments</h1>
+        <h1>My events</h1>
         <span className="row">
           <Link to="/find" className="btn small">
             Find events
@@ -262,7 +262,7 @@ export function TournamentsPage() {
         </span>
       </div>
       {error && <p className="note error" role="alert">{error}</p>}
-      {!list && !error && <Loading label="Finding your tournaments…" />}
+      {!list && !error && <Loading label="Finding your events…" />}
       {list && sections.length === 0 && (
         <div className="empty">
           <p>
@@ -270,7 +270,7 @@ export function TournamentsPage() {
             {!user && " Sign in to see the ones you're registered for."}
           </p>
           <p>
-            <Link to="/find" className="btn primary">
+            <Link to="/find?type=tournaments" className="btn primary">
               Find a tournament
             </Link>
           </p>
@@ -289,7 +289,7 @@ export function TournamentsPage() {
       {list && sections.length > 0 && (
         <p className="muted small">
           Following a player or bracket adds its tournament here on this device.{" "}
-          <Link className="btn small ghost" to="/find">
+          <Link className="btn small ghost" to="/find?type=tournaments">
             Find more tournaments
           </Link>
         </p>
