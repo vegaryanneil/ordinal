@@ -4,9 +4,10 @@ import { Link, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
 import type { AdminApplication, AdminUser, SiteRole } from "../shared/api";
 import { clubRoleNames } from "../shared/clubs";
+import { PHOTO_REASONS, PHOTO_RULES, photoUrl, type PhotoReason, type PhotoToReview } from "../shared/photos";
 import { ROLE_LABELS, SITE_ROLE_LABELS } from "../shared/permissions";
 
-// Site owner only: answer Tournament Director applications, and see every
+// Site owner only: answer Tournament Director applications, approve profile photos, and see every
 // account with its clubs and roles. Everyone else's roles are given inside a
 // club, on the club's page (owners can open any club's).
 
@@ -16,10 +17,10 @@ const SITE_ROLES: { value: string; label: string; help: string }[] = [
 ];
 
 export function AdminPage() {
-  const { user, siteRole, pendingApplications, refreshUser, notify } = useSession();
+  const { user, siteRole, pendingApplications, photosWaiting, refreshUser, notify } = useSession();
   // In the address, so a refresh or the Back button keeps your tab.
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "accounts" ? "accounts" : "applications";
+  const tab = params.get("tab") === "accounts" ? "accounts" : params.get("tab") === "photos" ? "photos" : "applications";
   const [waiting, setWaiting] = useState<number | null>(null); // from the open list, which is newer than the session's count
   const [q, setQ] = useState("");
   const [users, setUsers] = useState<AdminUser[] | null>(null);
@@ -114,14 +115,112 @@ export function AdminPage() {
         <h1>Users and roles</h1>
       </div>
       <div className="tabs sub" role="tablist" aria-label="Users and roles">
-        {(["applications", "accounts"] as const).map((k) => (
+        {(["applications", "photos", "accounts"] as const).map((k) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => setParams({ tab: k }, { replace: true })}>
-            {k === "accounts" ? "Accounts" : `Applications (${waiting ?? pendingApplications})`}
+            {k === "accounts" ? "Accounts" : k === "photos" ? `Photos (${photosWaiting})` : `Applications (${waiting ?? pendingApplications})`}
           </button>
         ))}
       </div>
-      {tab === "applications" ? <Applications onLoaded={setWaiting} onAnswered={() => load(q)} /> : accounts}
+      {tab === "applications" ? <Applications onLoaded={setWaiting} onAnswered={() => load(q)} /> : tab === "photos" ? <Photos /> : accounts}
     </section>
+  );
+}
+
+/** Profile photos to approve, and ones people reported. */
+function Photos() {
+  const { refreshUser, notify } = useSession();
+  const [list, setList] = useState<PhotoToReview[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  type Res = { ok: true; photos: PhotoToReview[] } | { ok: false; error: string };
+  const load = useCallback(
+    () =>
+      api<Res>("GET", "/api/admin/photos").then(
+        ({ data }) => (data.ok ? setList(data.photos) : setError(data.error)),
+        () => setError("Can't reach the server."),
+      ),
+    [],
+  );
+  useEffect(() => void load(), [load]);
+  const answer = async (p: PhotoToReview, body: { approve: boolean; reason?: PhotoReason }) => {
+    const { data } = await api<Res>("POST", `/api/admin/photos/${encodeURIComponent(p.id)}`, body);
+    if (!data.ok) {
+      setError(data.error);
+      return load();
+    }
+    setError(null);
+    setList(data.photos);
+    heading.current?.focus();
+    notify(body.approve ? `${p.user.name}'s photo ${p.kind === "new" ? "is showing now" : "stays up"}` : `${p.user.name}'s photo was turned down`);
+    await refreshUser();
+  };
+  return (
+    <>
+      <h2 className="visually-hidden" ref={heading} tabIndex={-1}>
+        Profile photos
+      </h2>
+      <p className="muted small">New photos show to nobody else until you approve them. Reported photos are showing now, so they come first.</p>
+      <ul className="small photo-rules">
+        {PHOTO_RULES.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+      <p className="note small">
+        If a photo sexualizes a child, don&apos;t turn it down, save it or share it. Report it first at{" "}
+        <a href="https://report.cybertip.org" target="_blank" rel="noreferrer">
+          report.cybertip.org
+        </a>
+        .
+      </p>
+      {error && <p className="note error" role="alert">{error}</p>}
+      {!list && !error && <Loading inline label="Loading photos…" />}
+      {list?.length === 0 && <p className="muted">No photos to review.</p>}
+      {list && list.length > 0 && (
+        <ul className="photo-review">
+          {list.map((p) => (
+            <PhotoReview key={p.id} p={p} onAnswer={(body) => answer(p, body)} />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function PhotoReview({ p, onAnswer }: { p: PhotoToReview; onAnswer: (body: { approve: boolean; reason?: PhotoReason }) => Promise<void> }) {
+  const [reason, setReason] = useState<PhotoReason | "">("");
+  const [busy, setBusy] = useState(false);
+  const go = async (body: { approve: boolean; reason?: PhotoReason }) => {
+    setBusy(true);
+    await onAnswer(body);
+    setBusy(false);
+  };
+  return (
+    <li className="card">
+      <img src={photoUrl(p.id)} alt={`Photo from ${p.user.name}`} width={220} height={220} />
+      <strong>
+        <Link to={`/u/${encodeURIComponent(p.user.id)}`}>{p.user.name}</Link>
+      </strong>
+      {p.kind === "reported" && <span className="small">Reported: {p.reports.map((r) => `${PHOTO_REASONS[r.reason]} (${r.count})`).join(", ")}</span>}
+      <button type="button" className="btn primary" disabled={busy} onClick={() => go({ approve: true })}>
+        {p.kind === "new" ? "Approve" : "Keep it up"}
+      </button>
+      <label className="small">
+        Or turn it down because
+        <select value={reason} onChange={(e) => setReason(e.target.value as PhotoReason)}>
+          <option value="" disabled>
+            Choose a reason
+          </option>
+          {Object.entries(PHOTO_REASONS).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="button" className="btn" disabled={busy || !reason} onClick={() => reason && go({ approve: false, reason })}>
+        {p.kind === "new" ? "Turn down" : "Take it down"}
+      </button>
+    </li>
   );
 }
 

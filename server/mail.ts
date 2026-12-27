@@ -177,6 +177,16 @@ export const emails = {
       footer: "You get this because you're a site owner on Ordinal.",
     }),
 
+  photosWaiting: (to: string, a: { url: string }) =>
+    layout({
+      to,
+      subject: "A profile photo needs your OK on Ordinal",
+      heading: "Photos to review",
+      lines: ["A player's profile photo is waiting for you. Nobody else can see a new photo until you approve it.", "You'll get one email like this each time the list goes from empty to not empty."],
+      button: { label: "Review photos", url: a.url },
+      footer: "You get this because you're a site owner on Ordinal.",
+    }),
+
   applicationAnswer: (to: string, a: { name: string; club: string; approved: boolean; note: string; url: string }) =>
     layout({
       to,

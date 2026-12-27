@@ -205,10 +205,10 @@ export function TermsPage() {
 
       <S id="content" title="10. Your content">
         <p>
-          You still own what you add, like flyers, logos, sponsor images, names and descriptions. You give us permission to store, copy, show and adjust it
+          You still own what you add, like flyers, logos, sponsor images, profile photos, names and descriptions. You give us permission to store, copy, show and adjust it
           (for example, resizing a flyer) to run and promote Ordinal and your events. We don&apos;t pay for this permission, it isn&apos;t only ours, and it
           covers the whole world. (Legally, this is a non-exclusive, worldwide, royalty-free license.) It ends when you delete the content, except for backup
-          copies and results already shown in public. Only add things you have the right to use. We may remove anything that breaks these terms or the law.
+          copies and results already shown in public. Only add things you have the right to use. We check profile photos before they show, and we may turn down or remove anything that breaks these terms or the law.
         </p>
       </S>
 
@@ -329,7 +329,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Profile:</strong> your date of birth, if you add it, to check age limits. Your gender, if you add it, to point you to men&apos;s,
-            women&apos;s and mixed divisions. Your DUPR ID and DUPR ratings, if you add them.
+            women&apos;s and mixed divisions. Your DUPR ID and DUPR ratings, if you add them. A profile photo, if you add one. We remove location and
+            camera details from it.
           </li>
           <li>
             <strong>Mobile number:</strong> when you give it: at sign-up, on your Account page, or when you sign up for an event (events need one, so the
@@ -390,7 +391,8 @@ export function PrivacyPage() {
           <li>
             <strong>Anyone using Ordinal, including guests:</strong> events, brackets, schedules and scores. Also standings, and players&apos; names and
             ratings. They can see your profile too, with your results from all your events. If you make it private, it shows them only your first name, last
-            initial and current rating.
+            initial and current rating. A profile photo shows on your profile once we approve it, unless your profile is private. The people who run Ordinal look
+            at each new photo, and at photos someone reports.
           </li>
           <li>
             <strong>Organizers and their staff, for their own events:</strong> your sign-up. That includes your name, email, partner, whether you&apos;ve paid,

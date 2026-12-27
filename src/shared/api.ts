@@ -79,6 +79,8 @@ export interface Me {
   club?: ClubBrand | null;
   /** Site owners only: Tournament Director applications waiting for an answer. */
   pendingApplications?: number;
+  /** Site owners only: profile photos to approve or that were reported. */
+  photosWaiting?: number;
   /** How this site sends email: "resend" (real), "outbox" (test inbox at /dev/mail) or null (off). */
   mail?: "resend" | "outbox" | null;
   /** Can this site send texts? If not, sign-up doesn't ask people to agree to them. */
@@ -719,6 +721,10 @@ export interface PlayerProfile {
   tournaments: ProfileTournament[];
   achievements: import("./achievements").Achievement[];
   clubs: ClubBrand[];
+  /** Their approved photo (see photos.ts). */
+  photoId: string | null;
+  /** Only on your own profile. */
+  myPhoto?: import("./photos").MyPhoto;
 }
 
 // ---- Event finder and club follows ----

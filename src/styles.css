@@ -3508,6 +3508,186 @@ html[data-contrast="high"] .lp-final :focus-visible {
   font-size: 1.7rem;
   font-weight: 700;
 }
+/* A profile picture in its ORS border (src/ui/OrsBorder.tsx). The photo is 62/140 of the drawing. */
+.ors-border {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: min(248px, 100%);
+  aspect-ratio: 1;
+}
+.ors-border-md {
+  width: min(196px, 100%);
+}
+.ors-border-none {
+  width: 96px;
+}
+.ors-border > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ors-border > .profile-avatar {
+  position: relative;
+  width: 44.6%;
+  height: 44.6%;
+  object-fit: cover;
+}
+.ors-border-none > .profile-avatar {
+  width: 100%;
+  height: 100%;
+}
+.ors-border-md > .profile-avatar {
+  font-size: 1.25rem;
+}
+.ors-border-metal {
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
+}
+/* All of it is over in under five seconds. */
+.ors-border-spin {
+  animation: ors-border-spin 4.6s cubic-bezier(0.77, 0, 0.175, 1);
+}
+.ors-border-pulse {
+  animation: ors-border-pulse 1.5s ease-in-out 3;
+}
+/* On top of the photo, so it must not block clicks. */
+.ors-border-magic {
+  pointer-events: none;
+  animation: ors-border-magic 1.5s ease-in-out 3;
+}
+@keyframes ors-border-spin {
+  from {
+    transform: rotate(-180deg);
+  }
+}
+@keyframes ors-border-pulse {
+  50% {
+    opacity: 0.5;
+    transform: scale(0.94);
+  }
+}
+@keyframes ors-border-magic {
+  50% {
+    opacity: 0.35;
+  }
+}
+.tier-pill {
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #fff;
+  background: #475569;
+}
+.tier-2 {
+  background: #3f6212;
+}
+.tier-3 {
+  background: #1d4ed8;
+}
+.tier-4 {
+  background: #7e22ce;
+}
+.tier-5 {
+  background: #b91c1c;
+}
+.tier-6 {
+  background: #155e75;
+}
+.tier-7 {
+  background: linear-gradient(90deg, #be185d, #6d28d9);
+}
+.tier-8 {
+  background: linear-gradient(90deg, #92400e, #a21caf, #1d4ed8);
+}
+.border-ladder {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .border-ladder {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.border-ladder li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 18px 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.border-ladder li.mine {
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+}
+.photo-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin: 8px 0;
+}
+.photo-sliders {
+  flex: 1 1 14rem;
+  display: grid;
+  gap: 10px;
+}
+.photo-sliders span {
+  display: block;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.photo-sliders input {
+  width: 100%;
+  min-height: 28px;
+  accent-color: var(--accent);
+}
+.photo-rules {
+  margin: 4px 0 10px;
+  padding-left: 1.2em;
+}
+.photo-report {
+  margin-top: 10px;
+}
+.photo-report summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding: 4px 0;
+}
+.photo-review {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 252px), 1fr));
+  gap: 12px;
+}
+.photo-review li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.photo-review img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.photo-review select {
+  width: 100%;
+  margin-top: 4px;
+}
 .profile-hero-main {
   flex: 1 1 16rem;
   min-width: 0;
@@ -6181,6 +6361,9 @@ a.event-row,
   }
   .loading-ring,
   .loading-ball,
+  .ors-border-spin,
+  .ors-border-pulse,
+  .ors-border-magic,
   .lp-live-dot {
     animation: none;
   }

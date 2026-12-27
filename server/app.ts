@@ -60,7 +60,9 @@ import { accountsInTournament, ratingHistoryForUser, ratingsForTournament, ratin
 import type { PaymentProvider } from "./payments";
 import type { PushService } from "./push";
 import { addStandardDivisions, expireHolds, setBirthDate, setGender, signupAlerts, signupSnapshot } from "./registration";
-import { mountMedia } from "./media";
+import { mountMedia, rawBody } from "./media";
+import { decidePhoto, dismissRejected, photoFor, photosToReview, photosWaiting, removePhotos, reportPhoto, uploadPhoto } from "./photos";
+import { MAX_PHOTO_BYTES } from "../src/shared/photos";
 import { mountLeagues } from "./leagues";
 import { mountRegistration, mountStripeWebhook, sendReceipt } from "./registrationRoutes";
 import { sendOffers } from "./waitlistOffers";
@@ -414,7 +416,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   // cross-site without a CORS preflight), and if the browser sends an Origin
   // it must be this site. File uploads are sent as the file's own type, which
   // forms can't send cross-site either.
-  const UPLOAD_PATH = /^\/api\/tournaments\/[^/]+\/(flyer|logos)$/;
+  const UPLOAD_PATH = /^\/api\/tournaments\/[^/]+\/(flyer|logos)$|^\/api\/profiles\/me\/photo$/;
   const UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf", "application/octet-stream"];
   app.use((req, res, next) => {
     if (req.method === "GET" || req.method === "HEAD") return next();
@@ -443,7 +445,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     club: tid ? clubForTournament(db, tid) : null,
     mail: mail?.name ?? null,
     texts: !!sms,
-    ...(siteRoleOf(db, req.user?.id) === "owner" ? { pendingApplications: pendingCount(db) } : {}),
+    ...(siteRoleOf(db, req.user?.id) === "owner" ? { pendingApplications: pendingCount(db), photosWaiting: photosWaiting(db) } : {}),
   });
 
   const sendVerifyEmail = (req: Request, user: PublicUser) => {
@@ -1087,6 +1089,67 @@ export function createApp(db: DB, opts: AppOptions = {}) {
       return { profile: buildProfile(db, u.id, u.id) };
     }),
   );
+  // ---- Profile photos: nobody else sees one until a site owner approves it ----
+  const photoUploads = new AttemptLimiter(10, 60 * 60_000);
+  const photoReports = new AttemptLimiter(20, 60 * 60_000);
+  /** Emails the owners when the list to review goes from empty to not. */
+  const andTellOwners = (req: Request, change: () => void) => {
+    const before = photosWaiting(db);
+    change();
+    if (mail && !before && photosWaiting(db)) for (const to of ownerAddresses(db)) sendQuietly(mail, emails.photosWaiting(to, { url: `${baseUrl(req)}/admin?tab=photos` }));
+  };
+  app.put(
+    "/api/profiles/me/photo",
+    (req: Req, res, next) => (req.user ? next() : void res.status(401).json({ ok: false, error: "Sign in first." })),
+    rawBody(MAX_PHOTO_BYTES, "photo"),
+    signedIn((req, u) => {
+      if (!photoUploads.allow(u.id)) throw new HttpError(429, "Too many photos. Try again in an hour.");
+      andTellOwners(req, () => uploadPhoto(db, u.id, req.body));
+      return { profile: buildProfile(db, u.id, u.id) };
+    }),
+  );
+  app.delete(
+    "/api/profiles/me/photo",
+    signedIn((req, u) => {
+      if (req.body?.dismiss === true) dismissRejected(db, u.id);
+      else removePhotos(db, u.id);
+      return { profile: buildProfile(db, u.id, u.id) };
+    }),
+  );
+  app.get("/api/photos/:id", (req: Req, res) => {
+    try {
+      const bytes = photoFor(db, String(req.params.id), { id: req.user?.id, owner: siteRoleOf(db, req.user?.id) === "owner" });
+      // Never kept by browsers, so a photo that's taken down is gone everywhere at once.
+      res.setHeader("Content-Type", "image/jpeg");
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+      res.end(bytes);
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+  app.post(
+    "/api/photos/:id/report",
+    signedIn((req, u) => {
+      if (!photoReports.allow(u.id)) throw new HttpError(429, "Too many reports. Try again in an hour.");
+      andTellOwners(req, () => reportPhoto(db, String(req.params.id), u.id, req.body?.reason));
+      return {};
+    }),
+  );
+  app.get("/api/admin/photos", (req: Req, res) => {
+    if (!ownerOnly(req, res)) return;
+    res.json({ ok: true, photos: photosToReview(db) });
+  });
+  app.post("/api/admin/photos/:id", (req: Req, res) => {
+    if (!ownerOnly(req, res)) return;
+    try {
+      const userId = decidePhoto(db, String(req.params.id), req.user!.id, req.body);
+      audit(db, "", req.user!.id, { type: "decidePhoto", userId, approve: req.body.approve, reason: req.body.approve ? null : req.body.reason }, null);
+      res.json({ ok: true, photos: photosToReview(db) });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
   app.get("/api/tournaments/:tid/players/:playerId/profile", (req: Req, res) => {
     res.json({ ok: true, ...profileForPlayer(db, tidOf(req), String(req.params.playerId), req.user?.id) });
   });

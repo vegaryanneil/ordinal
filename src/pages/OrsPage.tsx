@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PLACEMENT_MATCHES } from "../shared/ors";
 import { Link } from "../nav";
 import { api } from "../session";
-import type { OrsHistoryEntry, OrsHistoryPage, RatingKind } from "../shared/api";
+import type { OrsHistoryEntry, OrsHistoryPage, PlayerProfile, RatingKind } from "../shared/api";
+import { BorderLadder } from "../ui/BorderLadder";
 import { HelpTip } from "../ui/HelpTip";
 import { Loading } from "../ui/Loading";
 import { OrsTimingHelp } from "../ui/OrsTimingHelp";
@@ -36,6 +37,10 @@ export function OrsPage() {
   const [data, setData] = useState<OrsHistoryPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [year, setYear] = useState<number | null>(null);
+  const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  useEffect(() => {
+    api<{ ok: true; profile: PlayerProfile } | { ok: false }>("GET", "/api/profiles/me").then(({ data: d }) => d.ok && setProfile(d.profile), () => {});
+  }, []);
 
   useEffect(() => {
     setData(null);
@@ -101,6 +106,8 @@ export function OrsPage() {
       )}
       {!data && !error && <Loading />}
       {data && year !== null && <OrsBody data={data} year={year} inYear={inYear} />}
+
+      {profile && <BorderLadder profile={profile} />}
 
       <div className="card ors-page-explainer">
         <OrsExplainer />

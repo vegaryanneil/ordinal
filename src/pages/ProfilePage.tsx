@@ -5,9 +5,11 @@ import { Link, useLocation, useParams } from "../nav";
 import { api, useSession } from "../session";
 import type { Achievement, AchievementGroup } from "../shared/achievements";
 import type { HiddenProfile, PlayerProfile, ProfileTournament } from "../shared/api";
-import { clubInitials } from "../shared/clubs";
+import { bestRating, tierFor, type Tier } from "../shared/tiers";
 import { formatDateRange } from "../shared/dates";
+import { ProfilePicture } from "../ui/OrsBorder";
 import { PersonLinks } from "../ui/PlayerLink";
+import { PhotoCard, ReportPhoto } from "../ui/ProfilePhoto";
 import { CurrentRating, PlayerRatingBadges } from "../ui/Ratings";
 import { ClubChip } from "./ClubPages";
 
@@ -215,7 +217,7 @@ function PrivacyCard({ profile, onChange }: { profile: PlayerProfile; onChange: 
     <section className="card profile-section" aria-labelledby="privacy-title">
       <h2 id="privacy-title">Who can see this page</h2>
       <p className="muted small">Your name links here wherever you play. If you turn this off, other people see only your first name, last initial and current ORS here, not your
-        games, rating changes, medals or tournaments. Tournaments still show your name, ORS and scores. Leagues still show your name and scores. Your email, birth date and phone never appear here.</p>
+        photo, games, rating changes, medals or tournaments. Tournaments still show your name, ORS and scores. Leagues still show your name and scores. Your email, birth date and phone never appear here.</p>
       <label className="check-row">
         <input
           type="checkbox"
@@ -257,21 +259,23 @@ function PrivacyCard({ profile, onChange }: { profile: PlayerProfile; onChange: 
   );
 }
 
+const TierPill = ({ tier }: { tier: Tier | null }) => (tier ? <span className={`tier-pill tier-${tier.level}`}>{tier.name}</span> : null);
+
 /** Someone else's private profile: who it is and their current ratings, nothing they've played. */
 function PrivateProfile({ profile }: { profile: HiddenProfile }) {
+  const tier = tierFor(bestRating(profile.ratings));
   const rated = (["doubles", "singles"] as const).flatMap((kind) => (profile.ratings[kind] ? [{ kind, tag: profile.ratings[kind] }] : []));
   return (
     <section className="profile">
       <header className="profile-hero">
-        <span className="profile-avatar" aria-hidden>
-          {clubInitials(profile.name)}
-        </span>
+        <ProfilePicture name={profile.name} tier={tier} />
         <div className="profile-hero-main">
           <h1>{profile.name}</h1>
           <p className="muted">
             <span aria-hidden>🔒 </span>This profile is private. Match history and rating changes are hidden.
           </p>
           <div className="profile-hero-badges">
+            <TierPill tier={tier} />
             {rated.length ? rated.map(({ kind, tag }) => <CurrentRating key={kind} kind={kind} tag={tag} />) : <span className="muted small">Not rated yet</span>}
           </div>
         </div>
@@ -310,6 +314,7 @@ export function ProfilePage() {
     };
   }, [id, user]);
 
+  const [photoOpen, setPhotoOpen] = useState(false);
   const winPct = useMemo(() => (profile && profile.stats.matches ? Math.round((profile.stats.wins / profile.stats.matches) * 100) : null), [profile]);
 
   useTitle(hidden?.id === id ? hidden.name : profile && (id === "me" ? profile.isMe : profile.id === id) ? profile.name : null);
@@ -327,13 +332,14 @@ export function ProfilePage() {
     );
   if (hidden) return <PrivateProfile profile={hidden} />;
   if (!profile) return <Loading />;
+  const tier = tierFor(bestRating(profile.ratings));
+  // A photo waiting, or turned down: its card stays open.
+  const photoNews = !!(profile.myPhoto?.pendingId || profile.myPhoto?.rejected);
 
   return (
     <section className="profile">
       <header className="profile-hero">
-        <span className="profile-avatar" aria-hidden>
-          {clubInitials(profile.name)}
-        </span>
+        <ProfilePicture name={profile.name} photoId={profile.photoId} tier={tier} />
         <div className="profile-hero-main">
           <h1>{profile.name}</h1>
           <p className="muted small">
@@ -341,9 +347,11 @@ export function ProfilePage() {
             {profile.isMe && !profile.isPublic ? " · Private: other people see only your short name and current ORS" : ""}
           </p>
           <div className="profile-hero-badges">
+            <TierPill tier={tier} />
             <MedalCounts medals={profile.medals} always />
             <PlayerRatingBadges ratings={profile.ratings} />
           </div>
+          {!profile.isMe && user && profile.photoId && <ReportPhoto key={profile.photoId} photoId={profile.photoId} />}
         </div>
         {!profile.isMe && matchesPath && (
           <div className="row wrap profile-hero-action">
@@ -357,8 +365,13 @@ export function ProfilePage() {
             <Link to="/find?type=tournaments" className="btn primary small">
               Find a tournament
             </Link>
+            {!photoNews && (
+              <button type="button" className="btn small" aria-expanded={photoOpen} onClick={() => setPhotoOpen((v) => !v)}>
+                {profile.photoId ? "Change photo" : "Add a photo"}
+              </button>
+            )}
             <Link to="/ratings" className="btn small">
-              Your ORS
+              Your ORS and borders
             </Link>
             <Link to={accountPath} className="btn small">
               Account settings
@@ -366,6 +379,8 @@ export function ProfilePage() {
           </div>
         )}
       </header>
+
+      {profile.isMe && (photoOpen || photoNews) && <PhotoCard profile={profile} tier={tier} onChange={setProfile} />}
 
       <dl className="profile-stats">
         <div>

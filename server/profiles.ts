@@ -6,6 +6,7 @@ import { shortNames } from "../src/shared/names";
 import { clubForTournament } from "./clubs";
 import type { DB } from "./db";
 import { followedClubs } from "./discovery";
+import { approvedPhoto, myPhoto } from "./photos";
 import { accountsInTournament, ratingsForUser, ratingTags } from "./ratings";
 import { HttpError, linkedPlayerId, loadTournament } from "./tournaments";
 
@@ -146,6 +147,8 @@ export function buildProfile(db: DB, userId: string, viewerId: string | undefine
     achievements: achievementsFor(facts),
     // Which clubs someone follows is theirs to know.
     clubs: isMe ? followedClubs(db, userId) : [],
+    photoId: approvedPhoto(db, userId),
+    ...(isMe ? { myPhoto: myPhoto(db, userId) } : {}),
   };
 }
 

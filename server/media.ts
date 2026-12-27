@@ -172,7 +172,7 @@ export function getFile(db: DB, id: string): { mime: string; bytes: Uint8Array; 
 type Req = Request & { user?: PublicUser | null };
 
 /** Raw request body up to `limit` bytes; anything bigger gets a friendly 413. */
-const rawBody = (limit: number, what: string) => {
+export const rawBody = (limit: number, what: string) => {
   const parse = express.raw({ type: () => true, limit });
   return (req: Request, res: Response, next: NextFunction) =>
     parse(req, res, (err?: unknown) => {

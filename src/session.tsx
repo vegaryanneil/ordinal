@@ -56,6 +56,8 @@ interface Session {
   clubs: MyClub[];
   /** Site owners: Tournament Director applications waiting for an answer. */
   pendingApplications: number;
+  /** Site owners: profile photos to approve or that were reported. */
+  photosWaiting: number;
   /** May create tournaments: a Tournament Director of a club (or an account with the old site-wide role). */
   canCreate: boolean;
   /** How the site sends email (null = off). */
@@ -87,6 +89,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [mail, setMail] = useState<Me["mail"]>(null);
   const [texts, setTexts] = useState(false);
   const [pendingApplications, setPendingApplications] = useState(0);
+  const [photosWaiting, setPhotosWaiting] = useState(0);
   const [clubs, setClubs] = useState<MyClub[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
@@ -116,6 +119,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setMail(data?.mail ?? null);
       setTexts(!!data?.texts);
       setPendingApplications(data?.pendingApplications ?? 0);
+      setPhotosWaiting(data?.photosWaiting ?? 0);
       setClubs(data?.clubs ?? []);
     } catch {
       setUser(null);
@@ -167,7 +171,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const canCreate = canCreateTournaments(siteRole) || clubs.some((c) => c.roles.includes("director"));
-  return <Ctx.Provider value={{ user, siteRole, pendingApplications, runsEvents, clubs, canCreate, mail, texts, login, signup, logout, guest, continueAsGuest, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, siteRole, pendingApplications, photosWaiting, runsEvents, clubs, canCreate, mail, texts, login, signup, logout, guest, continueAsGuest, refreshUser, toasts, notify, dismissToast }}>{children}</Ctx.Provider>;
 }
 
 export function useSession(): Session {

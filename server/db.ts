@@ -478,6 +478,26 @@ function migrate(db: DB) {
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS uploads_tournament ON uploads(tournament_id, kind);
+    -- Profile photos (server/photos.ts): square JPEGs, 500 KB at most. At most one
+    -- approved and one other (waiting, or turned down with its image erased) each.
+    CREATE TABLE IF NOT EXISTS profile_photos (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      bytes BLOB NOT NULL,
+      status TEXT NOT NULL,                          -- pending | approved | rejected
+      reason TEXT,                                   -- why it was turned down
+      created_at INTEGER NOT NULL,
+      decided_by TEXT,
+      decided_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS profile_photos_user ON profile_photos(user_id, status);
+    CREATE TABLE IF NOT EXISTS photo_reports (
+      photo_id TEXT NOT NULL REFERENCES profile_photos(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (photo_id, user_id)
+    );
   `);
   if (!cols("users").has("birth_date")) db.exec("ALTER TABLE users ADD COLUMN birth_date TEXT"); // YYYY-MM-DD, self-reported
   if (!cols("users").has("terms_version")) {

@@ -335,7 +335,8 @@ function SiteMenu({ owner, guide, applications }: { owner: boolean; guide: boole
 
 /** Header for pages that aren't inside one tournament. */
 function SiteLayout() {
-  const { user, siteRole, runsEvents, pendingApplications } = useSession();
+  const { user, siteRole, runsEvents, pendingApplications, photosWaiting } = useSession();
+  const toAnswer = pendingApplications + photosWaiting;
   const location = useRRLocation();
   return (
     <div className="app">
@@ -359,7 +360,7 @@ function SiteLayout() {
               )}
               {siteRole === "owner" && (
                 <SiteLink to="/admin" className="btn small ghost">
-                  Users &amp; roles{pendingApplications > 0 && ` (${pendingApplications} new)`}
+                  Users &amp; roles{toAnswer > 0 && ` (${toAnswer} new)`}
                 </SiteLink>
               )}
             </nav>
@@ -373,7 +374,7 @@ function SiteLayout() {
                 Sign in
               </SiteLink>
             ) : null}
-            <SiteMenu owner={siteRole === "owner"} guide={!!user && runsEvents} applications={pendingApplications} />
+            <SiteMenu owner={siteRole === "owner"} guide={!!user && runsEvents} applications={toAnswer} />
           </div>
         </div>
       </header>
