@@ -1,3 +1,4 @@
+import { DELETED_NAME } from "../src/shared/names";
 import { refundsOpen } from "./leagueFees";
 import { leagueFeePaid } from "./leagueOrders";
 import { stateTimeZone } from "../src/shared/address";
@@ -24,7 +25,6 @@ import { HttpError, loadTournament } from "./tournaments";
 // other people: tournaments, clubs and leagues they run alone, and upcoming
 // registrations (withdrawing settles refunds the normal way).
 
-const DELETED_NAME = "Deleted account";
 const deletedEmail = (userId: string) => `deleted-${userId}@deleted.invalid`;
 
 /** What has to happen before this account can be deleted (empty = it can be deleted now). */

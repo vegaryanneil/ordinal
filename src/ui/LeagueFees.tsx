@@ -11,7 +11,7 @@ import { formatMoney, SERVICE_FEE_CENTS } from "../shared/api";
 type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const refundRule = (l: LeagueDetail) =>
-  l.fee.refundOnLeave ? "Leave before the first night starts and you get it all back." : "The season has started, so refunds are up to the organizer.";
+  l.fee.refundOnLeave ? "Leave before the first session starts and you get it all back." : "The season has started, so refunds are up to the organizer.";
 
 /** The signed-in player's own fee. */
 export function MyLeagueFee({ l, base, reload }: { l: LeagueDetail; base: string; reload: () => Promise<unknown> }) {
@@ -96,7 +96,7 @@ export function LeagueFeeTotals({ l, act }: { l: LeagueDetail; act: FeeAction })
             <li>Players join first, then pay online or pay you. Tap &ldquo;Mark paid&rdquo; when you take the money yourself.</li>
             <li>Unpaid players can still be checked in. That&apos;s your call.</li>
             <li>&ldquo;Waive&rdquo; lets a player in free.</li>
-            <li>Leaving before the first night starts refunds the fee. After that, you decide.</li>
+            <li>Leaving before the first session starts refunds the fee. After that, you decide.</li>
             <li>Players who pay online also pay Ordinal&apos;s {formatMoney(SERVICE_FEE_CENTS)} service fee, once per season. Stripe&apos;s card fee comes out of the club&apos;s share.</li>
             <li>For money you took yourself, a refund only updates the record. Hand the money back in person.</li>
           </ul>

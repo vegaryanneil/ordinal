@@ -1,4 +1,5 @@
-// Weekly league nights. A league is a season of nights (say, 8 Tuesdays).
+// Weekly leagues. A league is a season of sessions (say, 8 Tuesdays), at any
+// time of day. The code calls a session a "night"; people never see that word.
 // Each night the organizer checks in who showed up, and Ordinal builds
 // rotating-partner doubles rounds: new partners and opponents as much as
 // possible, with sit-outs shared fairly. Every game a player wins counts
@@ -13,11 +14,32 @@ export interface LeagueGame {
   court: number;
   a: string[];
   b: string[];
-  /** Points for side a and side b; null = not played yet. */
+  /** Points for side a and side b; null = not played yet, or not confirmed yet. Only this counts. */
   score: [number, number] | null;
+  /** A score a player entered that still needs a second person's OK. */
+  pending?: PendingScore | null;
+  /**
+   * Which side gets first choice to serve or receive. "wait": their Round 1 scores
+   * aren't in yet. Worked out when a league is read (firstChoice.ts), never stored.
+   */
+  first?: "a" | "b" | "wait";
   /** Team leagues: which teams' match this game belongs to, and which game of the match it is. */
   match?: { a: string; b: string; slot: MatchSlot };
 }
+
+export interface PendingScore {
+  score: [number, number];
+  /** Who entered it. */
+  by: string;
+  at: number;
+}
+
+/** A game with a score, confirmed or not: its players are settled. */
+export const isScored = (g: Pick<LeagueGame, "score" | "pending">) => !!g.score || !!g.pending;
+
+/** Who can confirm a waiting score: an organizer, or anyone in the match except whoever entered it. */
+export const canConfirm = (g: Pick<LeagueGame, "a" | "b" | "pending">, userId: string | undefined, organizer: boolean) =>
+  !!g.pending && !!userId && (organizer || (g.pending.by !== userId && [...g.a, ...g.b].includes(userId)));
 
 export interface LeagueRound {
   games: LeagueGame[];
@@ -238,7 +260,7 @@ function shuffle<T>(xs: T[], rand: () => number): T[] {
  */
 export function scheduleNight(players: string[], courts: number, rounds: number, rand: () => number = Math.random): LeagueRound[] {
   const perRound = Math.min(courts, Math.floor(players.length / 4));
-  if (perRound < 1) throw new Error("A league night needs at least 4 players and 1 court.");
+  if (perRound < 1) throw new Error("A league session needs at least 4 players and 1 court.");
   const byes = new Map(players.map((p) => [p, 0]));
   const partners = new Map<string, number>();
   const opponents = new Map<string, number>();

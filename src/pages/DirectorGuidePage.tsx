@@ -473,20 +473,62 @@ const FAQS: Faq[] = [
         <li>Players join with your link, then pay online or pay you. Online payments go to your club, so a club admin needs to set up payouts first.</li>
         <li>Players who pay online also pay Ordinal&apos;s {formatMoney(SERVICE_FEE_CENTS)} service fee, once per season.</li>
         <li>On the <strong>Players</strong> tab you can mark a player paid, waive their fee or refund them. Unpaid players are marked at check-in.</li>
-        <li>Players who leave before the first night starts are refunded. After that, it&apos;s up to you.</li>
+        <li>Players who leave before the first session starts are refunded. After that, it&apos;s up to you.</li>
         <li>If you change the price, players who already paid aren&apos;t charged again.</li>
       </ul>
     ),
   },
   {
     topic: "Staff, clubs and leagues",
-    q: "How do league nights work?",
+    q: "How do leagues work?",
     a: (
       <p>
-        Leagues (in the site menu) set up a weekly season: day and time, first night, number of weeks, courts, rounds per night and a player limit. Each night,
+        Leagues (in the site menu) set up a weekly season: day and time, first session, number of weeks, courts, rounds per session and a player limit. Each session,
         check in who showed up and Ordinal builds rotating-partner doubles rounds with fair sit-outs. Standings rank by games won, then point difference. Running
         a league is free. You can also charge players a season fee.
       </p>
+    ),
+  },
+  {
+    topic: "Staff, clubs and leagues",
+    q: "Who can enter and confirm league scores?",
+    a: (
+      <ul>
+        <li>Scores open once you start the session. Anyone checked in can enter a score for any match.</li>
+        <li>
+          A player&apos;s score says <strong>Not confirmed</strong> until another player in that match, or you, confirms it. It doesn&apos;t count in the
+          standings or ORS until then.
+        </li>
+        <li>Scores you enter count right away. You can also confirm every waiting score at once.</li>
+        <li>Only you can change a confirmed score.</li>
+      </ul>
+    ),
+  },
+  {
+    topic: "Staff, clubs and leagues",
+    q: "Who gets first choice in a league match?",
+    a: (
+      <ul>
+        <li>Each match shows which team picks to serve or receive first.</li>
+        <li>In Round 1 of the league&apos;s first session, it&apos;s a random draw.</li>
+        <li>After that, it goes to the team more likely to win, going by confirmed scores in this league. It doesn&apos;t use anyone&apos;s ORS.</li>
+        <li>If it&apos;s even, it&apos;s a random draw.</li>
+      </ul>
+    ),
+  },
+  {
+    topic: "Staff, clubs and leagues",
+    q: "Can I change league match-ups?",
+    a: (
+      <ul>
+        <li>
+          Yes. Start the session, then tap <strong>Edit match-ups</strong> on a round. You can swap players, change courts, and add or remove games.
+        </li>
+        <li>Someone came late? Pick them for a game and they&apos;re checked in.</li>
+        <li>You can add a round. To remove one with no scores, open its match-ups and tap <strong>Remove round</strong>. In formats where winners move up, each round comes from the last one, so you can only edit the latest.</li>
+        <li>In a team league you pick which teams meet, then who plays each game.</li>
+        <li>A game with a score keeps its players. Clear the score first to change them.</li>
+      </ul>
     ),
   },
 ];

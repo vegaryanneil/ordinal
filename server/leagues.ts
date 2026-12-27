@@ -10,14 +10,16 @@
 // organizer adds them by account email. Everyone can see a short "happening now"
 // list of leagues in season (name, city, week, player count), never who's in them.
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { stateTimeZone } from "../src/shared/address";
 import { dayInZone } from "../src/shared/dates";
 import type { Express, Request, Response } from "express";
 import type { PublicUser } from "../src/shared/api";
 import {
   type ActiveLeague,
+  canConfirm,
   checkScore,
+  isScored,
   LEAGUE_FEE,
   LEAGUE_LIMITS,
   cleanDays,
@@ -31,6 +33,7 @@ import {
   scheduleNight,
   standings,
   type LeagueDetail,
+  type LeagueGame,
   type LeagueInvite,
   type Squad,
   type LeagueNight,
@@ -40,6 +43,8 @@ import {
   type NewLeagueInput,
   type NightStatus,
 } from "../src/shared/league";
+import { withFirstChoice } from "../src/shared/firstChoice";
+import { byName, shortNames, sortIds } from "../src/shared/names";
 import { canCreateInSomeClub, clubForNewTournament, clubRolesOf } from "./clubs";
 import { tx, type DB } from "./db";
 import { emails, sendQuietly, type Mailer } from "./mail";
@@ -56,6 +61,9 @@ import {
   teamNight,
   minPlayers,
   parseFormat,
+  playersNeeded,
+  rematchTeams,
+  sideSize,
   rankStandings,
   riverFirstRound,
   riverNextRound,
@@ -317,19 +325,30 @@ export function invitePreview(db: DB, code: string, user: PublicUser | null | un
   };
 }
 
+/** The names a league shows: everyone in it now, plus anyone who played, checked in, scored or paid and then left. */
+function leagueNames(db: DB, id: string, nights = nightsOf(db, id), also: string[] = []): Record<string, string> {
+  const ids = new Set([
+    ...joinOrder(db, id),
+    ...nights.flatMap((n) => [...n.present, ...n.rounds.flatMap((r) => r.games.flatMap((g) => [...g.a, ...g.b, ...(g.pending ? [g.pending.by] : [])]))]),
+    ...also,
+  ]);
+  return shortNames(Object.fromEntries([...ids].map((p) => [p, userName(db, p)])));
+}
+/** One player's name as the league shows it, for messages. */
+const nameIn = (db: DB, id: string, p: string) => leagueNames(db, id, undefined, [p])[p];
+
 export function leagueDetail(db: DB, id: string, user: PublicUser | null | undefined, now = Date.now(), provider: PaymentProvider | null = null, platformFeeCents = 0): LeagueDetail {
   const l = league(db, id);
   mustSee(db, l, user?.id);
-  const roster = (db.prepare("SELECT user_id FROM league_players WHERE league_id = ? ORDER BY joined_at, rowid").all(id) as { user_id: string }[]).map((r) => ({
-    userId: r.user_id,
-    name: userName(db, r.user_id),
-  }));
   const nights = nightsOf(db, id);
-  const names: Record<string, string> = Object.fromEntries(roster.map((r) => [r.userId, r.name]));
-  for (const n of nights) for (const r of n.rounds) for (const g of r.games) for (const p of [...g.a, ...g.b]) names[p] ??= userName(db, p);
+  const fees = canManage(db, l, user?.id) ? feeAdmin(db, l) : null;
+  const names = leagueNames(db, id, nights, fees?.departed.map((d) => d.userId));
+  const roster = sortIds(names, joinOrder(db, id)).map((userId) => ({ userId, name: names[userId] }));
   const format = formatOf(l);
-  const teams = teamsOf(l);
-  const squads = squadsOf(l);
+  const teams = teamsOf(l)
+    .map((t) => sortIds(names, t))
+    .sort((x, y) => byName(names[x[0]], names[y[0]]));
+  const squads = squadsOf(l).map((s) => ({ ...s, players: sortIds(names, s.players) }));
   const ladder = format.kind === "ladder" ? ladderOrder(joinOrder(db, id), nights).filter((p) => roster.some((r) => r.userId === p)) : null;
   const rows = standings(nights, names);
   return {
@@ -344,9 +363,9 @@ export function leagueDetail(db: DB, id: string, user: PublicUser | null | undef
     canManage: canManage(db, l, user?.id),
     roster,
     names,
-    nights,
+    nights: withFirstChoice(nights, (seed) => createHash("sha256").update(`${id}|${seed}`).digest()[0] < 128),
     fee: feeView(db, l, user?.id, provider, todayFor(l, now), platformFeeCents),
-    fees: canManage(db, l, user?.id) ? feeAdmin(db, l) : null,
+    fees: fees && { ...fees, departed: fees.departed.map((d) => ({ ...d, name: names[d.userId] })) },
     standings:
       format.kind === "team"
         ? squadStandings(nights, squads, format)
@@ -431,14 +450,14 @@ function checkStart(startsOn: string, days: number[]) {
   if (!days.includes(weekdayOf(startsOn)))
     throw new HttpError(
       400,
-      `The first night is a ${WEEKDAYS[weekdayOf(startsOn)]}, but the league plays on ${days.map((d) => WEEKDAYS[d]).join(", ")}. Pick a first night on one of those days.`,
+      `The first session is a ${WEEKDAYS[weekdayOf(startsOn)]}, but the league plays on ${days.map((d) => WEEKDAYS[d]).join(", ")}. Pick a first session on one of those days.`,
     );
 }
 
 function checkLeagueInput(raw: unknown): NewLeagueInput {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const startsOn = text(r.startsOn, "Start date", 10, true);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(startsOn) || Number.isNaN(Date.parse(startsOn))) throw new HttpError(400, "Pick the date of the first night.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startsOn) || Number.isNaN(Date.parse(startsOn))) throw new HttpError(400, "Pick the date of the first session.");
   const days = checkDays(r.days);
   checkStart(startsOn, days);
   return {
@@ -452,7 +471,7 @@ function checkLeagueInput(raw: unknown): NewLeagueInput {
     startsOn,
     weeks: int(r.weeks, "Weeks", LEAGUE_LIMITS.weeks),
     courts: int(r.courts, "Courts", LEAGUE_LIMITS.courts),
-    roundsPerNight: int(r.roundsPerNight, "Rounds per night", LEAGUE_LIMITS.roundsPerNight),
+    roundsPerNight: int(r.roundsPerNight, "Rounds per session", LEAGUE_LIMITS.roundsPerNight),
     gamesTo: int(r.gamesTo, "Games to", LEAGUE_LIMITS.gamesTo),
     maxPlayers: int(r.maxPlayers, "Player limit", LEAGUE_LIMITS.maxPlayers),
     countsForOrs: r.countsForOrs !== false,
@@ -533,15 +552,15 @@ export function updateLeague(db: DB, id: string, user: PublicUser, raw: unknown)
     next.status = r.status;
   }
   if (has("startsOn")) {
-    next.starts_on = text(r.startsOn, "First night", 10, true);
-    if (!dateOk(next.starts_on)) throw new HttpError(400, "Pick the date of the first night.");
+    next.starts_on = text(r.startsOn, "First session", 10, true);
+    if (!dateOk(next.starts_on)) throw new HttpError(400, "Pick the date of the first session.");
   }
   const days = daysOf(next);
   if (next.starts_on !== l.starts_on || next.days !== l.days) checkStart(next.starts_on, days);
   next.schedule = scheduleLabel(days, next.time, next.period);
   if (has("weeks")) next.weeks = int(r.weeks, "Weeks", LEAGUE_LIMITS.weeks);
   if (has("courts")) next.courts = int(r.courts, "Courts", LEAGUE_LIMITS.courts);
-  if (has("roundsPerNight")) next.rounds_per_night = int(r.roundsPerNight, "Rounds per night", LEAGUE_LIMITS.roundsPerNight);
+  if (has("roundsPerNight")) next.rounds_per_night = int(r.roundsPerNight, "Rounds per session", LEAGUE_LIMITS.roundsPerNight);
   if (has("maxPlayers")) {
     next.max_players = int(r.maxPlayers, "Player limit", LEAGUE_LIMITS.maxPlayers);
     const n = (db.prepare("SELECT COUNT(*) AS n FROM league_players WHERE league_id = ?").get(id) as { n: number }).n;
@@ -553,7 +572,7 @@ export function updateLeague(db: DB, id: string, user: PublicUser, raw: unknown)
   if (has("format")) {
     const f = formatInput(r.format);
     if (f.kind !== was.kind && nights.some((n) => n.status !== "planned"))
-      throw new HttpError(400, "Nights have already been played in this format, so it can't change this season.");
+      throw new HttpError(400, "Sessions have already been played in this format, so it can't change this season.");
     if (scored && (f.scoring !== was.scoring || f.winBy !== was.winBy)) throw new HttpError(400, "Scores are already in, so the scoring rules can't change this season.");
     next.format_json = JSON.stringify(f);
   }
@@ -565,7 +584,7 @@ export function updateLeague(db: DB, id: string, user: PublicUser, raw: unknown)
   const dates = nightDates(next.starts_on, next.weeks, days);
   const lastStarted = Math.max(0, ...nights.filter((n) => n.status !== "planned").map((n) => n.week));
   if (reschedule && dates.length < lastStarted)
-    throw new HttpError(400, `${lastStarted} nights have already been played, so the new schedule needs at least ${lastStarted} nights (it has ${dates.length}).`);
+    throw new HttpError(400, `${lastStarted} sessions have already been played, so the new schedule needs at least ${lastStarted} sessions (it has ${dates.length}).`);
   tx(db, () => {
     db.prepare(
       "UPDATE leagues SET name = ?, venue = ?, city = ?, state = ?, schedule = ?, days = ?, time = ?, period = ?, status = ?, starts_on = ?, weeks = ?, courts = ?, rounds_per_night = ?, games_to = ?, max_players = ?, format_json = ?, counts_for_ors = ?, fee_cents = ? WHERE id = ?",
@@ -586,9 +605,9 @@ export function moveNight(db: DB, id: string, week: number, user: PublicUser, da
   const l = league(db, id);
   mustManage(db, l, user);
   const n = night(db, id, week);
-  if (n.status !== "planned") throw new HttpError(400, "This night has already started, so its date can't change.");
+  if (n.status !== "planned") throw new HttpError(400, "This session has already started, so its date can't change.");
   const d = typeof date === "string" ? date.trim() : "";
-  if (!dateOk(d)) throw new HttpError(400, "Pick a date for this night.");
+  if (!dateOk(d)) throw new HttpError(400, "Pick a date for this session.");
   db.prepare("UPDATE league_nights SET date = ? WHERE league_id = ? AND week = ?").run(d, id, week);
 }
 
@@ -671,7 +690,7 @@ export function setSquads(db: DB, id: string, user: PublicUser, raw: unknown) {
     if (players.length > MAX_SQUAD) throw new HttpError(400, `A team can have up to ${MAX_SQUAD} players.`);
     for (const p of players) {
       if (typeof p !== "string" || !roster.has(p)) throw new HttpError(400, "Teams can only have players from the league's roster.");
-      if (seen.has(p)) throw new HttpError(400, `${userName(db, p)} is on two teams. A player can only be on one team.`);
+      if (seen.has(p)) throw new HttpError(400, `${nameIn(db, id, p)} is on two teams. A player can only be on one team.`);
       seen.add(p);
     }
     const sid = typeof r.id === "string" && /^[\w-]{1,40}$/.test(r.id) ? r.id : `t-${randomBytes(4).toString("hex")}`;
@@ -688,14 +707,13 @@ export function setLineup(db: DB, id: string, week: number, round: number, game:
   const n = night(db, id, week);
   const g = n.rounds[round]?.games[game];
   if (!g?.match) throw new HttpError(404, "That game isn't part of a team match.");
-  if (g.score) throw new HttpError(400, "This game has a score. Clear it before changing who played.");
+  if (isScored(g)) throw new HttpError(400, "This game has a score. Clear it before changing who played.");
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const squads = squadsOf(l);
   const size = g.match.slot === "singles" ? 1 : g.match.slot === "dreambreaker" ? null : 2;
   const side = (v: unknown, teamId: string) => {
     const team = squads.find((s) => s.id === teamId);
-    if (!Array.isArray(v) || !v.every((p) => typeof p === "string" && team?.players.includes(p) && n.present.includes(p)))
-      throw new HttpError(400, `Pick checked-in players from ${team?.name ?? "the team"}.`);
+    if (!Array.isArray(v) || !v.every((p) => typeof p === "string" && team?.players.includes(p))) throw new HttpError(400, `Pick players from ${team?.name ?? "the team"}.`);
     const ids = [...new Set(v as string[])];
     if (size !== null && ids.length !== size) throw new HttpError(400, `${size === 1 ? "Singles is one player" : "Doubles is two players"} a side.`);
     if (size === null && (ids.length < 1 || ids.length > 4)) throw new HttpError(400, "A DreamBreaker side is 1 to 4 players.");
@@ -703,6 +721,8 @@ export function setLineup(db: DB, id: string, week: number, round: number, game:
   };
   g.a = side(r.a, g.match.a);
   g.b = side(r.b, g.match.b);
+  // Someone who came late is checked in by being put in a game.
+  for (const p of [...g.a, ...g.b]) if (!n.present.includes(p)) n.present.push(p);
   saveNight(db, id, n);
 }
 
@@ -742,7 +762,7 @@ export function addPlayer(db: DB, id: string, user: PublicUser, email: unknown, 
   const u = db.prepare("SELECT id FROM users WHERE lower(email) = ?").get(e) as { id: string } | undefined;
   if (!u) throw new HttpError(404, "No Ordinal account uses that email. Ask them to sign up, then add them.");
   addToRoster(db, l, u.id, now);
-  return { name: userName(db, u.id), userId: u.id, league: l };
+  return { name: nameIn(db, id, u.id), userId: u.id, league: l };
 }
 
 export async function removePlayer(db: DB, id: string, user: PublicUser, userId: string, refund = false, provider: PaymentProvider | null = null) {
@@ -768,7 +788,7 @@ export async function settleFee(db: DB, id: string, user: PublicUser, userId: st
 
 function night(db: DB, id: string, week: number): LeagueNight {
   const n = nightsOf(db, id).find((x) => x.week === week);
-  if (!n) throw new HttpError(404, "That night isn't on the schedule.");
+  if (!n) throw new HttpError(404, "That session isn't on the schedule.");
   return n;
 }
 
@@ -781,14 +801,14 @@ const saveNight = (db: DB, id: string, n: LeagueNight) =>
     n.week,
   );
 
-const hasScores = (rounds: LeagueRound[]) => rounds.some((r) => r.games.some((g) => g.score));
+const hasScores = (rounds: LeagueRound[]) => rounds.some((r) => r.games.some(isScored));
 
 /** Checks in who's here and builds the night's rounds. Can be redone until a score is entered. */
 export function startNight(db: DB, id: string, week: number, user: PublicUser, present: unknown, rand: () => number = Math.random) {
   const l = league(db, id);
   mustManage(db, l, user);
   const n = night(db, id, week);
-  if (hasScores(n.rounds)) throw new HttpError(400, "Scores are in for this night, so its rounds can't be changed.");
+  if (hasScores(n.rounds)) throw new HttpError(400, "Scores are in for this session, so its rounds can't be changed.");
   const roster = new Set((db.prepare("SELECT user_id FROM league_players WHERE league_id = ?").all(id) as { user_id: string }[]).map((r) => r.user_id));
   if (!Array.isArray(present) || !present.every((p) => typeof p === "string" && roster.has(p))) throw new HttpError(400, "Check in players from the league's roster.");
   const here = [...new Set(present as string[])];
@@ -801,7 +821,7 @@ export function startNight(db: DB, id: string, week: number, user: PublicUser, p
     else if (f.kind === "fixed") {
       const teams = teamsOf(l);
       const lone = here.filter((p) => !teams.some((t) => t.includes(p) && t.every((x) => here.includes(x))));
-      if (lone.length) throw new Error(`${lone.map((p) => userName(db, p)).join(", ")} ${lone.length === 1 ? "isn't" : "aren't"} checked in with a partner. Check in whole teams, or pair players on the Players tab.`);
+      if (lone.length) throw new Error(`${sortIds(leagueNames(db, id), lone).map((p) => nameIn(db, id, p)).join(", ")} ${lone.length === 1 ? "isn't" : "aren't"} checked in with a partner. Check in whole teams, or pair players on the Players tab.`);
       rounds = scheduleUnits(teams.filter((t) => t.every((x) => here.includes(x))), l.courts, l.rounds_per_night, rand);
     } else if (isRiverKind(f.kind)) rounds = [riverFirstRound(here, l.courts, rand)];
     else if (f.kind === "ladder") {
@@ -814,44 +834,259 @@ export function startNight(db: DB, id: string, week: number, user: PublicUser, p
   saveNight(db, id, { ...n, status: "live", present: here, rounds });
 }
 
-/** Organizers, or anyone playing in the game, can enter or clear its score. */
-export function setScore(db: DB, id: string, week: number, round: number, game: number, user: PublicUser, score: unknown) {
-  const l = league(db, id);
-  const n = night(db, id, week);
-  const g = n.rounds[round]?.games[game];
-  if (!g) throw new HttpError(404, "That game isn't on the schedule.");
-  if (!canManage(db, l, user.id) && ![...g.a, ...g.b].includes(user.id)) throw new HttpError(403, "Only the players in this game or the organizers can enter its score.");
-  if (n.status === "done" && !canManage(db, l, user.id)) throw new HttpError(400, "This night is finished. Ask an organizer to fix a score.");
-  const f = formatOf(l);
-  // Up and down the river: later rounds were built from this one's results.
-  if (isRiverKind(f.kind) && round < n.rounds.length - 1) {
-    if (n.rounds.slice(round + 1).some((r) => r.games.some((x) => x.score)))
-      throw new HttpError(400, "Later rounds already have scores, and this result decided who moved where. Ask the organizer to fix it.");
-  }
+/** Up and down the river: once every score in the last round is confirmed, the next round is built from it. */
+function advanceRiver(l: LeagueRow, n: LeagueNight) {
+  const last = n.rounds[n.rounds.length - 1];
+  if (!last || n.rounds.length >= l.rounds_per_night || !last.games.every((x) => x.score)) return;
+  n.rounds.push((formatOf(l).kind === "split" ? splitNextRound : riverNextRound)(last, n.rounds.slice(0, -1)));
+}
+
+/** Reads a typed score against the league's rules (null clears it). */
+function readScore(l: LeagueRow, g: LeagueGame, score: unknown): [number, number] | null {
   try {
-    g.score = g.match?.slot === "dreambreaker" ? checkScore(score, DREAMBREAKER_TO, 2) : checkScore(score, l.games_to, f.winBy);
+    return g.match?.slot === "dreambreaker" ? checkScore(score, DREAMBREAKER_TO, 2) : checkScore(score, l.games_to, formatOf(l).winBy);
   } catch (e) {
     throw new HttpError(400, e instanceof Error ? e.message : "Invalid score.");
   }
+}
+
+/** Makes a score final (or clears it), then updates whatever depends on it. */
+function applyScore(l: LeagueRow, n: LeagueNight, round: number, game: number, score: [number, number] | null) {
+  const f = formatOf(l);
+  const g = n.rounds[round].games[game];
+  // A typo fix that leaves the same winner doesn't move anyone, so later river rounds stand.
+  const sameWinner = !!g.score && !!score && g.score[0] > g.score[1] === score[0] > score[1];
+  const river = isRiverKind(f.kind) && !sameWinner;
+  // Up and down the river: later rounds were built from this one's results.
+  if (river && hasScores(n.rounds.slice(round + 1)))
+    throw new HttpError(400, "Later rounds already have scores, and this result decided who moved where. Clear the later scores first.");
+  g.score = score;
+  delete g.pending;
   if (f.kind === "team" && f.match.dreambreaker) {
     // A fixed score can untie a match: drop its DreamBreaker if nobody has scored it yet.
     const results = matchResults({ rounds: n.rounds.map((r) => ({ ...r, games: r.games.filter((x) => x.match?.slot !== "dreambreaker") })) });
     for (const r of n.rounds)
       r.games = r.games.filter((x) => {
-        if (x.match?.slot !== "dreambreaker" || x.score) return true;
+        if (x.match?.slot !== "dreambreaker" || isScored(x)) return true;
         const m = results.find((y) => y.a === x.match!.a && y.b === x.match!.b && y.court === x.court);
         return !!m && m.done && m.games[0] === m.games[1];
       });
     n.rounds = n.rounds.filter((r) => r.games.length);
     addDreambreakers(n, squadsOf(l));
   }
-  if (isRiverKind(f.kind)) {
+  if (river) {
     // Rebuild what comes after this round from the (new) results.
     n.rounds = n.rounds.slice(0, round + 1);
-    const last = n.rounds[n.rounds.length - 1];
-    const next = f.kind === "split" ? splitNextRound : riverNextRound;
-    if (n.rounds.length < l.rounds_per_night && last.games.every((x) => x.score)) n.rounds.push(next(last, n.rounds.slice(0, -1)));
+    advanceRiver(l, n);
   }
+}
+
+/** Finds a game, and checks the page that asked was showing the same match-up (organizers can change it). */
+function gameAt(n: LeagueNight, round: number, game: number, seen: unknown): LeagueGame {
+  const g = n.rounds[round]?.games[game];
+  if (!g) throw new HttpError(404, "That game isn't on the schedule.");
+  const sides = (ids: unknown[]) => [ids.slice(0, g.a.length).sort(), ids.slice(g.a.length).sort()].join("|");
+  if (Array.isArray(seen) && sides(seen) !== sides([...g.a, ...g.b])) throw new HttpError(409, "The organizer just changed this match-up. Check who's playing, then try again.");
+  return g;
+}
+
+/**
+ * Enters or clears a score. An organizer's counts right away. Any checked-in
+ * player can enter one too, but it waits until someone else confirms it: another
+ * player in the match, or an organizer.
+ */
+export function setScore(db: DB, id: string, week: number, round: number, game: number, user: PublicUser, raw: unknown, now = Date.now()): { confirmed: boolean } {
+  const l = league(db, id);
+  mustSee(db, l, user.id);
+  const n = night(db, id, week);
+  const body = (raw && typeof raw === "object" ? raw : {}) as { score?: unknown; players?: unknown };
+  const g = gameAt(n, round, game, body.players);
+  const score = readScore(l, g, body.score);
+  let confirmed = false;
+  if (canManage(db, l, user.id)) {
+    applyScore(l, n, round, game, score);
+    confirmed = !!score;
+  } else {
+    const inMatch = [...g.a, ...g.b].includes(user.id);
+    if (!inMatch && !n.present.includes(user.id)) throw new HttpError(403, "Only players checked in today can enter scores.");
+    if (n.status === "done") throw new HttpError(400, "This session is finished. Ask an organizer to fix a score.");
+    if (g.score) throw new HttpError(400, "This score is confirmed. Ask an organizer to fix it.");
+    if (!score) {
+      if (g.pending && g.pending.by !== user.id && !inMatch) throw new HttpError(403, "Only the players in this match, or whoever entered the score, can clear it.");
+      delete g.pending;
+    } else if (g.pending && g.pending.score.join() === score.join() && canConfirm(g, user.id, false)) {
+      // Both sides typed the same score: that's a yes.
+      applyScore(l, n, round, game, score);
+      confirmed = true;
+    } else if (!g.pending || g.pending.by === user.id || inMatch) g.pending = { score, by: user.id, at: now };
+    else throw new HttpError(400, "A score is already waiting for the players in this match to confirm.");
+  }
+  saveNight(db, id, n);
+  return { confirmed };
+}
+
+/** The second yes that makes a player's score count. `score` is the one they were shown, in case it just changed. */
+export function confirmScore(db: DB, id: string, week: number, round: number, game: number, user: PublicUser, raw: unknown) {
+  const l = league(db, id);
+  mustSee(db, l, user.id);
+  const n = night(db, id, week);
+  const body = (raw && typeof raw === "object" ? raw : {}) as { score?: unknown; players?: unknown };
+  const g = gameAt(n, round, game, body.players);
+  if (g.score) throw new HttpError(409, "This score is already confirmed.");
+  if (!g.pending) throw new HttpError(409, "There's no score to confirm. It may have been cleared.");
+  if (!canConfirm(g, user.id, canManage(db, l, user.id)))
+    throw new HttpError(403, g.pending.by === user.id ? "You entered this score, so someone else in the match has to confirm it." : "Only a player in this match or an organizer can confirm its score.");
+  if (!Array.isArray(body.score) || body.score.join() !== g.pending.score.join()) throw new HttpError(409, "This score just changed. Check it again before you confirm.");
+  applyScore(l, n, round, game, g.pending.score);
+  saveNight(db, id, n);
+}
+
+/** Organizers: confirm every waiting score on a night at once. */
+export function confirmAll(db: DB, id: string, week: number, user: PublicUser): { count: number } {
+  const l = league(db, id);
+  mustManage(db, l, user);
+  const n = night(db, id, week);
+  let count = 0;
+  for (let ri = 0; ri < n.rounds.length; ri++)
+    for (let gi = 0; gi < (n.rounds[ri]?.games.length ?? 0); gi++) {
+      const p = n.rounds[ri].games[gi].pending;
+      if (!p) continue;
+      applyScore(l, n, ri, gi, p.score);
+      count++;
+    }
+  saveNight(db, id, n);
+  return { count };
+}
+
+// ---- Changing match-ups by hand --------------------------------------------------
+
+/** A night whose match-ups the organizer can change. */
+function editableNight(db: DB, l: LeagueRow, week: number, user: PublicUser): LeagueNight {
+  mustManage(db, l, user);
+  const n = night(db, l.id, week);
+  if (n.status === "planned") throw new HttpError(400, "Start the session first. Then you can change its match-ups.");
+  if (n.status === "done") throw new HttpError(400, "This session is finished. Reopen it to change its match-ups.");
+  return n;
+}
+
+const courtInput = (l: LeagueRow, v: unknown, used: Set<number>) => {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > l.courts) throw new HttpError(400, `Pick a court from 1 to ${l.courts}. You can add courts in Edit league.`);
+  if (used.has(v)) throw new HttpError(400, `Two games are on Court ${v}. Give each game its own court.`);
+  used.add(v);
+  return v;
+};
+
+/**
+ * Sets one round's games by hand: who plays whom, and on which court. `round`
+ * one past the end adds a round. Games with a score keep their players. Picking
+ * someone who isn't checked in checks them in.
+ */
+export function setRound(db: DB, id: string, week: number, round: number, user: PublicUser, raw: unknown) {
+  const l = league(db, id);
+  const n = editableNight(db, l, week, user);
+  const f = formatOf(l);
+  if (f.kind === "team") throw new HttpError(400, "In a team league, change which teams meet instead.");
+  const river = isRiverKind(f.kind);
+  if (!Number.isInteger(round) || round < 0 || round > n.rounds.length) throw new HttpError(404, "That round isn't on the schedule.");
+  if (river && round !== n.rounds.length - 1) throw new HttpError(400, "In this format each round is built from the last one's results, so you can only change the latest round.");
+  if (round >= LEAGUE_LIMITS.roundsPerNight[1]) throw new HttpError(400, `A session can have up to ${LEAGUE_LIMITS.roundsPerNight[1]} rounds.`);
+  if (!Array.isArray(raw) || !raw.length) throw new HttpError(400, "A round needs at least one game.");
+  if (raw.length > l.courts) throw new HttpError(400, `This league has ${l.courts} court${l.courts === 1 ? "" : "s"}, so a round can have up to ${l.courts} game${l.courts === 1 ? "" : "s"}.`);
+
+  const old = n.rounds[round]?.games ?? [];
+  const known = new Set([...joinOrder(db, id), ...n.present]);
+  const teams = new Set(teamsOf(l).map((t) => [...t].sort().join()));
+  const size = sideSize(f.kind);
+  const courts = new Set<number>();
+  const playing = new Set<string>();
+  const from = new Set<number>();
+  const key = (side: unknown) => (Array.isArray(side) ? [...side].sort().join() : "");
+  const games = raw.map((x): LeagueGame => {
+    const r = (x && typeof x === "object" ? x : {}) as { from?: unknown; court?: unknown; a?: unknown; b?: unknown };
+    const court = courtInput(l, r.court, courts);
+    const prev = typeof r.from === "number" ? old[r.from] : undefined;
+    if (prev) {
+      if (from.has(r.from as number)) throw new HttpError(400, "The same game is listed twice.");
+      from.add(r.from as number);
+    }
+    const side = (v: unknown): string[] => {
+      if (!Array.isArray(v) || v.length !== size || !v.every((p) => typeof p === "string" && known.has(p))) throw new HttpError(400, `Pick ${size === 1 ? "a player" : "two players"} for each side on Court ${court}.`);
+      for (const p of v as string[]) {
+        if (playing.has(p)) throw new HttpError(400, `${nameIn(db, id, p)} is in this round twice.`);
+        playing.add(p);
+      }
+      if (f.kind === "fixed" && !teams.has(key(v)) && key(v) !== key(prev?.a) && key(v) !== key(prev?.b)) throw new HttpError(400, "Pick one of the league's teams for each side. You can change teams on the Players tab.");
+      return [...(v as string[])];
+    };
+    const [a, b] = [side(r.a), side(r.b)];
+    if (prev && isScored(prev)) {
+      if (key(a) !== key(prev.a) || key(b) !== key(prev.b)) throw new HttpError(400, `The game on Court ${prev.court} has a score now. Clear it before changing who played.`);
+      return { ...prev, court };
+    }
+    return { court, a, b, score: null };
+  });
+  const lost = old.find((g, i) => isScored(g) && !from.has(i));
+  if (lost) throw new HttpError(400, `The game on Court ${lost.court} has a score. Clear it before removing the game.`);
+
+  for (const p of playing) if (!n.present.includes(p)) n.present.push(p);
+  n.rounds[round] = { games: games.sort((x, y) => x.court - y.court), byes: [] };
+  // Who sits out follows from who plays. Rounds already finished stay as they were.
+  n.rounds.forEach((r, i) => {
+    if (i !== round && (river || r.games.every((g) => g.score))) return;
+    const on = new Set(r.games.flatMap((g) => [...g.a, ...g.b]));
+    r.byes = n.present.filter((p) => !on.has(p));
+  });
+  if (river) advanceRiver(l, n);
+  saveNight(db, id, n);
+}
+
+/** Takes a round off the night, if none of it has been scored. */
+export function removeRound(db: DB, id: string, week: number, round: number, user: PublicUser) {
+  const l = league(db, id);
+  const n = editableNight(db, l, week, user);
+  const kind = formatOf(l).kind;
+  if (kind === "team" || isRiverKind(kind)) throw new HttpError(400, "Rounds can't be removed in this format.");
+  if (!n.rounds[round]) throw new HttpError(404, "That round isn't on the schedule.");
+  if (n.rounds.length === 1) throw new HttpError(400, "A session needs at least one round.");
+  if (hasScores([n.rounds[round]])) throw new HttpError(400, "This round has scores. Clear them before removing it.");
+  n.rounds.splice(round, 1);
+  saveNight(db, id, n);
+}
+
+/** Team leagues: which teams meet tonight, and on which court. Matches with a score stay. */
+export function setMatches(db: DB, id: string, week: number, user: PublicUser, raw: unknown) {
+  const l = league(db, id);
+  const n = editableNight(db, l, week, user);
+  const f = formatOf(l);
+  if (f.kind !== "team") throw new HttpError(400, "Only team leagues have team matches.");
+  if (!Array.isArray(raw) || !raw.length) throw new HttpError(400, "A session needs at least one match.");
+  const squads = squadsOf(l);
+  const need = playersNeeded(f.match);
+  const courts = new Set<number>();
+  const used = new Set<string>();
+  const matches = raw.map((x) => {
+    const r = (x && typeof x === "object" ? x : {}) as { court?: unknown; a?: unknown; b?: unknown };
+    const court = courtInput(l, r.court, courts);
+    const team = (v: unknown) => {
+      const s = squads.find((t) => t.id === v);
+      if (!s) throw new HttpError(400, `Pick two teams for Court ${court}.`);
+      if (used.has(s.id)) throw new HttpError(400, `${s.name} is in two matches.`);
+      used.add(s.id);
+      return s.id;
+    };
+    return { court, a: team(r.a), b: team(r.b) };
+  });
+  const pair = (a: string, b: string) => [a, b].sort().join("|");
+  const wanted = new Set(matches.map((m) => pair(m.a, m.b)));
+  for (const r of n.rounds)
+    for (const g of r.games)
+      if (g.match && isScored(g) && !wanted.has(pair(g.match.a, g.match.b))) throw new HttpError(400, `The match on Court ${g.court} has scores. Clear them before changing its teams.`);
+  // A team that wasn't checked in is checked in by being given a match.
+  for (const s of squads.filter((t) => used.has(t.id))) {
+    if (s.players.length < need) throw new HttpError(400, `${s.name} needs at least ${need} player${need === 1 ? "" : "s"}.`);
+    if (s.players.filter((p) => n.present.includes(p)).length < need) for (const p of s.players) if (!n.present.includes(p)) n.present.push(p);
+  }
+  n.rounds = rematchTeams(n, matches, squads, f.match);
   saveNight(db, id, n);
 }
 
@@ -860,12 +1095,12 @@ export function setNightStatus(db: DB, id: string, week: number, user: PublicUse
   mustManage(db, l, user);
   const n = night(db, id, week);
   if (status === "done") {
-    if (!n.rounds.length) throw new HttpError(400, "Start the night before finishing it.");
+    if (!n.rounds.length) throw new HttpError(400, "Start the session before finishing it.");
   } else if (status === "planned") {
-    if (hasScores(n.rounds)) throw new HttpError(400, "Scores are in for this night. Clear them first.");
+    if (hasScores(n.rounds)) throw new HttpError(400, "Scores are in for this session. Clear them first.");
     n.rounds = [];
     n.present = [];
-  } else if (status !== "live") throw new HttpError(400, "Unknown night status.");
+  } else if (status !== "live") throw new HttpError(400, "Unknown session status.");
   saveNight(db, id, { ...n, status: status as NightStatus });
 }
 
@@ -993,6 +1228,14 @@ export function mountLeagues(
   app.put("/api/leagues/:id/nights/:week/status", run((req) => setNightStatus(db, id(req), week(req), req.user!, req.body?.status)));
   app.put(
     "/api/leagues/:id/nights/:week/rounds/:round/games/:game",
-    run((req) => setScore(db, id(req), week(req), Number(req.params.round), Number(req.params.game), req.user!, req.body?.score)),
+    run((req) => setScore(db, id(req), week(req), Number(req.params.round), Number(req.params.game), req.user!, req.body)),
   );
+  app.post(
+    "/api/leagues/:id/nights/:week/rounds/:round/games/:game/confirm",
+    run((req) => confirmScore(db, id(req), week(req), Number(req.params.round), Number(req.params.game), req.user!, req.body)),
+  );
+  app.post("/api/leagues/:id/nights/:week/confirm-all", run((req) => confirmAll(db, id(req), week(req), req.user!)));
+  app.put("/api/leagues/:id/nights/:week/rounds/:round", run((req) => setRound(db, id(req), week(req), Number(req.params.round), req.user!, req.body?.games)));
+  app.delete("/api/leagues/:id/nights/:week/rounds/:round", run((req) => removeRound(db, id(req), week(req), Number(req.params.round), req.user!)));
+  app.put("/api/leagues/:id/nights/:week/matches", run((req) => setMatches(db, id(req), week(req), req.user!, req.body?.matches)));
 }

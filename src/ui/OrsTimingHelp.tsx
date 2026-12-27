@@ -16,8 +16,8 @@ export function OrsTimingHelp() {
       <li>Your new rating shows up within a few seconds.</li>
       <li>If a score is corrected later, that match and every match after it are re-rated.</li>
       <li>
-        Tournament matches and league games both count, unless the director turned ORS off for that tournament or league. League scores count as soon as
-        they&apos;re entered.
+        Tournament matches and league games both count, unless the director turned ORS off for that tournament or league. League scores count once
+        they&apos;re confirmed.
       </li>
       <li>Doubles and singles are rated separately, so each has its own 5 placement matches.</li>
     </ul>

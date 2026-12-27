@@ -19,6 +19,7 @@
 // Every format produces the same thing: rounds of games between two sides of
 // player ids (one id a side for singles), so scoring and standings are shared.
 
+import { sortIds } from "./names";
 import type { LeagueGame, LeagueNight, LeagueRound, Squad, StandingRow } from "./league";
 
 export type FormatKind = "rotating" | "fixed" | "river" | "split" | "ladder" | "singles" | "team";
@@ -86,7 +87,7 @@ export const FORMATS: Record<FormatKind, { name: string; also?: string; summary:
     name: "Fixed partners",
     also: "Doubles team league",
     summary: "Same partner all season, playing other pairs.",
-    how: ["The organizer sets the pairs on the Players tab.", "Pairs play new opponents each night.", "Standings: games won, then point difference."],
+    how: ["The organizer sets the pairs on the Players tab.", "Pairs play new opponents each session.", "Standings: games won, then point difference."],
   },
   river: {
     name: "Up and down the river",
@@ -115,7 +116,7 @@ export const FORMATS: Record<FormatKind, { name: string; also?: string; summary:
     how: [
       "Courts of 4 or 5 are filled by ladder position. New players start at the bottom.",
       "You partner each player on your court once.",
-      "After the night, each court's best player moves up and its last moves down.",
+      "After the session, each court's best player moves up and its last moves down.",
     ],
   },
   team: {
@@ -124,7 +125,7 @@ export const FORMATS: Record<FormatKind, { name: string; also?: string; summary:
     summary: "Named teams play matches of several games.",
     how: [
       "The organizer sets the teams on the Players tab.",
-      "Each night, teams play a team they haven't met yet.",
+      "Each session, teams play a team they haven't met yet.",
       "A match is a set of games (like women's, men's and mixed doubles). The organizer can change who plays.",
       "Most games wins. A tie goes to a DreamBreaker: singles, rally scoring to 21.",
       "Standings: matches won, then games won, then point difference.",
@@ -224,7 +225,7 @@ function shuffle<T>(xs: T[], rand: () => number): T[] {
  */
 export function scheduleUnits(units: string[][], courts: number, rounds: number, rand: () => number = Math.random): LeagueRound[] {
   const perRound = Math.min(courts, Math.floor(units.length / 2));
-  if (perRound < 1) throw new Error(units[0]?.length === 1 ? "A singles night needs at least 2 players and 1 court." : "A night needs at least 2 teams and 1 court.");
+  if (perRound < 1) throw new Error(units[0]?.length === 1 ? "A singles session needs at least 2 players and 1 court." : "A session needs at least 2 teams and 1 court.");
   const keys = units.map(unitKey);
   const byes = new Map(keys.map((k) => [k, 0]));
   const met = new Map<string, number>();
@@ -288,7 +289,7 @@ function freshestSplit(four: string[], partners: Map<string, number>): [string[]
 /** Round 1 of a river night: a random draw onto the courts. */
 export function riverFirstRound(players: string[], courts: number, rand: () => number = Math.random): LeagueRound {
   const perRound = Math.min(courts, Math.floor(players.length / 4));
-  if (perRound < 1) throw new Error("A league night needs at least 4 players and 1 court.");
+  if (perRound < 1) throw new Error("A league session needs at least 4 players and 1 court.");
   const s = shuffle(players, rand);
   const playing = s.slice(0, perRound * 4);
   return {
@@ -389,9 +390,9 @@ export function splitNextRound(prev: LeagueRound, earlier: LeagueRound[]): Leagu
 /** Court sizes for a ladder night: groups of 4, with the leftovers making the bottom courts 5s. */
 export function ladderGroups(n: number, courts: number): number[] {
   const groups = Math.floor(n / 4);
-  if (groups < 1) throw new Error("A ladder night needs at least 4 players.");
+  if (groups < 1) throw new Error("A ladder session needs at least 4 players.");
   const extra = n - groups * 4;
-  if (groups > courts) throw new Error(`${n} players need ${groups} courts for a ladder night, and the league has ${courts}. Add courts in Edit league, or check in fewer players.`);
+  if (groups > courts) throw new Error(`${n} players need ${groups} courts for a ladder session, and the league has ${courts}. Add courts in Edit league, or check in fewer players.`);
   if (extra > groups) throw new Error(`${n} players can't be split into courts of 4 or 5. Check in ${n - extra} or ${(groups + 1) * 4} players.`);
   return Array.from({ length: groups }, (_, i) => (i >= groups - extra ? 5 : 4));
 }
@@ -470,6 +471,19 @@ export function ladderOrder(joinOrder: string[], nights: LeagueNight[]): string[
             rec.set(id, x);
           }
       }
+    // Match-ups can be edited, so someone may have played on two courts. They're ranked
+    // on the one they played most (the higher court if even), so nobody is ranked twice.
+    const games = new Map<string, Map<number, number>>();
+    for (const r of n.rounds)
+      for (const g of r.games)
+        for (const id of [...g.a, ...g.b]) {
+          const per = games.get(id) ?? new Map<number, number>();
+          games.set(id, per.set(g.court, (per.get(g.court) ?? 0) + 1));
+        }
+    for (const [id, per] of games) {
+      const [home] = [...per].sort(([c1, n1], [c2, n2]) => n2 - n1 || c1 - c2)[0];
+      for (const c of per.keys()) if (c !== home) courts.get(c)!.delete(id);
+    }
     const pos = new Map(ladder.map((id, i) => [id, i]));
     const ranked = [...courts.entries()]
       .sort(([a], [b]) => a - b)
@@ -524,7 +538,7 @@ export function teamStandings(rows: StandingRow[], teams: string[][], names: Rec
   return teams
     .map((t) => {
       const first = byId.get(t[0]) ?? byId.get(t[1]);
-      const name = t.map((id) => names[id] ?? "Player").join(" & ");
+      const name = sortIds(names, t).map((id) => names[id] ?? "Player").join(" & ");
       return first
         ? { ...first, userId: unitKey(t), name }
         : { userId: unitKey(t), name, nights: 0, played: 0, wins: 0, losses: 0, pointsFor: 0, pointsAgainst: 0 };
@@ -581,7 +595,7 @@ export function teamNight(squads: Squad[], present: string[], m: MatchSetup, cou
   const here = new Set(present);
   const need = playersNeeded(m);
   const ready = squads.map((s) => ({ ...s, players: s.players.filter((p) => here.has(p)) })).filter((s) => s.players.length >= need);
-  if (ready.length < 2) throw new Error(`A team night needs at least 2 teams with ${need} or more players checked in.`);
+  if (ready.length < 2) throw new Error(`A team session needs at least 2 teams with ${need} or more players checked in.`);
   const matches = Math.min(courts, Math.floor(ready.length / 2));
   const met = teamMeetings(history);
   let best: { pairs: [number, number][]; cost: number } | null = null;
@@ -611,6 +625,31 @@ export function teamNight(squads: Squad[], present: string[], m: MatchSetup, cou
     })),
     byes: k === 0 ? byes : [],
   }));
+}
+
+/**
+ * Changes which teams meet on a team night that's under way. Pairings that stay
+ * keep their games and lineups (on a new court if it moved); new ones get a fair
+ * lineup from the players who are here.
+ */
+export function rematchTeams(night: Pick<LeagueNight, "rounds" | "present">, matches: { court: number; a: string; b: string }[], squads: Squad[], m: MatchSetup): LeagueRound[] {
+  const here = new Set(night.present);
+  const players = (id: string) => squads.find((s) => s.id === id)?.players.filter((p) => here.has(p)) ?? [];
+  const same = (g: LeagueGame, x: { a: string; b: string }) => !!g.match && ((g.match.a === x.a && g.match.b === x.b) || (g.match.a === x.b && g.match.b === x.a));
+  const kept = (x: { a: string; b: string }) => night.rounds.some((r) => r.games.some((g) => same(g, x)));
+  const sorted = [...matches].sort((x, y) => x.court - y.court);
+  const fresh = new Map(sorted.filter((x) => !kept(x)).map((x) => [x, [autoLineup(players(x.a), m.slots), autoLineup(players(x.b), m.slots)]]));
+  const playing = new Set(sorted.flatMap((x) => [...players(x.a), ...players(x.b)]));
+  const rounds: LeagueRound[] = [];
+  for (let k = 0; k < Math.max(m.slots.length, night.rounds.length); k++) {
+    const games = sorted.flatMap((x): LeagueGame[] => {
+      const lineups = fresh.get(x);
+      if (!lineups) return (night.rounds[k]?.games ?? []).filter((g) => same(g, x)).map((g) => ({ ...g, court: x.court }));
+      return m.slots[k] ? [{ court: x.court, a: lineups[0][k], b: lineups[1][k], score: null, match: { a: x.a, b: x.b, slot: m.slots[k] } }] : [];
+    });
+    if (games.length) rounds.push({ games, byes: k === 0 ? night.present.filter((p) => !playing.has(p)) : [] });
+  }
+  return rounds;
 }
 
 export interface MatchResult {

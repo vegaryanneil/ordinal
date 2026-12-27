@@ -3,17 +3,21 @@ import { Loading } from "../ui/Loading";
 import { HelpTip } from "../ui/HelpTip";
 import { formatMoney, SERVICE_FEE_CENTS } from "../shared/api";
 import { LeagueFeeTotals, MyLeagueFee, PlayerFee, type FeeAction } from "../ui/LeagueFees";
+import { MatchupEditor, type Matchup } from "../ui/MatchupEditor";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "../nav";
 import { api, useSession } from "../session";
 import { canCreateTournaments } from "../shared/permissions";
 import {
   type Squad,
+  canConfirm,
   cleanDays,
+  isScored,
   LEAGUE_FEE,
   LEAGUE_LIMITS,
   nightLabel,
   normalizeTime,
+  scheduleNight,
   scheduleLabel,
   WEEK_ORDER,
   WEEKDAYS,
@@ -28,6 +32,7 @@ import {
   type LeagueSummary,
   type NewLeagueInput,
 } from "../shared/league";
+import { byName, sortIds } from "../shared/names";
 import { US_STATES } from "../shared/address";
 import {
   DEFAULT_FORMAT,
@@ -41,14 +46,16 @@ import {
   MAX_SLOTS,
   SLOT_LABELS,
   SLOT_ORDER,
+  scheduleUnits,
   scoringLabel,
+  sideSize,
   type FormatKind,
   type LeagueFormat,
   type MatchSetup,
   type SlotKind,
 } from "../shared/leagueFormats";
 
-// Weekly league nights: a season of nights where players rotate partners.
+// Weekly leagues: a season of sessions (called "nights" in the code) where players rotate partners.
 // Rules and scheduling live in src/shared/league.ts; the server checks everything again.
 
 type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -63,7 +70,7 @@ function LeagueCard({ l }: { l: LeagueSummary }) {
         <span className="muted small">{[FORMATS[l.format.kind].name, l.schedule, where(l)].filter(Boolean).join(" · ")}</span>
         <span className="small">
           {l.weeks} weeks from {nightLabel(l.startsOn)} · {l.players}/{l.maxPlayers} players
-          {l.nextNight ? ` · next night ${nightLabel(l.nextNight)}` : " · season over"}
+          {l.nextNight ? ` · next session ${nightLabel(l.nextNight)}` : " · season over"}
           {l.feeCents > 0 && ` · ${formatMoney(l.feeCents)} per player`}
         </span>
         <span className="row gap small">
@@ -117,7 +124,7 @@ export function LeaguesPage() {
         )}
       </div>
       <p className="muted">
-        Weekly league nights: show up, get new partners every round, and climb the season standings. Leagues are private: the organizer shares an invite link with
+        Weekly leagues: show up, get new partners every round, and climb the season standings. Leagues are private: the organizer shares an invite link with
         their players.
       </p>
       <h2>Your leagues</h2>
@@ -229,7 +236,7 @@ function LeagueForm({
         if (!form.days.length) return setError("Pick at least one day the league plays.");
         if (!timeOk) return setError("Enter the start time as HH:MM, like 06:30.");
         if (!form.period) return setError("Pick AM or PM for the start time.");
-        if (startOff) return setError(`The first night has to be on one of the league's days (${form.days.map((d) => SHORT_DAY[d]).join(", ")}).`);
+        if (startOff) return setError(`The first session has to be on one of the league's days (${form.days.map((d) => SHORT_DAY[d]).join(", ")}).`);
         const feeCents = Math.round(Number(fee || "0") * 100);
         if (feeCents !== 0 && !(feeCents >= LEAGUE_FEE.min && feeCents <= LEAGUE_FEE.max))
           return setError(`The season fee must be ${formatMoney(LEAGUE_FEE.min)} to ${formatMoney(LEAGUE_FEE.max)}. Leave it empty for a free league.`);
@@ -246,7 +253,7 @@ function LeagueForm({
       />
       <label>
         League name
-        <input required maxLength={80} value={form.name} placeholder="Tuesday Night Mixer" onChange={(e) => set("name", e.target.value)} />
+        <input required maxLength={80} value={form.name} placeholder="Tuesday Mixer" onChange={(e) => set("name", e.target.value)} />
       </label>
       <label>
         Venue
@@ -325,7 +332,7 @@ function LeagueForm({
       </fieldset>
       <div className="form-grid">
         <label>
-          First night
+          First session
           <input type="date" required value={form.startsOn} onChange={(e) => set("startsOn", e.target.value)} />
         </label>
         {num("weeks", "Weeks")}
@@ -342,17 +349,17 @@ function LeagueForm({
       ) : (
         form.days.length > 0 && (
           <p className="muted small">
-            {nightCount} night{nightCount === 1 ? "" : "s"}: {scheduleLabel(form.days, timeOk ? normalizeTime(form.time)! : "", timeOk ? form.period : "") || "—"}, for {form.weeks} week
+            {nightCount} session{nightCount === 1 ? "" : "s"}: {scheduleLabel(form.days, timeOk ? normalizeTime(form.time)! : "", timeOk ? form.period : "") || "—"}, for {form.weeks} week
             {form.weeks === 1 ? "" : "s"} from {nightLabel(form.startsOn)}.
           </p>
         )
       )}
       <div className="form-grid">
         {num("courts", "Courts")}
-        {kind !== "ladder" && kind !== "team" && num("roundsPerNight", "Rounds per night")}
+        {kind !== "ladder" && kind !== "team" && num("roundsPerNight", "Rounds per session")}
         {num("maxPlayers", "Player limit")}
       </div>
-      {kind === "ladder" && <p className="muted small">Ladder nights play one game per partner on each court: 3 rounds on a court of 4, 5 on a court of 5.</p>}
+      {kind === "ladder" && <p className="muted small">Ladder sessions play one game per partner on each court: 3 rounds on a court of 4, 5 on a court of 5.</p>}
       {kind === "team" && <MatchEditor match={form.format.match} locked={scoringLocked} onChange={(match) => setFormat({ match })} />}
       {kind === "team" && <p className="muted small">Each match is played on its own court, so the courts set how many matches can be played at once. The player limit is for the whole league.</p>}
       <fieldset className="league-scoring">
@@ -404,7 +411,7 @@ function LeagueForm({
               ]}
               onChange={(v) => setFormat({ rankBy: v })}
             />
-            <p className="muted small">Win percentage is fairer when players miss nights.</p>
+            <p className="muted small">Win percentage is fairer when players miss sessions.</p>
           </div>
         )}
       </fieldset>
@@ -468,7 +475,7 @@ function FormatPicker({ format, locked, onPick }: { format: LeagueFormat; locked
   return (
     <fieldset className="league-format">
       <legend>Format</legend>
-      {locked && <p className="muted small">Nights have been played, so the format is set for this season.</p>}
+      {locked && <p className="muted small">Sessions have been played, so the format is set for this season.</p>}
       <div className="format-grid" role="radiogroup" aria-label="League format">
         {FORMAT_ORDER.map((k) => {
           const f = FORMATS[k];
@@ -494,7 +501,7 @@ function MatchEditor({ match, locked, onChange }: { match: MatchSetup; locked?: 
   return (
     <fieldset className="league-match">
       <legend>Match</legend>
-      <p className="muted small">What two teams play against each other each night.{locked ? " Scores are in, so the match is set for this season." : ""}</p>
+      <p className="muted small">What two teams play against each other each session.{locked ? " Scores are in, so the match is set for this season." : ""}</p>
       <label>
         Start from
         <select
@@ -616,7 +623,7 @@ export function NewLeaguePage() {
         }
         after={
           <p className="muted small">
-            Leagues are private. Once it's created, you'll get an invite link to send your players. Each night you check in who's there and Ordinal builds the rounds:
+            Leagues are private. Once it's created, you'll get an invite link to send your players. Each session, you check in who's there and Ordinal builds the rounds:
             doubles with new partners every round, and sit-outs shared fairly. Players enter their own scores; every game won counts toward the season standings.
           </p>
         }
@@ -721,7 +728,7 @@ export function LeagueJoinPage() {
           </p>
         ) : (
           <>
-            <p className="muted small">Joining adds you to the roster. The organizer checks in who's there each night, and you'll get new partners every round.{inv.feeCents > 0 && " You can pay the season fee on the next page."}</p>
+            <p className="muted small">Joining adds you to the roster. The organizer checks in who's there each session, and you'll get new partners every round.{inv.feeCents > 0 && " You can pay the season fee on the next page."}</p>
             <button
               type="button"
               className="btn primary"
@@ -766,6 +773,20 @@ export function LeaguePage() {
   useEffect(() => {
     load();
   }, [load, user?.id]);
+  // While a night is on, scores come in from everyone's phones: keep this page current.
+  const live = !!l?.nights.some((n) => n.status === "live");
+  useEffect(() => {
+    if (!live) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") load().catch(() => {}); // offline for a moment: the next try catches up
+    };
+    const timer = setInterval(refresh, 15_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [live, load]);
   /** Sends a change, shows any error, and reloads. */
   const call = async <T,>(method: string, path: string, body: unknown = {}): Promise<Res<T>> => {
     const { data } = await api<Res<T>>(method, base + path, body);
@@ -804,12 +825,12 @@ export function LeaguePage() {
             <p className="small">
               {next ? (
                 <>
-                  {next.status === "live" ? "A night is on now" : `Your first night is ${nightLabel(next.date)}`}
+                  {next.status === "live" ? "A session is on now" : `Your first session is ${nightLabel(next.date)}`}
                   {l.schedule ? ` · ${l.schedule}` : ""}
                   {where(l) ? ` · ${where(l)}` : ""}.
                 </>
               ) : (
-                "The organizer will add nights soon."
+                "The organizer will add sessions soon."
               )}{" "}
               We emailed you the details.
             </p>
@@ -834,7 +855,7 @@ export function LeaguePage() {
             {l.fee.mine === "paid" && <span className="pill pill-ready">✓ Fee paid</span>}
             {l.canManage && <span className="pill">Organizer</span>}
             {l.status === "closed" && <span className="pill">Not taking new players</span>}
-            {l.joined && next && next.status === "planned" && <span className="muted">Next night: {nightLabel(next.date)}</span>}
+            {l.joined && next && next.status === "planned" && <span className="muted">Next session: {nightLabel(next.date)}</span>}
           </p>
         </div>
         <div className="row wrap">
@@ -877,7 +898,7 @@ export function LeaguePage() {
             await load();
           }}
           onDelete={async () => {
-            if (!confirm(`Delete ${l.name} and all its nights and scores? This can't be undone.`)) return;
+            if (!confirm(`Delete ${l.name} and all its sessions and scores? This can't be undone.`)) return;
             const { data } = await api<Res>("DELETE", base, {});
             if (!data.ok) return notify(data.error);
             notify(`Deleted ${l.name}`);
@@ -896,7 +917,7 @@ export function LeaguePage() {
       <div className="tabs sub" role="tablist">
         {(
           [
-            ["nights", "Nights"],
+            ["nights", "Sessions"],
             ["standings", "Standings"],
             ["players", `Players (${l.roster.length})`],
           ] as const
@@ -1015,9 +1036,9 @@ function EditLeague({ l, base, onCancel, onSaved, onDelete }: { l: LeagueDetail;
         after={
           <p className="muted small">
             {played
-              ? "Nights already played keep their dates; the rest move to match the days, first night and number of weeks. "
-              : "Nights fall on each chosen day, every week from the first night. "}
-            To move a single night (a rainout or holiday), open it on the Nights tab. Players are added and removed on the Players tab.
+              ? "Sessions already played keep their dates; the rest move to match the days, first session and number of weeks. "
+              : "Sessions fall on each chosen day, every week from the first session. "}
+            To move a single session (a rainout or holiday), open it on the Sessions tab. Players are added and removed on the Players tab.
           </p>
         }
       />
@@ -1032,9 +1053,9 @@ function EditLeague({ l, base, onCancel, onSaved, onDelete }: { l: LeagueDetail;
 
 type Call = <T>(method: string, path: string, body?: unknown) => Promise<Res<T>>;
 
-/** "Week 3" for a once-a-week league; "Night 5 · Week 3" when it plays more often. */
+/** "Week 3" for a once-a-week league; "Session 5 · Week 3" when it plays more often. */
 function nightName(l: Pick<LeagueDetail, "days" | "startsOn">, n: Pick<LeagueNight, "week" | "date">) {
-  return l.days.length > 1 ? `Night ${n.week} · Week ${weekOf(l.startsOn, n.date)}` : `Week ${n.week}`;
+  return l.days.length > 1 ? `Session ${n.week} · Week ${weekOf(l.startsOn, n.date)}` : `Week ${n.week}`;
 }
 
 function Nights({ l, me, call }: { l: LeagueDetail; me?: string; call: Call }) {
@@ -1064,11 +1085,14 @@ function Nights({ l, me, call }: { l: LeagueDetail; me?: string; call: Call }) {
 
 function NightBody({ l, n, me, call }: { l: LeagueDetail; n: LeagueNight; me?: string; call: Call }) {
   const [checkingIn, setCheckingIn] = useState(false);
-  const scored = n.rounds.some((r) => r.games.some((g) => g.score));
+  /** The round whose match-ups are being changed; one past the last means a new round. */
+  const [editing, setEditing] = useState<number | null>(null);
+  const [draft, setDraft] = useState<Matchup[]>([]);
+  const scored = n.rounds.some((r) => r.games.some(isScored));
   const path = `/nights/${n.week}`;
 
   if (n.status === "planned" || checkingIn) {
-    if (!l.canManage) return <p className="muted small">The organizer checks players in when the night starts. Rounds show up here.</p>;
+    if (!l.canManage) return <p className="muted small">The organizer checks players in when the session starts. Then the match-ups show up here, and you can enter scores.</p>;
     return (
       <>
         {n.status === "planned" && !checkingIn && <MoveNight name={nightName(l, n)} n={n} save={(date) => call("PUT", `${path}/date`, { date })} />}
@@ -1081,42 +1105,175 @@ function NightBody({ l, n, me, call }: { l: LeagueDetail; n: LeagueNight; me?: s
   }
 
   const name = (id: string) => l.names[id] ?? "Player";
-  const team = (ids: string[]) => ids.map(name).join(" & ");
+  const team = (ids: string[]) => sortIds(l.names, ids).map(name).join(" & ");
+  const kind = l.format.kind;
+  const games = n.rounds.flatMap((r) => r.games);
+  const waiting = games.filter((g) => g.pending).length;
+  const needMe = games.filter((g) => canConfirm(g, me, false)).length;
+  const canChange = l.canManage && n.status === "live";
+  const size = kind === "fixed" ? 1 : sideSize(kind);
+  // Fixed partners move as a pair, so a side is one team instead of two players.
+  const side = (ids: string[]) => (kind === "fixed" ? [sortIds(l.names, ids).join("+")] : sortIds(l.names, ids));
+  const lastRound = n.rounds.length - 1;
+  const people = [...new Set([...n.present, ...l.roster.map((x) => x.userId)])];
+  const sameTeam = (x: string[], y: string[]) => [...x].sort().join() === [...y].sort().join();
+  const pairs = kind === "fixed" ? [...l.teams, ...games.flatMap((g) => [g.a, g.b]).filter((t, i, all) => !l.teams.some((x) => sameTeam(x, t)) && all.findIndex((x) => sameTeam(x, t)) === i)] : [];
+  const options = (
+    kind === "fixed"
+      ? pairs.map((t) => ({ key: side(t)[0], label: team(t), here: t.every((p) => n.present.includes(p)) }))
+      : people.map((p) => ({ key: p, label: name(p), here: n.present.includes(p) }))
+  ).sort((x, y) => byName(x.label, y.label));
+  const openRound = (ri: number) => {
+    setDraft((n.rounds[ri]?.games ?? []).map((g, from) => ({ from, court: g.court, a: side(g.a), b: side(g.b), locked: isScored(g) })));
+    setEditing(ri);
+  };
+  /** A new round starts from a random draw of who's here, for the organizer to change. */
+  const openNewRound = () => {
+    let drawn: LeagueGame[] = [];
+    try {
+      drawn = (
+        kind === "singles"
+          ? scheduleUnits(n.present.map((p) => [p]), l.courts, 1)
+          : kind === "fixed"
+            ? scheduleUnits(l.teams.filter((t) => t.every((p) => n.present.includes(p))), l.courts, 1)
+            : scheduleNight(n.present, l.courts, 1)
+      )[0].games;
+    } catch {
+      // Too few players here for a draw: start from an empty game.
+    }
+    setDraft(
+      drawn.length
+        ? drawn.map((g) => ({ from: null, court: g.court, a: side(g.a), b: side(g.b), locked: false }))
+        : [{ from: null, court: 1, a: Array(size).fill(""), b: Array(size).fill(""), locked: false }],
+    );
+    setEditing(n.rounds.length);
+  };
+  const roundEditor = (ri: number) => (
+    <MatchupEditor
+      key={`edit-${ri}`}
+      title={`Round ${ri + 1} match-ups`}
+      hint={ri > lastRound ? "This is a random draw. Change anything you like, then save." : undefined}
+      initial={draft}
+      options={options}
+      perSide={size}
+      courts={l.courts}
+      noun={kind === "fixed" ? "team" : "player"}
+      onCancel={() => setEditing(null)}
+      onRemove={
+        ri <= lastRound && lastRound > 0 && !isRiverKind(kind) && !n.rounds[ri].games.some(isScored)
+          ? async () => {
+              if (!confirm(`Remove round ${ri + 1} and its match-ups?`)) return;
+              const out = await call("DELETE", `${path}/rounds/${ri}`);
+              if (out.ok) setEditing(null);
+            }
+          : undefined
+      }
+      onSave={async (rows) => {
+        const ids = (x: string[]) => x.flatMap((k) => k.split("+"));
+        const out = await call("PUT", `${path}/rounds/${ri}`, { games: rows.map((g) => ({ from: g.from, court: g.court, a: ids(g.a), b: ids(g.b) })) });
+        if (out.ok) setEditing(null);
+      }}
+    />
+  );
   return (
     <div className="league-rounds">
+      {n.status === "live" && (
+        <p className="small league-first-help">
+          Who gets first choice?
+          <HelpTip label="About first choice" title="First choice">
+            <ul>
+              <li>The team with first choice picks: serve first, or receive first.</li>
+              <li>In Round 1 of the league&apos;s first session, it&apos;s a random draw.</li>
+              <li>After that, it goes to the team more likely to win, going by confirmed scores in this league. If it&apos;s even, it&apos;s a random draw.</li>
+            </ul>
+          </HelpTip>
+        </p>
+      )}
       <p className="muted small">
-        {n.present.length} players checked in. {l.canManage ? "" : "Players in a game can enter its score."}
+        {n.present.length} players checked in.{" "}
+        {n.status === "live" &&
+          (l.canManage
+            ? "Any checked-in player can enter a score. It counts once another player in the match, or you, confirms it. Scores you enter count right away."
+            : "Anyone checked in can enter a score. It counts once another player in the match, or the organizer, confirms it.")}
       </p>
+      {needMe > 0 && !l.canManage && (
+        <p className="note league-waiting" role="status">
+          {needMe === 1 ? "One of your matches has a score" : `${needMe} of your matches have scores`} for you to confirm.
+        </p>
+      )}
+      {l.canManage && waiting > 0 && (
+        <div className="note league-waiting" role="status">
+          <span>
+            {waiting === 1 ? "1 score is" : `${waiting} scores are`} waiting to be confirmed.
+          </span>
+          <button type="button" className="btn small" onClick={() => call("POST", `${path}/confirm-all`)}>
+            {waiting === 1 ? "Confirm it" : `Confirm all ${waiting}`}
+          </button>
+        </div>
+      )}
       {isRiverKind(l.format.kind) && <RiverStatus l={l} n={n} name={name} />}
       {l.format.kind === "team" && <TeamMatches l={l} n={n} me={me} call={call} path={path} />}
-      {l.format.kind !== "team" && n.rounds.map((r, ri) => (
+      {kind !== "team" && n.rounds.map((r, ri) => (
         <div key={ri} className="league-round">
-          <h2>Round {ri + 1}</h2>
-          {r.games.map((g, gi) => (
+          <div className="league-round-head">
+            <h2>Round {ri + 1}</h2>
+            {canChange && editing !== ri && r.games.some((g) => !isScored(g)) && (!isRiverKind(kind) || ri === lastRound) && (
+              <button type="button" className="btn small ghost" aria-label={`Edit match-ups, round ${ri + 1}`} onClick={() => openRound(ri)}>
+                Edit match-ups
+              </button>
+            )}
+          </div>
+          {editing === ri && roundEditor(ri)}
+          {editing !== ri && r.games.map((g, gi) => (
             <GameRow
               key={gi}
               g={g}
               label={`Court ${g.court}`}
               a={team(g.a)}
               b={team(g.b)}
-              mine={!!me && [...g.a, ...g.b].includes(me)}
-              canEdit={l.canManage || (n.status !== "done" && !!me && [...g.a, ...g.b].includes(me))}
+              {...scoring(l, n, g, me)}
               gamesTo={l.gamesTo}
-              save={(score) => call("PUT", `${path}/rounds/${ri}/games/${gi}`, { score })}
+              call={call}
+              path={`${path}/rounds/${ri}/games/${gi}`}
             />
           ))}
-          {r.byes.length > 0 && <p className="muted small">Sitting out: {r.byes.map(name).join(", ")}</p>}
+          {editing !== ri && r.byes.length > 0 && <p className="muted small">Sitting out: {sortIds(l.names, r.byes).map(name).join(", ")}</p>}
         </div>
       ))}
+      {canChange && kind !== "team" && !isRiverKind(kind) && (
+        editing === n.rounds.length ? (
+          <div className="league-round">
+            <div className="league-round-head">
+              <h2>Round {n.rounds.length + 1}</h2>
+            </div>
+            {roundEditor(n.rounds.length)}
+          </div>
+        ) : (
+          n.rounds.length < LEAGUE_LIMITS.roundsPerNight[1] && (
+            <p>
+              <button type="button" className="btn small ghost" onClick={openNewRound}>
+                Add a round
+              </button>
+            </p>
+          )
+        )
+      )}
       {l.canManage && (
         <div className="row wrap">
           {n.status === "live" ? (
-            <button type="button" className="btn primary small" onClick={() => call("PUT", `${path}/status`, { status: "done" })}>
-              Finish night
+            <button
+              type="button"
+              className="btn primary small"
+              onClick={() => {
+                if (waiting && !confirm(`${waiting === 1 ? "1 score isn't" : `${waiting} scores aren't`} confirmed yet, so ${waiting === 1 ? "it won't" : "they won't"} count until you or the players confirm ${waiting === 1 ? "it" : "them"}. Finish the session anyway?`)) return;
+                void call("PUT", `${path}/status`, { status: "done" });
+              }}
+            >
+              Finish session
             </button>
           ) : (
             <button type="button" className="btn small ghost" onClick={() => call("PUT", `${path}/status`, { status: "live" })}>
-              Reopen night
+              Reopen session
             </button>
           )}
           {!scored && (
@@ -1130,6 +1287,18 @@ function NightBody({ l, n, me, call }: { l: LeagueDetail; n: LeagueNight; me?: s
   );
 }
 
+/** What this viewer can do with a game's score. The server checks the same rules. */
+function scoring(l: LeagueDetail, n: LeagueNight, g: LeagueGame, me?: string) {
+  const mine = !!me && [...g.a, ...g.b].includes(me);
+  const checkedIn = mine || (!!me && n.present.includes(me));
+  return {
+    mine,
+    canEdit: l.canManage || (n.status === "live" && !g.score && checkedIn && (!g.pending || mine || g.pending.by === me)),
+    canOk: canConfirm(g, me, l.canManage),
+    enteredBy: g.pending ? (g.pending.by === me ? "you" : (l.names[g.pending.by] ?? "a player")) : "",
+  };
+}
+
 /** Organizers move one night that hasn't started: a rainout, a holiday. */
 function MoveNight({ n, name, save }: { n: LeagueNight; name: string; save: (date: string) => Promise<Res> }) {
   const [open, setOpen] = useState(false);
@@ -1138,7 +1307,7 @@ function MoveNight({ n, name, save }: { n: LeagueNight; name: string; save: (dat
     return (
       <p className="small">
         <button type="button" className="btn small ghost" onClick={() => setOpen(true)}>
-          Move this night to another date
+          Move this session to another date
         </button>
       </p>
     );
@@ -1155,7 +1324,7 @@ function MoveNight({ n, name, save }: { n: LeagueNight; name: string; save: (dat
         <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
       </label>
       <button type="submit" className="btn small primary">
-        Move night
+        Move session
       </button>
       <button type="button" className="btn small ghost" onClick={() => setOpen(false)}>
         Cancel
@@ -1170,9 +1339,37 @@ function TeamMatches({ l, n, me, call, path }: { l: LeagueDetail; n: LeagueNight
   const squad = (id: string) => l.squads.find((s) => s.id === id);
   const results = matchResults(n);
   const [lineup, setLineup] = useState<string | null>(null);
+  const [rematch, setRematch] = useState(false);
+  // A DreamBreaker's players take turns, so they stay in the order they were picked.
+  const side = (g: LeagueGame, ids: string[]) => (g.match?.slot === "dreambreaker" ? ids : sortIds(l.names, ids)).map(name).join(" & ");
   const sitting = n.rounds[0]?.byes ?? [];
+  const locked = (m: { a: string; b: string }) => n.rounds.some((r) => r.games.some((g) => isScored(g) && g.match?.a === m.a && g.match?.b === m.b));
+  if (rematch)
+    return (
+      <MatchupEditor
+        title="Which teams meet"
+        hint="New match-ups get a fair lineup. You can change who plays each game after you save."
+        initial={results.map((m, from) => ({ from, court: m.court, a: [m.a], b: [m.b], locked: locked(m) }))}
+        options={l.squads.map((s) => ({ key: s.id, label: s.name, here: s.players.some((p) => n.present.includes(p)) }))}
+        perSide={1}
+        courts={l.courts}
+        noun="team"
+        onCancel={() => setRematch(false)}
+        onSave={async (rows) => {
+          const out = await call("PUT", `${path}/matches`, { matches: rows.map((g) => ({ court: g.court, a: g.a[0], b: g.b[0] })) });
+          if (out.ok) setRematch(false);
+        }}
+      />
+    );
   return (
     <div className="team-matches">
+      {l.canManage && n.status === "live" && results.some((m) => !locked(m)) && (
+        <div>
+          <button type="button" className="btn small ghost" onClick={() => setRematch(true)}>
+            Edit match-ups
+          </button>
+        </div>
+      )}
       {results.map((m) => {
         const games = n.rounds.flatMap((r, ri) => r.games.map((g, gi) => ({ g, ri, gi }))).filter(({ g }) => g.court === m.court && g.match?.a === m.a && g.match?.b === m.b);
         const [ta, tb] = [squad(m.a)?.name ?? "Team", squad(m.b)?.name ?? "Team"];
@@ -1191,20 +1388,19 @@ function TeamMatches({ l, n, me, call, path }: { l: LeagueDetail; n: LeagueNight
             </p>
             {games.map(({ g, ri, gi }) => {
               const key = `${ri}-${gi}`;
-              const inGame = !!me && [...g.a, ...g.b].includes(me);
               return (
                 <div key={key}>
                   <GameRow
                     g={g}
                     label={g.match ? SLOT_LABELS[g.match.slot] : ""}
-                    a={g.a.map(name).join(" & ")}
-                    b={g.b.map(name).join(" & ")}
-                    mine={inGame}
-                    canEdit={l.canManage || (n.status !== "done" && inGame)}
+                    a={side(g, g.a)}
+                    b={side(g, g.b)}
+                    {...scoring(l, n, g, me)}
                     gamesTo={g.match?.slot === "dreambreaker" ? DREAMBREAKER_TO : l.gamesTo}
-                    save={(score) => call("PUT", `${path}/rounds/${ri}/games/${gi}`, { score })}
+                    call={call}
+                    path={`${path}/rounds/${ri}/games/${gi}`}
                   />
-                  {l.canManage && !g.score && n.status !== "done" && (
+                  {l.canManage && !isScored(g) && n.status !== "done" && (
                     <p className="small lineup-link">
                       {lineup === key ? null : (
                         <button type="button" className="btn small ghost" onClick={() => setLineup(key)}>
@@ -1233,7 +1429,7 @@ function TeamMatches({ l, n, me, call, path }: { l: LeagueDetail; n: LeagueNight
           </div>
         );
       })}
-      {sitting.length > 0 && <p className="muted small">Not playing tonight: {sitting.map(name).join(", ")}</p>}
+      {sitting.length > 0 && <p className="muted small">Not playing today: {sortIds(l.names, sitting).map(name).join(", ")}</p>}
     </div>
   );
 }
@@ -1259,7 +1455,7 @@ function LineupEditor({
   const [b, setB] = useState(g.b);
   const size = g.match?.slot === "singles" ? 1 : g.match?.slot === "dreambreaker" ? 4 : 2;
   const side = (team: Squad | undefined, picked: string[], set: (x: string[]) => void) => {
-    const options = (team?.players ?? []).filter((p) => present.includes(p));
+    const options = team?.players ?? [];
     return (
       <fieldset className="lineup-side">
         <legend>{team?.name ?? "Team"}</legend>
@@ -1278,6 +1474,7 @@ function LineupEditor({
             {options.map((p) => (
               <option key={p} value={p} disabled={picked.includes(p) && picked[i] !== p}>
                 {name(p)}
+                {present.includes(p) ? "" : " (not checked in)"}
               </option>
             ))}
           </select>
@@ -1318,7 +1515,7 @@ function RiverStatus({ l, n, name }: { l: LeagueDetail; n: LeagueNight; name: (i
     const kings = top?.score ? (top.score[0] > top.score[1] ? top.a : top.b) : [];
     return (
       <p className="note success small">
-        👑 King of the Court: {kings.map(name).join(" & ")}, winners on Court 1 in the last round.
+        👑 King of the Court: {sortIds(l.names, kings).map(name).join(" & ")}, winners on Court 1 in the last round.
       </p>
     );
   }
@@ -1328,7 +1525,7 @@ function RiverStatus({ l, n, name }: { l: LeagueDetail; n: LeagueNight; name: (i
       {l.format.kind === "split"
         ? "Winning pairs move up a court, losing pairs move down."
         : "Winners move up a court, losers move down."}{" "}
-      The next round appears once every score is in.
+      The next round appears once every score is confirmed.
     </p>
   );
 }
@@ -1397,12 +1594,17 @@ function CheckIn({ l, initial, start, onCancel }: { l: LeagueDetail; initial: st
       : kind === "team"
         ? l.roster.filter((r) => !l.squads.some((sq) => sq.players.includes(r.userId)))
         : [];
-  const rounds = kind === "team" ? "Start night: build the matches" : kind === "ladder" ? "Start night" : isRiverKind(kind) ? `Start night: round 1 of ${l.roundsPerNight}` : `Start night: ${l.roundsPerNight} rounds`;
+  const rounds = kind === "team" ? "Start session: build the matches" : kind === "ladder" ? "Start session" : isRiverKind(kind) ? `Start session: round 1 of ${l.roundsPerNight}` : `Start session: ${l.roundsPerNight} rounds`;
 
   return (
     <div className="league-checkin">
       <p className="small">
         <strong>Check in {kind === "fixed" ? "the teams" : "who's"} here.</strong> {summary}
+      </p>
+      <p className="muted small">
+        {onCancel
+          ? `Reshuffling makes new match-ups and replaces any you changed by hand. To add one late player, use ${kind === "team" ? "Change who plays" : "Edit match-ups"} instead.`
+          : "Once you start the session, you can change the match-ups, and you and your players can enter scores."}
       </p>
       {(kind === "fixed" && !l.teams.length) || (kind === "team" && l.squads.length < 2) ? (
         <p className="note small">{kind === "team" ? "Make at least 2 teams on the Players tab first." : "No teams yet. Pair players into teams on the Players tab first."}</p>
@@ -1428,7 +1630,7 @@ function CheckIn({ l, initial, start, onCancel }: { l: LeagueDetail; initial: st
           </ul>
         </>
       )}
-      {unpaired.length > 0 && <p className="muted small">Not on a team yet, so not playing: {unpaired.map((r) => r.name).join(", ")}.</p>}
+      {unpaired.length > 0 && <p className="muted small">Not on a team yet, so not playing: {unpaired.map((r) => r.name).join(", ")}</p>}
       <div className="row">
         <button
           type="button"
@@ -1459,67 +1661,125 @@ function GameRow({
   b,
   mine,
   canEdit,
+  canOk,
+  enteredBy,
   gamesTo,
-  save,
+  call,
+  path,
 }: {
   g: LeagueGame;
   label: string;
   a: string;
   b: string;
   mine: boolean;
+  /** Can enter or change this score. */
   canEdit: boolean;
+  /** Can confirm the score that's waiting. */
+  canOk: boolean;
+  enteredBy: string;
   gamesTo: number;
-  save: (score: [number, number] | null) => Promise<Res>;
+  call: Call;
+  path: string;
 }) {
   const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [sa, setSa] = useState("");
   const [sb, setSb] = useState("");
+  const shown = g.score ?? g.pending?.score ?? null;
   const won = g.score ? (g.score[0] > g.score[1] ? "a" : "b") : null;
+  // Sent along so a score never lands on a match-up the organizer just changed.
+  const players = [...g.a, ...g.b];
+  const send = async (method: string, to: string, body: object) => {
+    setBusy(true);
+    const out = await call(method, to, { ...body, players });
+    setBusy(false);
+    if (out.ok) setEditing(false);
+  };
+  const open = () => {
+    setSa(shown ? String(shown[0]) : "");
+    setSb(shown ? String(shown[1]) : "");
+    setEditing(true);
+  };
   return (
     <div className={`league-game ${mine ? "mine" : ""}`}>
       <span className="muted small league-court">{label}</span>
-      <span className={`league-team ${won === "a" ? "won" : ""}`}>{a}</span>
-      <span className="league-score">
-        {editing ? (
-          <form
-            className="row gap"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if ((await save([Number(sa), Number(sb)])).ok) setEditing(false);
-            }}
-          >
-            <input aria-label={`${a} score`} type="number" min={0} max={99} required value={sa} onChange={(e) => setSa(e.target.value)} />
-            <span>–</span>
-            <input aria-label={`${b} score`} type="number" min={0} max={99} required value={sb} onChange={(e) => setSb(e.target.value)} />
-            <button type="submit" className="btn small primary">
-              Save
+      {!editing && (
+        <>
+          <span className={`league-team ${won === "a" ? "won" : ""}`}>{a}</span>
+          <span className="league-score">
+            {shown ? (
+              <strong className={g.score ? "" : "unconfirmed"}>
+                {shown[0]}–{shown[1]}
+              </strong>
+            ) : (
+              <span className="muted">vs</span>
+            )}
+          </span>
+          <span className={`league-team ${won === "b" ? "won" : ""}`}>{b}</span>
+        </>
+      )}
+      {canEdit && !editing && !g.pending && (
+        <button type="button" className={`btn small ${g.score ? "ghost" : "primary"}`} aria-label={`${g.score ? "Edit" : "Enter"} score: ${a} vs ${b}`} title={`Games to ${gamesTo}`} onClick={open}>
+          {g.score ? "Edit" : "Enter score"}
+        </button>
+      )}
+      {g.first && !shown && !editing && (
+        <p className="league-first small">
+          {g.first === "wait" ? (
+            <span className="muted">First choice: set once their Round 1 scores are confirmed</span>
+          ) : (
+            <>
+              <span className="muted">First choice to serve or receive:</span> <strong>{g.first === "a" ? a : b}</strong>
+            </>
+          )}
+        </p>
+      )}
+      {editing && (
+        <form
+          className="league-score-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send("PUT", path, { score: [Number(sa), Number(sb)] });
+          }}
+        >
+          <label>
+            <span>{a}</span>
+            <input type="number" inputMode="numeric" min={0} max={99} required autoFocus value={sa} onChange={(e) => setSa(e.target.value)} />
+          </label>
+          <label>
+            <span>{b}</span>
+            <input type="number" inputMode="numeric" min={0} max={99} required value={sb} onChange={(e) => setSb(e.target.value)} />
+          </label>
+          <div className="row wrap">
+            <button type="submit" className="btn small primary" disabled={busy}>
+              Save score
             </button>
+            {shown && (
+              <button type="button" className="btn small ghost" disabled={busy} onClick={() => void send("PUT", path, { score: null })}>
+                Clear score
+              </button>
+            )}
             <button type="button" className="btn small ghost" onClick={() => setEditing(false)}>
               Cancel
             </button>
-          </form>
-        ) : g.score ? (
-          <strong>
-            {g.score[0]}–{g.score[1]}
-          </strong>
-        ) : (
-          <span className="muted">vs</span>
-        )}
-      </span>
-      <span className={`league-team ${won === "b" ? "won" : ""}`}>{b}</span>
-      {canEdit && !editing && (
-        <button
-          type="button"
-          className="btn small ghost"
-          title={`Games to ${gamesTo}`}
-          onClick={() => {
-            setSa(g.score ? String(g.score[0]) : "");
-            setSb(g.score ? String(g.score[1]) : "");
-            setEditing(true);
-          }}
-        >
-          {g.score ? "Edit" : "Enter score"}
-        </button>
+          </div>
+        </form>
+      )}
+      {g.pending && !editing && (
+        <div className="league-pending">
+          <span className="pill pill-unpaid">Not confirmed</span>
+          <span className="muted small">Entered by {canOk ? enteredBy : `${enteredBy.replace(/\.$/, "")}. Another player in the match or the organizer needs to confirm it.`}</span>
+          {canOk && (
+            <button type="button" className="btn small primary" disabled={busy} aria-label={`Confirm ${g.pending.score[0]}–${g.pending.score[1]}: ${a} vs ${b}`} onClick={() => void send("POST", `${path}/confirm`, { score: g.pending!.score })}>
+              Confirm {g.pending.score[0]}–{g.pending.score[1]}
+            </button>
+          )}
+          {canEdit && (
+            <button type="button" className="btn small ghost" aria-label={`Change score: ${a} vs ${b}`} onClick={open}>
+              Change
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -1547,7 +1807,7 @@ function Standings({ l, me }: { l: LeagueDetail; me?: string }) {
             {pct && <th title="Share of games won">Win %</th>}
             <th title="Point difference">+/–</th>
             <th title="Points scored">Pts</th>
-            <th>Nights</th>
+            <th>Sessions</th>
           </tr>
         </thead>
         <tbody>
@@ -1572,7 +1832,7 @@ function Standings({ l, me }: { l: LeagueDetail; me?: string }) {
       </table>
       <p className="muted small">
         {kind === "ladder"
-          ? "Ladder order. After each night, the best player on each court moves up a court and the last player moves down. New players start at the bottom."
+          ? "Ladder order. After each session, the best player on each court moves up a court and the last player moves down. New players start at the bottom."
           : pct
             ? "Ranked by win percentage, then games won, then point difference."
             : "Ranked by games won, then point difference, then points scored."}
@@ -1593,7 +1853,7 @@ function TeamTable({ l, me }: { l: LeagueDetail; me?: string }) {
             <th title="Matches won – lost">Matches</th>
             <th title="Games won – lost">Games</th>
             <th title="Point difference">+/–</th>
-            <th>Nights</th>
+            <th>Sessions</th>
           </tr>
         </thead>
         <tbody>
@@ -1709,7 +1969,7 @@ function Squads({ l, call }: { l: LeagueDetail; call: Call }) {
           </button>
         </form>
       )}
-      {free.length > 0 && <p className="muted small">Not on a team yet: {free.map((r) => r.name).join(", ")}.</p>}
+      {free.length > 0 && <p className="muted small">Not on a team yet: {free.map((r) => r.name).join(", ")}</p>}
       {!l.canManage && <p className="muted small">The organizer sets the teams.</p>}
     </div>
   );
@@ -1756,7 +2016,7 @@ function Teams({ l, call }: { l: LeagueDetail; call: Call }) {
               className="row wrap"
               onSubmit={async (e) => {
                 e.preventDefault();
-                if (await save([...l.teams, [a, b]], `${name(a)} & ${name(b)} are a team`)) {
+                if (await save([...l.teams, [a, b]], `${sortIds(l.names, [a, b]).map(name).join(" & ")} are a team`)) {
                   setA("");
                   setB("");
                 }
@@ -1825,7 +2085,7 @@ function Players({ l, call, feeAction }: { l: LeagueDetail; call: Call; feeActio
             e.preventDefault();
             const out = await call<{ name: string }>("POST", "/players", { email });
             if (out.ok) {
-              notify(`Added ${out.name}. We emailed them the details.`);
+              notify(`Added ${out.name} and emailed them the details.`);
               setEmail("");
             }
           }}

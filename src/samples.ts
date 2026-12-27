@@ -14,7 +14,7 @@ import { SAMPLE_ADDRESSES } from "./sampleAddresses";
 //
 // Seen as the demo player Isaac Ito (isaac@courtside.test):
 //   Your active       Winter Smash Open (the main demo, linked to his player profile)
-//   Playing now       Metro League Night (in progress today, he isn't in it)
+//   Playing now       Metro Mixed League (in progress today, he isn't in it)
 //   Completed         Turkey Trot Doubles, Fall Classic (he played both)
 //   Upcoming          Harbor City Championships (registered with Omar), Lakeside Spring Open, Founders Invitational (no dates yet)
 //   Past              Autumn Invitational, Summer Slam (finished, he didn't play)
@@ -129,9 +129,9 @@ export function buildSamples(now = Date.now()): SampleTournament[] {
 
   // 3. Running today, nobody from the demo accounts in it: "Playing right now".
   {
-    let s = base("metro-league-night", "Metro League Night", "Downtown Athletic Club", now, 0, 1, 3);
+    let s = base("metro-league-night", "Metro Mixed League", "Downtown Athletic Club", now, 0, 1, 3);
     s = addPlayers(s, [2, 4, 6, 8, 10, 12, 14, 16].map(player));
-    s = addEvent(s, { id: "ml-mx", name: "Mixed Doubles 4.0", startsAt: "Tonight", format: "rr", rules: ONE_TO_11 }, [P(2, 4), P(6, 8), P(10, 12), P(14, 16)]);
+    s = addEvent(s, { id: "ml-mx", name: "Mixed Doubles 4.0", startsAt: "Today", format: "rr", rules: ONE_TO_11 }, [P(2, 4), P(6, 8), P(10, 12), P(14, 16)]);
     out.push({ state: play(s, now - 90 * 60_000, 23, now), createdAt: now - 20 * DAY, links: [] });
   }
 

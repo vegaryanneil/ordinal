@@ -142,11 +142,11 @@ export const emails = {
       heading: `You're in ${j.league}`,
       lines: [
         `Hi ${j.name}, ${j.addedBy ? `${j.addedBy} added you to ${j.league}` : `you joined ${j.league}`}. See you on the courts!`,
-        "Each night the organizer checks in who's there, and you'll get new partners every round. Every game you win counts toward the season standings.",
+        "Each session, the organizer checks in who's there, and you'll get new partners every round. Every game you win counts toward the season standings.",
         ...(j.feeCents ? ["This league has a season fee. Open the league to pay it, or pay the organizer."] : []),
       ],
       rows: [
-        ...(j.firstNight ? [["Next night", j.firstNight] as [string, string]] : []),
+        ...(j.firstNight ? [["Next session", j.firstNight] as [string, string]] : []),
         ...(j.when ? [["When", j.when] as [string, string]] : []),
         ...(j.where ? [["Where", j.where] as [string, string]] : []),
         ...(j.format ? [["Format", j.format] as [string, string]] : []),

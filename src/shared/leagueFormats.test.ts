@@ -246,3 +246,16 @@ describe("team leagues", () => {
     expect(table[0]).toMatchObject({ userId: db.match!.a, wins: 1, gamesWon: 3, gamesLost: 2 });
   });
 });
+
+describe("ladder nights with edited match-ups", () => {
+  it("ranks someone who played on two courts once, so nobody is lost or listed twice", () => {
+    const order = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const rounds = ladderNight(order, 2);
+    // In the last round the organizer swapped d (Court 1) with e (Court 2).
+    const swap = (side: string[]) => side.map((p) => (p === "d" ? "e" : p === "e" ? "d" : p));
+    rounds[2].games = rounds[2].games.map((g) => ({ ...g, a: swap(g.a), b: swap(g.b) }));
+    for (const r of rounds) for (const g of r.games) g.score = [11, 5];
+    const after = ladderOrder(order, [{ week: 1, date: "2099-01-01", status: "done", present: order, rounds }]);
+    expect([...after].sort()).toEqual(order);
+  });
+});
