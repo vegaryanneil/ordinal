@@ -4,7 +4,7 @@ import { api } from "../session";
 import { OrsTimingHelp } from "./OrsTimingHelp";
 import { PersonLink, PersonLinks } from "./PlayerLink";
 import type { OrsHistoryEntry, OrsSummary, OrsTag, PersonRef, PlayerAccounts, PlayerRatings, RatingKind, RatingsMe } from "../shared/api";
-import { FULL_WEIGHT_POINTS, HALF_WEIGHT_GAP, OUTCOME_POINTS, reliability, RELIABLE_AT, type MatchExplanation, PLACEMENT_MATCHES, PLACEMENT_RANGE } from "../shared/ors";
+import { IDLE_MAX_DROP, idleDrop, RECENT_MATCHES, FULL_WEIGHT_POINTS, HALF_WEIGHT_GAP, OUTCOME_POINTS, reliability, RELIABLE_AT, type MatchExplanation, PLACEMENT_MATCHES, PLACEMENT_RANGE } from "../shared/ors";
 
 // Ordinal Rating System (ORS) on screen: badges, the account card, and the
 // "how it works" explainer.
@@ -17,7 +17,7 @@ const TREND_NOTE: Record<OrsSummary["trend"], string> = {
   normal: "",
   steady: "results have been consistent, so it's settling",
 };
-const fmtChange = (c: number) => (c > 0 ? `+${c.toFixed(3)}` : c < 0 ? `−${Math.abs(c).toFixed(3)}` : "±0.000");
+export const fmtChange = (c: number) => (c > 0 ? `+${c.toFixed(3)}` : c < 0 ? `−${Math.abs(c).toFixed(3)}` : "±0.000");
 
 /** Compact "ORS 3.742 doubles" pill. */
 export function OrsBadge({ kind, r }: { kind: RatingKind; r: OrsSummary }) {
@@ -125,6 +125,13 @@ export function PlayerRatingBadges({ ratings }: { ratings: PlayerRatings | undef
   );
 }
 
+/** Says so when a rating has eased down because its player hasn't played in a year or more. */
+export function TimeOffNote({ lastPlayedAt }: { lastPlayedAt: number | null }) {
+  const drop = lastPlayedAt == null ? 0 : idleDrop((Date.now() - lastPlayedAt) / 86_400_000);
+  if (!drop) return null;
+  return <span className="small muted">Down {fmtRating(drop)} from time off. Your next match stops the slide.</span>;
+}
+
 function RatingTile({ kind, r, dupr }: { kind: RatingKind; r: OrsSummary | null; dupr: number | null }) {
   return (
     <div className="ors-tile">
@@ -148,6 +155,7 @@ function RatingTile({ kind, r, dupr }: { kind: RatingKind; r: OrsSummary | null;
           <span className="small muted">
             ± {r.deviation.toFixed(2)} · {r.reliability}% reliable{r.provisional ? " · provisional" : ""} · {r.matches} {r.matches === 1 ? "match" : "matches"}
           </span>
+          <TimeOffNote lastPlayedAt={r.lastPlayedAt} />
           {r.trend !== "normal" && <span className={`small ors-trend ${r.trend}`}>{r.trend === "moving" ? "↗ Adapting faster" : "• Settling"}: {TREND_NOTE[r.trend]}</span>}
         </>
       ) : (
@@ -254,6 +262,18 @@ function WhyDetails({ w, change, doubles }: { w: MatchExplanation; change: numbe
               : w.teamShare > 1
                 ? "We were less sure of your rating than your partner's, so you took more of the team's change."
                 : "We were surer of your rating than your partner's, so they took more of the team's change."}
+          </li>
+        )}
+        {!!w.eased && (
+          <li>
+            <strong>Time off.</strong> Your rating had eased down {fmtRating(w.eased)} before this match, after a year or more without one. That isn&apos;t part of the{" "}
+            {fmtChange(change)}.
+          </li>
+        )}
+        {!!w.faded && (
+          <li>
+            <strong>This match {fmtChange(change - w.faded)}, older matches {fmtChange(w.faded)}.</strong> Only your last {RECENT_MATCHES} matches count, and each counts a little
+            less with every new one you play.
           </li>
         )}
       </ol>
@@ -480,8 +500,17 @@ export function OrsExplainer() {
             {PLACEMENT_RANGE} away from them, so one blowout can&apos;t run away with it). Your starting ORS is the average. Until then you show as NR.
           </li>
           <li>
-            <strong>Certainty (±).</strong> Every rating has a ± range. Each match narrows it. Time off widens it again, so your first
-            matches back count for more. Under {RELIABLE_AT}% reliable is shown as provisional.
+            <strong>Recent form.</strong> Only your last {RECENT_MATCHES} matches count. Your newest counts the most, and each one counts a little less with every new match
+            until it drops out.
+          </li>
+          <li>
+            <strong>Reliability sets the size of the swing.</strong> The less sure we are of your rating, the more a match moves it. The closer you get to 100%, the smaller the
+            swing. Under {RELIABLE_AT}% is shown as provisional.
+          </li>
+          <li>
+            <strong>Time off.</strong> Reliability halves with every year away, a little each day. That makes your old matches count for less and your next ones count for more.
+            Your rating itself holds for a year. After that it eases down once a month, by less each time, and never by more than {IDLE_MAX_DROP} in all. Playing again stops
+            it.
           </li>
           <li>
             <strong>Adapts to change.</strong> After each day of play we check whether your results keep surprising us (volatility). If they do, your rating is allowed to

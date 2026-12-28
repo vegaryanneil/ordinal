@@ -348,7 +348,7 @@ const FAQS: Faq[] = [
     q: "What's ORS, and how is it different from DUPR?",
     a: (
       <p>
-        ORS is Ordinal&apos;s own rating, worked out from every match played on Ordinal. DUPR is a separate rating players can link to their account. Ordinal
+        ORS is Ordinal&apos;s own rating, worked out from each player&apos;s last 50 matches on Ordinal. DUPR is a separate rating players can link to their account. Ordinal
         isn&apos;t affiliated with DUPR. You can seed by either, or the higher of the two.
       </p>
     ),

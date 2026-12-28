@@ -9,7 +9,15 @@ import {
   formatWeight,
   newRating,
   outcome,
+  ageDeviation,
+  current,
+  IDLE_MAX_DROP,
+  idleDrop,
+  ORS_MIN,
+  RatingBook,
+  RECENT_MATCHES,
   rateMatch,
+  recencyWeight,
   reliability,
   VOL_START,
   closePeriod,
@@ -258,5 +266,115 @@ describe("ORS: placement matches", () => {
     const blowoutFirst = place([[11, 0], [11, 9], [11, 9], [11, 9], [11, 9]]).mine.map((c) => c.why.placement!.performance);
     const plain = place(Array.from({ length: 5 }, () => [11, 9] as [number, number])).mine.map((c) => c.why.placement!.performance);
     expect(blowoutFirst[1]).toBeCloseTo(plain[1], 1);
+  });
+});
+
+describe("only the last 50 matches count", () => {
+  // A new opponent every time, so nothing but the player's own matches can differ.
+  const play = (scores: [number, number][]) => {
+    const book = new RatingBook();
+    const outs = scores.map((g, i) => book.rate({ sideA: ["me"], sideB: [`o${i}`], games: [g], at: DAY * (i + 1) }));
+    return { me: book.get("me"), outs: outs.map((o) => o.changes.find((c) => c.key === "me")!) };
+  };
+  const scores = Array.from({ length: 70 }, (_, i): [number, number] => (i % 2 ? [11, 7] : [8, 11]));
+  const swap = (from: number, to: number) => scores.map((s, i): [number, number] => (i >= from && i < to ? [11, 0] : s));
+
+  it("ignores everything older, and nothing newer", () => {
+    expect(RECENT_MATCHES).toBe(50);
+    const base = play(scores).me;
+    expect(base.matches).toBe(70); // still counts everything played
+    expect(play(swap(0, 20)).me).toEqual({ ...base });
+    expect(play(swap(20, 21)).me).not.toEqual(base); // the 50th newest still counts, barely
+    expect(play(swap(60, 70)).me.rating).toBeGreaterThan(base.rating + 0.2);
+  });
+
+  it("fades matches out evenly", () => {
+    expect([0, 25, 49, 50, 80].map(recencyWeight)).toEqual([1, 0.5, expect.closeTo(0.02), 0, 0]);
+    // The same surprise matters more the newer it is.
+    const base = play(scores).me.rating;
+    const lift = [22, 40, 68].map((i) => play(swap(i, i + 1)).me.rating - base);
+    expect(lift[1]).toBeGreaterThan(lift[0]);
+    expect(lift[2]).toBeGreaterThan(lift[1]);
+  });
+
+  it("splits each change into this match and older ones fading, without jumps", () => {
+    const { outs } = play(scores);
+    for (const c of outs.slice(5)) {
+      expect(c.after - c.before).toBeCloseTo(c.change, 3);
+      expect(Math.abs(c.why.faded!)).toBeLessThan(0.04);
+    }
+    const wrongWay = outs.slice(50).filter((c, i) => (scores[50 + i][0] > scores[50 + i][1]) !== c.change > 0);
+    expect(wrongWay.length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("reliability and the size of a swing", () => {
+  const swing = (rel: number, games: [number, number][]) => {
+    const at = (deviation: number) => ({ rating: 4, deviation, volatility: 0.06, matches: 30, lastPlayedAt: null });
+    const s = new Map([
+      ["a", at(1 - (rel / 100) * 0.94)],
+      ["b", at(0.2)],
+    ]);
+    return rateMatch({ sideA: ["a"], sideB: ["b"], games, at: DAY }, (k) => s.get(k)!, () => {}).changes[0].change;
+  };
+  it("swings less and less as reliability nears 100, win or lose", () => {
+    for (const games of [[[11, 5]], [[5, 11]], [[11, 6], [11, 6]]] as [number, number][][]) {
+      const sizes = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((r) => Math.abs(swing(r, games)));
+      for (let i = 1; i < sizes.length; i++) expect(sizes[i]).toBeLessThan(sizes[i - 1]);
+      expect(sizes[5]).toBeGreaterThan(2 * sizes[7]); // 60% vs 80%
+      expect(sizes[9]).toBeLessThan(0.01);
+    }
+  });
+});
+
+describe("time off", () => {
+  const YEAR = 365;
+  it("holds the rating for a year, then eases it down monthly, slower and slower", () => {
+    expect([0, 30, 364, 364.99].map(idleDrop)).toEqual([0, 0, 0, 0]);
+    expect(idleDrop(YEAR)).toBeCloseTo(0.028, 3);
+    expect(idleDrop(YEAR + 29)).toBe(idleDrop(YEAR)); // steps once a month
+    const steps = Array.from({ length: 48 }, (_, m) => idleDrop(YEAR + (m * YEAR) / 12));
+    const sizes = steps.map((d, i) => d - (steps[i - 1] ?? 0));
+    for (let i = 1; i < steps.length; i++) {
+      expect(steps[i]).toBeGreaterThan(steps[i - 1]);
+      expect(sizes[i]).toBeLessThanOrEqual(sizes[i - 1] + 0.0011); // rounding
+    }
+    expect(steps[11]).toBeCloseTo(IDLE_MAX_DROP / 2, 3); // half in the first year of easing
+    expect(steps[23]).toBeCloseTo(IDLE_MAX_DROP * 0.75, 3); // half of the rest in the next
+    expect(idleDrop(YEAR * 40)).toBeLessThanOrEqual(IDLE_MAX_DROP);
+  });
+
+  it("halves reliability every year, from day one", () => {
+    const at80 = 1 - 0.8 * 0.94;
+    expect([0, 182.5, 365, 730].map((d) => reliability(ageDeviation(at80, d)))).toEqual([80, 57, 40, 20]);
+    expect(ageDeviation(at80, 1)).toBeGreaterThan(at80);
+    expect(ageDeviation(1, 5000)).toBe(1);
+  });
+
+  it("never drops below the scale, or while still placing", () => {
+    const r = { rating: 2.1, deviation: 0.2, volatility: 0.06, matches: 20, lastPlayedAt: 0 };
+    expect(current(r, 3000 * DAY).rating).toBe(ORS_MIN);
+    expect(current({ ...r, rating: 4, matches: 3 }, 3000 * DAY).rating).toBe(4);
+    expect(current({ ...r, rating: 4 }, 30 * DAY).rating).toBe(4);
+  });
+
+  it("makes matches from before a break count for less, and the next ones for more", () => {
+    // 20 matches, a break, then 10 more. Did it matter how the first 20 went?
+    const after = (first: [number, number], breakDays: number) => {
+      const book = new RatingBook();
+      let day = 1;
+      for (let i = 0; i < 20; i++) book.rate({ sideA: ["me"], sideB: [`o${i}`], games: [first], at: DAY * day++ });
+      day += breakDays;
+      const back = book.rate({ sideA: ["me"], sideB: ["back"], games: [[11, 8]], at: DAY * day++ }).changes.find((c) => c.key === "me")!;
+      for (let i = 0; i < 9; i++) book.rate({ sideA: ["me"], sideB: [`n${i}`], games: [i % 2 ? [11, 8] : [8, 11]], at: DAY * day++ });
+      return { rating: book.get("me").rating, back };
+    };
+    const gap = (days: number) => after([11, 6], days).rating - after([8, 11], days).rating;
+    expect(gap(330)).toBeLessThan(gap(0) * 0.75);
+    expect(gap(1000)).toBeLessThan(gap(330));
+    expect(after([8, 11], 330).back.change).toBeGreaterThan(1.5 * after([8, 11], 0).back.change);
+    const back = after([8, 11], 500).back;
+    expect(back.why.eased).toBeGreaterThan(0.1); // the drop is on its own line, not in the change
+    expect(back.change).toBeGreaterThan(0);
   });
 });

@@ -3,7 +3,7 @@ import { leagueGamesForRatings } from "./leagues";
 import { Resolver } from "../src/engine/resolve";
 import type { TournamentState } from "../src/engine/types";
 import type { OrsHistoryEntry, OrsHistoryPage, OrsSummary, OrsTag, PersonRef, PlayerAccounts, PlayerRatings, RatingKind, RatingsMe } from "../src/shared/api";
-import { closePeriod, current, isPlacing, newRating, PLACEMENT_MATCHES, rateMatch, reliability, RELIABLE_AT, type MatchExplanation, type RatingState } from "../src/shared/ors";
+import { current, isPlacing, PLACEMENT_MATCHES, RatingBook, reliability, RELIABLE_AT, type MatchExplanation } from "../src/shared/ors";
 import { stmt, tx, type DB } from "./db";
 import { HttpError, listTournamentVersions, loadTournament } from "./tournaments";
 
@@ -164,20 +164,15 @@ function* replay(db: DB, sink: Sink): Generator<void, number> {
       u,
     ]),
   );
-  const books: Record<RatingKind, Map<string, RatingState>> = { doubles: new Map(), singles: new Map() };
+  const books: Record<RatingKind, RatingBook> = {
+    doubles: new RatingBook((k) => seeds.get(k)?.dupr_doubles),
+    singles: new RatingBook((k) => seeds.get(k)?.dupr_singles),
+  };
   const matches = yield* collectMatches(db);
   let n = 0;
   for (const m of matches) {
-    if (++n % 1000 === 0) yield;
-    const book = books[m.kind];
-    const get = (k: string) => {
-      if (!book.has(k)) {
-        const u = seeds.get(k);
-        book.set(k, newRating(m.kind === "doubles" ? u?.dupr_doubles : u?.dupr_singles));
-      }
-      return book.get(k)!;
-    };
-    const out = rateMatch({ sideA: m.sides[0], sideB: m.sides[1], games: m.games, at: m.at }, get, (k, r) => book.set(k, r));
+    if (++n % 10 === 0) yield; // each match works out its players' last 50 again
+    const out = books[m.kind].rate({ sideA: m.sides[0], sideB: m.sides[1], games: m.games, at: m.at });
     const rows: Row[] = [];
     for (const c of out.changes) {
       const sideIdx = m.sides[0].includes(c.key) ? 0 : 1;
@@ -212,10 +207,7 @@ function* replay(db: DB, sink: Sink): Generator<void, number> {
     sink.match(matchKey(m.tid, m.matchId), rows);
   }
   for (const kind of ["doubles", "singles"] as const)
-    for (const [k, open] of books[kind]) {
-      const r = closePeriod(open);
-      sink.rating(`${k}|${kind}`, [k, kind, r.rating, r.deviation, r.volatility, r.matches, r.lastPlayedAt]);
-    }
+    for (const [k, r] of books[kind].final()) sink.rating(`${k}|${kind}`, [k, kind, r.rating, r.deviation, r.volatility, r.matches, r.lastPlayedAt]);
   return matches.length;
 }
 
@@ -366,7 +358,7 @@ function summary(row: RatingRow | undefined, now: number): OrsSummary | null {
   const r = current({ rating: row.rating, deviation: row.deviation, volatility: row.volatility, matches: row.matches, lastPlayedAt: row.last_played_at }, now);
   const rel = reliability(r.deviation);
   return {
-    rating: row.rating,
+    rating: r.rating, // eased down after a year without a match
     reliability: rel,
     provisional: rel < RELIABLE_AT,
     matches: row.matches,

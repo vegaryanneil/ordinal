@@ -4,6 +4,7 @@ import { findUserByEmail } from "./auth";
 import { openDb } from "./db";
 import { BORDER_PLAYERS, BORDER_SHOWCASE_ID } from "../src/samples";
 import { TIERS, bestRating, tierFor } from "../src/shared/tiers";
+import { idleDrop } from "../src/shared/ors";
 import { REGIONS } from "../src/shared/findPlayers";
 import { US_STATES } from "../src/shared/address";
 import { findPlayers, topPlayers } from "./findPlayers";
@@ -109,11 +110,21 @@ describe("border showcase", () => {
     db.prepare("UPDATE ors_ratings SET matches = 4 WHERE player_key = ?").run(`u:${yuri}`);
     expect(has()).toBe(false);
 
+    // A year without a match lowers a rating everywhere it's shown, and the ranking follows.
+    db.prepare("UPDATE ors_ratings SET matches = 6 WHERE player_key = ?").run(`u:${yuri}`);
+    expect(top()[0].id).toBe(yuri);
+    const best = top()[0].rating.rating;
+    const later = topPlayers(db, "", { kind: "singles", where: "" }, Date.now() + 500 * 86_400_000).players;
+    expect(later[0].rating.rating).toBeCloseTo(best - idleDrop(507), 3);
+    db.prepare("UPDATE ors_ratings SET last_played_at = last_played_at - ? WHERE player_key = ?").run(1500 * 86_400_000, `u:${yuri}`);
+    expect(top()[0].id).not.toBe(yuri);
+    expect(top().map((p) => p.rating.rating)).toEqual(top().map((p) => p.rating.rating).sort((a, b) => b - a));
+
     // Same rating, same rank; and never more than 25.
-    db.prepare("UPDATE ors_ratings SET rating = 5, matches = 6 WHERE kind = 'singles'").run();
+    db.prepare("UPDATE ors_ratings SET rating = 5, matches = 6, last_played_at = ? WHERE kind = 'singles'").run(Date.now());
     expect(new Set(top().map((p) => p.rank))).toEqual(new Set([1]));
     const add = db.prepare("INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, 'x', 1)");
-    const rate = db.prepare("INSERT INTO ors_ratings (player_key, kind, rating, deviation, volatility, matches, last_played_at) VALUES (?, 'singles', 4, 0.2, 0.06, 9, 1)");
+    const rate = db.prepare("INSERT INTO ors_ratings (player_key, kind, rating, deviation, volatility, matches, last_played_at) VALUES (?, 'singles', 4, 0.2, 0.06, 9, NULL)");
     for (let i = 0; i < 5; i++) (add.run(`x${i}`, `x${i}@example.test`, `Extra ${i}`), rate.run(`u:x${i}`));
     expect(top()).toHaveLength(25);
     expect(top()[24].rank).toBe(25);

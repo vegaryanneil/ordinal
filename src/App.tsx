@@ -27,6 +27,7 @@ import { FindPage } from "./pages/FindPage";
 import { FindPlayersPage } from "./pages/FindPlayersPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { OrsPage } from "./pages/OrsPage";
+import { OrsSimulatorPage } from "./pages/OrsSimulatorPage";
 import { onJumpClick, prefersReducedMotion } from "./ui/jump";
 import { EventsPage } from "./pages/EventsPage";
 import { EventPage } from "./pages/EventPage";
@@ -569,6 +570,7 @@ const router = createBrowserRouter([
               { path: "/leagues/:id", element: <LeaguePage /> },
               { path: "/u/:id", element: <ProfilePage /> },
               { path: "/ratings", element: <OrsPage /> },
+              { path: "/ratings/simulator", element: <OrsSimulatorPage /> },
               { path: "/new", element: <NewTournamentPage /> },
               { path: "/account", element: <SiteAccountPage /> },
               {

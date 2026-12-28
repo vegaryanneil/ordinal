@@ -23,8 +23,7 @@
 //      Glicko-2's Illinois step over all that day's matches): days of
 //      surprising results raise it, so the rating adapts faster; results in
 //      line with expectations lower it, so the rating settles.
-//    - Time away grows uncertainty by volatility² per day, so the first
-//      matches back count for more.
+//    - Time away: see 6.
 //
 // 3. TrueSkill-inspired teams: who gets the credit.
 //    - A doubles team is modelled as one player: rating = average of the
@@ -44,6 +43,28 @@
 //      From then on, every match moves it as above.
 //    - While placing, opponents and partners are rated against a stand-in:
 //      the self-reported DUPR (or 3.500) at first, then the average so far.
+//
+// 5. Recent form: only your last RECENT_MATCHES count.
+//    - After placement, your rating is worked out again from your latest
+//      RECENT_MATCHES matches (of each kind) every time you play. Your newest
+//      match counts in full and each older one a little less, down to nothing
+//      once RECENT_MATCHES newer ones have been played (recencyWeight).
+//    - Fading, rather than cutting off, matters: a match that counted fully one
+//      day and not at all the next would make ratings jump for no visible reason.
+//    - The placement average fades out the same way.
+//    - The people you played keep the ratings they had on the day.
+//    - So a new match does two things: it moves you, and your older matches fade
+//      a little (MatchExplanation.faded).
+//
+// 6. Time off: two half-lives.
+//    - Reliability halves with every RELIABILITY_HALF_LIFE_DAYS away, starting
+//      the day after a match. Less reliable means new matches move you more,
+//      which is the same as your old ones counting for less.
+//    - The rating itself holds for IDLE_DAYS, then eases down once a month
+//      (idleDrop): never more than IDLE_MAX_DROP in all, half of that in the
+//      first IDLE_HALF_LIFE_DAYS, half of the rest in the next, and so on.
+//    - Both are worked out from the day you last played, whenever a rating is
+//      looked at. Playing again starts the clock over.
 //
 // Everything that went into a change is returned (MatchExplanation) so the
 // app can show why a rating moved.
@@ -66,8 +87,16 @@ const VOL_MIN = 0.03;
 const VOL_MAX = 0.2;
 /** Glicko-2 τ: how quickly volatility itself can change (top of Glickman's recommended 0.3–1.2). */
 const TAU = 1.0;
-/** Days in one rating period: uncertainty grows by volatility² per period away (≈ 6 months off takes a settled rating to ~60% reliable). */
-const PERIOD_DAYS = 1;
+/** Days without a match for reliability to halve (82% → 58% after 6 months, 41% after a year). */
+export const RELIABILITY_HALF_LIFE_DAYS = 365;
+/** Days without a match before the rating itself starts to ease down. */
+export const IDLE_DAYS = 365;
+/** Days between one step down and the next: a month. */
+const IDLE_STEP_DAYS = 365 / 12;
+/** Days for half of the drop still to come to happen. */
+export const IDLE_HALF_LIFE_DAYS = 365;
+/** The most a rating can ever lose to one spell of time off. */
+export const IDLE_MAX_DROP = 0.5;
 /** Each match also counts as this much of a period, so improving players keep moving within a tournament. */
 const MATCH_PERIOD = 0.25;
 
@@ -87,6 +116,8 @@ export const HALF_WEIGHT_GAP = 0.75;
 export const RELIABLE_AT = 60;
 /** How many matches make up a new player's starting rating. */
 export const PLACEMENT_MATCHES = 5;
+/** Only this many of a player's latest matches (of each kind) count toward their rating. */
+export const RECENT_MATCHES = 50;
 /** One placement match places you at most this far from the side you played. */
 export const PLACEMENT_RANGE = 1.5;
 /** Uncertainty once placement is done: enough to count as reliable, still quick to move. */
@@ -187,11 +218,17 @@ export function competitivenessWeight(gap: number, underdogOutperformed: boolean
   return 1 / (1 + Math.pow(Math.abs(gap) / HALF_WEIGHT_GAP, 4));
 }
 
-/** Uncertainty after `days` without playing, given volatility. */
-export function ageDeviation(deviation: number, days: number, volatility = VOL_START): number {
+/** Uncertainty after `days` without playing: reliability halves every RELIABILITY_HALF_LIFE_DAYS. */
+export function ageDeviation(deviation: number, days: number): number {
   if (days <= 0) return deviation;
-  const phi = toPhi(deviation);
-  return Math.min(DEV_MAX, SCALE * Math.sqrt(phi * phi + volatility * volatility * (days / PERIOD_DAYS)));
+  return DEV_MAX - (DEV_MAX - Math.min(deviation, DEV_MAX)) * Math.pow(0.5, days / RELIABILITY_HALF_LIFE_DAYS);
+}
+
+/** How far a rating has eased down after `days` without playing: nothing for a year, then a little more each month. */
+export function idleDrop(days: number): number {
+  if (days < IDLE_DAYS) return 0;
+  const months = Math.floor((days - IDLE_DAYS) / IDLE_STEP_DAYS + 1e-9) + 1;
+  return round3(IDLE_MAX_DROP * (1 - Math.pow(0.5, (months * IDLE_STEP_DAYS) / IDLE_HALF_LIFE_DAYS)));
 }
 
 /** 1–100: how much to trust a rating (100 = as sure as we get). */
@@ -200,10 +237,11 @@ export function reliability(deviation: number): number {
   return Math.max(1, Math.min(100, Math.round(t * 100)));
 }
 
-/** A rating as it stands `now` (uncertainty grows while a player is inactive). */
+/** A rating as it stands `now`, after any time off. (While placing there's no rating to ease down yet.) */
 export function current(r: RatingState, now: number): RatingState {
   if (r.lastPlayedAt == null) return r;
-  return { ...r, deviation: ageDeviation(r.deviation, (now - r.lastPlayedAt) / DAY, r.volatility) };
+  const days = (now - r.lastPlayedAt) / DAY;
+  return { ...r, rating: isPlacing(r) ? r.rating : Math.max(Math.min(r.rating, ORS_MIN), round3(r.rating - idleDrop(days))), deviation: ageDeviation(r.deviation, days) };
 }
 
 /** Ends the open rating period: Glicko-2 volatility update over that day's matches. */
@@ -284,6 +322,10 @@ export interface MatchExplanation {
   volatility: number;
   /** Placement matches: which one this was, and the rating it showed. */
   placement?: { match: number; of: number; performance: number };
+  /** How far the rating had eased down from time off before this match (already taken off the rating going in). */
+  eased?: number;
+  /** The part of the change that came from the player's older matches fading, not from this match. */
+  faded?: number;
 }
 
 export interface PlayerChange {
@@ -307,15 +349,16 @@ export interface MatchOutcome {
 
 /**
  * Rates one match. `get` returns each player's current state (creating it if
- * needed); the returned changes are already applied through `set`.
+ * needed); the returned changes are already applied through `set`. With `replay`,
+ * just that player is rated, with the match counting for less by `recency` (0–1).
  */
-export function rateMatch(m: MatchInput, get: (key: string) => RatingState, set: (key: string, r: RatingState) => void): MatchOutcome {
-  // Time away: uncertainty grows by volatility² per week.
+export function rateMatch(m: MatchInput, get: (key: string) => RatingState, set: (key: string, r: RatingState) => void, replay?: { only: string; recency: number }): MatchOutcome {
+  // Time away lowers reliability, and after a year the rating.
   const today = Math.floor(m.at / DAY);
   const aged = (key: string): RatingState => {
     let r = get(key);
     if (r.period && r.period.day !== today) r = closePeriod(r);
-    if (r.lastPlayedAt != null) r = { ...r, deviation: ageDeviation(r.deviation, (m.at - r.lastPlayedAt) / DAY, r.volatility) };
+    r = current(r, m.at);
     return r.period ? r : { ...r, period: { day: today, deviation: r.deviation, info: 0, score: 0 } };
   };
   const sides = [m.sideA.map(aged), m.sideB.map(aged)] as const;
@@ -339,11 +382,12 @@ export function rateMatch(m: MatchInput, get: (key: string) => RatingState, set:
   const underdogOutperformed = (gap < 0 && actualA > expectedA) || (gap > 0 && actualA < expectedA);
   const wf = formatWeight(pa + pb);
   const wc = competitivenessWeight(gap, underdogOutperformed);
-  const w = wf * wc;
+  const w = wf * wc * (replay?.recency ?? 1);
 
   const changes: PlayerChange[] = [];
   for (const side of [0, 1] as const) {
     const keys = side === 0 ? m.sideA : m.sideB;
+    if (replay && !keys.includes(replay.only)) continue;
     const players = sides[side];
     const opp = team[1 - side];
     const me = team[side];
@@ -375,6 +419,8 @@ export function rateMatch(m: MatchInput, get: (key: string) => RatingState, set:
     const sidePerformance = players.some(isPlacing) ? performanceRating(s, opp.rating, 0) : 0;
 
     prepared.forEach(({ p, phiStar }, i) => {
+      if (replay && keys[i] !== replay.only) return;
+      const eased = round3(get(keys[i]).rating - p.rating);
       const why = {
         mySide: sideRating[side],
         theirSide: sideRating[1 - side],
@@ -389,6 +435,7 @@ export function rateMatch(m: MatchInput, get: (key: string) => RatingState, set:
         teamShare: 1,
         deviationBefore: round4(p.deviation),
         volatility: round4(p.volatility),
+        ...(eased > 0 ? { eased } : {}),
       };
       if (isPlacing(p)) {
         // Your part of the side's showing. As with any team change, the partner we know
@@ -447,4 +494,98 @@ export function rateMatch(m: MatchInput, get: (key: string) => RatingState, set:
     });
   }
   return { counted: true, sideRating, expectedA, actualA, weight: w, changes };
+}
+
+/** How much a match still counts once `newer` more have been played: all of it at first, nothing after RECENT_MATCHES. */
+export const recencyWeight = (newer: number) => Math.max(0, 1 - newer / RECENT_MATCHES);
+
+/** A counted match, with everyone in it as they were rated going in. */
+interface PlayedMatch {
+  m: MatchInput;
+  going: Map<string, RatingState>;
+  /** The level each player showed: what they'd have to be rated for this exact result to be expected. */
+  shown: Map<string, number>;
+}
+
+/**
+ * Everyone's ratings of one kind, fed matches oldest first. Each rating rests
+ * on that player's last RECENT_MATCHES counted matches and nothing older.
+ */
+export class RatingBook {
+  private states = new Map<string, RatingState>();
+  /** Each player's latest matches since placement, oldest first. */
+  private recent = new Map<string, PlayedMatch[]>();
+  /** The average placement gave each player. */
+  private placed = new Map<string, { rating: number; at: number }>();
+  /** `seedOf`: a player's self-reported DUPR, if any. */
+  constructor(private seedOf: (key: string) => number | null | undefined = () => null) {}
+
+  get(key: string): RatingState {
+    let r = this.states.get(key);
+    if (!r) this.states.set(key, (r = newRating(this.seedOf(key))));
+    return r;
+  }
+
+  /** Every player's rating, with their last day of play closed. */
+  *final(): Generator<[string, RatingState]> {
+    for (const [k, r] of this.states) yield [k, closePeriod(r)];
+  }
+
+  rate(m: MatchInput): MatchOutcome {
+    const going = new Map<string, RatingState>();
+    for (const k of [...m.sideA, ...m.sideB]) {
+      const r = this.get(k);
+      const open = r.period && r.period.day !== Math.floor(m.at / DAY) ? closePeriod(r) : r;
+      const { rating, deviation, volatility, matches } = current(open, m.at);
+      // Already aged to match day, so replaying it later doesn't age it again.
+      going.set(k, { rating, deviation, volatility, matches, lastPlayedAt: null });
+    }
+    const out = rateMatch(m, (k) => this.get(k), (k, r) => void this.states.set(k, r));
+    if (!out.counted) return out;
+    const shown = new Map<string, number>();
+    for (const [side, keys] of [m.sideA, m.sideB].entries()) {
+      const level = performanceRating(side === 0 ? out.actualA : 1 - out.actualA, out.sideRating[1 - side], 0);
+      for (const k of keys) shown.set(k, clampRating(keys.length * level - keys.reduce((sum, o) => sum + (o === k ? 0 : going.get(o)!.rating), 0)));
+    }
+    const played: PlayedMatch = { m, going, shown };
+    for (const c of out.changes) {
+      const now = this.states.get(c.key)!;
+      if (c.why.placement) {
+        if (!isPlacing(now)) this.placed.set(c.key, { rating: now.rating, at: m.at });
+        continue;
+      }
+      let list = this.recent.get(c.key);
+      if (!list) this.recent.set(c.key, (list = []));
+      list.push(played);
+      if (list.length > RECENT_MATCHES) list.shift();
+      const next = { ...this.workOut(c.key, list, now.matches), matches: now.matches }; // `matches` stays the number ever played
+      this.states.set(c.key, next);
+      c.why.faded = round3(next.rating - c.after);
+      c.why.deviationAfter = next.deviation;
+      c.after = next.rating;
+      c.change = round3(c.after - c.before);
+    }
+    return out;
+  }
+
+  /** A player's rating from just these matches, against everyone as they were rated then. */
+  private workOut(key: string, list: PlayedMatch[], ever: number): RatingState {
+    // Start from the placement average, held as firmly as placement leaves it. It fades to
+    // nothing, and the level these matches show on average, held very loosely, takes over.
+    const average = list.reduce((sum, x) => sum + x.shown.get(key)!, 0) / list.length;
+    const left = Math.max(0, (RECENT_MATCHES + 1 - ever) / (RECENT_MATCHES + 1 - PLACEMENT_MATCHES));
+    const firm = left / DEV_PLACED ** 2;
+    const loose = (1 - left) / DEV_MAX ** 2;
+    const placed = this.placed.get(key)!;
+    let mine: RatingState = {
+      rating: (average * loose + placed.rating * firm) / (loose + firm),
+      deviation: 1 / Math.sqrt(loose + firm),
+      volatility: VOL_START,
+      matches: PLACEMENT_MATCHES,
+      lastPlayedAt: left > 0 ? placed.at : null, // time off right after placement counts too
+    };
+    for (const [i, { m, going }] of list.entries())
+      rateMatch(m, (k) => (k === key ? mine : going.get(k)!), (_, r) => void (mine = r), { only: key, recency: recencyWeight(list.length - 1 - i) });
+    return mine;
+  }
 }

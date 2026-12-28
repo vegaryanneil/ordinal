@@ -6264,6 +6264,81 @@ label a:not(.btn) {
   grid-template-columns: minmax(0, 1fr);
   padding-bottom: 32px;
 }
+.sim-link {
+  margin-top: 12px;
+}
+.card.sim-form {
+  max-width: none;
+  display: grid;
+  gap: 18px;
+}
+.sim-kind {
+  justify-self: start;
+}
+.sim-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 18px 24px;
+}
+.sim-side {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.sim-side legend {
+  padding: 0 0 8px;
+  font-weight: 650;
+}
+.sim-form h2 {
+  margin: 0;
+}
+.sim-off-fields {
+  max-width: 24rem;
+}
+.sim-score {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sim-score input {
+  flex: 0 1 4.5em;
+  width: 4.5em;
+  min-width: 0;
+  padding-inline: 6px;
+  text-align: center;
+}
+.sim-team {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sim-actions {
+  margin-top: 4px;
+}
+.sim-results {
+  list-style: none;
+  margin: 12px 0 16px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+  gap: 12px;
+}
+.sim-results li {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.sim-results .ors-change {
+  font-size: 1.375rem;
+}
+.sim-name {
+  font-weight: 600;
+}
 .ors-page-head {
   justify-content: space-between;
   align-items: flex-end;

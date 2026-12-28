@@ -4,7 +4,7 @@ import { closeness, FIND_PLAYERS_MAX, REAL_MATCH, REGIONS, TOP_PLAYERS, type Fou
 import { byName } from "../src/shared/names";
 import { stmt, type DB } from "./db";
 import { approvedPhoto } from "./photos";
-import { PLACEMENT_MATCHES } from "../src/shared/ors";
+import { idleDrop, ORS_MIN, PLACEMENT_MATCHES } from "../src/shared/ors";
 import { ratingTags } from "./ratings";
 import { HttpError } from "./tournaments";
 
@@ -110,9 +110,12 @@ export function topPlayers(db: DB, viewerId: string, raw: { kind?: unknown; wher
   if (states && !states.length) throw new HttpError(400, "Choose the United States, a region or a state.");
   const rows = stmt(
     db,
-    `SELECT u.id, u.name, u.city, u.state, u.birth_date, o.rating FROM ors_ratings o JOIN users u ON o.player_key = 'u:' || u.id
-     WHERE o.kind = ? AND o.matches >= ? AND u.profile_public = 1 AND u.deleted_at IS NULL ORDER BY o.rating DESC, u.name COLLATE NOCASE, u.id`,
-  ).all(kind, PLACEMENT_MATCHES) as unknown as (Row & { rating: number })[];
+    `SELECT u.id, u.name, u.city, u.state, u.birth_date, o.rating, o.last_played_at FROM ors_ratings o JOIN users u ON o.player_key = 'u:' || u.id
+     WHERE o.kind = ? AND o.matches >= ? AND u.profile_public = 1 AND u.deleted_at IS NULL`,
+  ).all(kind, PLACEMENT_MATCHES) as unknown as (Row & { rating: number; last_played_at: number | null })[];
+  // Ranked as ratings stand today: a year without a match lowers them.
+  for (const u of rows) if (u.last_played_at != null) u.rating = Math.max(ORS_MIN, u.rating - idleDrop((now - u.last_played_at) / 86_400_000));
+  rows.sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const tags = ratingTags(db, now);
   const players: TopPlayer[] = [];
   const top: (Row & { rating: number })[] = [];

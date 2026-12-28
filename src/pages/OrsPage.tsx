@@ -7,7 +7,7 @@ import { BorderLadder } from "../ui/BorderLadder";
 import { HelpTip } from "../ui/HelpTip";
 import { Loading } from "../ui/Loading";
 import { OrsTimingHelp } from "../ui/OrsTimingHelp";
-import { fmtRating, OrsExplainer, MatchPeople } from "../ui/Ratings";
+import { fmtRating, OrsExplainer, MatchPeople, TimeOffNote } from "../ui/Ratings";
 
 // /ratings — your own Ordinal Rating: where it stands, how this year went, and a
 // graph of every rated match. Only you can see this page.
@@ -111,6 +111,9 @@ export function OrsPage() {
 
       <div className="card ors-page-explainer">
         <OrsExplainer />
+        <Link to="/ratings/simulator" className="btn small sim-link">
+          Try the ORS simulator
+        </Link>
       </div>
     </div>
   );
@@ -161,6 +164,7 @@ function OrsBody({ data, year, inYear }: { data: OrsHistoryPage; year: number; i
               ±{c.deviation.toFixed(2)} · {c.reliability}% reliable{c.provisional ? " · provisional" : ""}
             </span>
           )}
+          {c && !c.placement && <TimeOffNote lastPlayedAt={c.lastPlayedAt} />}
           <span className="muted small">
             Last played {dayLabel(last.at)} · {data.matches.filter((m) => m.counted).length} rated matches all time
           </span>
