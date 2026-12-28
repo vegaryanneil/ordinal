@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Link } from "../nav";
 import { api, useSession } from "../session";
-import type { PlayerProfile } from "../shared/api";
+import type { PlayerProfile, RatingKind } from "../shared/api";
 import { clubInitials } from "../shared/clubs";
-import { FIND_PLAYERS_MAX, type FoundPlayer, type PlayerFilters } from "../shared/findPlayers";
+import { FIND_PLAYERS_MAX, REGIONS, TOP_PLAYERS, type FoundPlayer, type PlayerFilters, type TopPlayers } from "../shared/findPlayers";
 import { photoUrl } from "../shared/photos";
 import { bestRating, tierFor } from "../shared/tiers";
 import { Loading } from "../ui/Loading";
@@ -21,18 +21,21 @@ type Found = { players: FoundPlayer[]; more: boolean };
 type Res<T> = ({ ok: true } & T) | { ok: false; error: string };
 const KEYS = ["name", "club", "city", "state"] as const;
 
+const Avatar = ({ p }: { p: { name: string; photoId: string | null } }) =>
+  p.photoId ? (
+    <img className="player-card-pic" src={photoUrl(p.photoId)} alt="" loading="lazy" />
+  ) : (
+    <span className="player-card-pic" aria-hidden>
+      {clubInitials(p.name)}
+    </span>
+  );
+
 function PlayerCard({ p }: { p: FoundPlayer }) {
   const tier = tierFor(bestRating(p.ratings));
   const { doubles, singles } = p.ratings;
   return (
     <li className="card player-card">
-      {p.photoId ? (
-        <img className="player-card-pic" src={photoUrl(p.photoId)} alt="" loading="lazy" />
-      ) : (
-        <span className="player-card-pic" aria-hidden>
-          {clubInitials(p.name)}
-        </span>
-      )}
+      <Avatar p={p} />
       <div className="player-card-main">
         <h3>
           <Link to={profilePath(p.id)}>{p.name}</Link>
@@ -55,6 +58,99 @@ function PlayerCard({ p }: { p: FoundPlayer }) {
         )}
       </div>
     </li>
+  );
+}
+
+/** The highest ORS in the country, a region or a state. Its choices live in the address too. */
+function TopSection() {
+  const [params, setParams] = useSearchParams();
+  const kind: RatingKind = params.get("top") === "singles" ? "singles" : "doubles";
+  const where = params.get("where") ?? "";
+  const [top, setTop] = useState<TopPlayers | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setError(null);
+    api<Res<TopPlayers>>("GET", `/api/players/top?${new URLSearchParams({ kind, where })}`).then(
+      ({ data }) => live && (data.ok ? setTop(data) : setError(data.error)),
+      () => live && setError("Can't reach the server."),
+    );
+    return () => {
+      live = false;
+    };
+  }, [kind, where]);
+
+  const set = (k: "top" | "where", v: string) => {
+    const next = new URLSearchParams(params);
+    if (v) next.set(k, v);
+    else next.delete(k);
+    setParams(next, { replace: true });
+  };
+
+  return (
+    <section className="card top-players" aria-labelledby="top-title">
+      <div className="top-head">
+        <h2 id="top-title">Top {TOP_PLAYERS}</h2>
+        <div className="top-filters">
+          <label>
+            <span>Play</span>
+            <select value={kind} onChange={(e) => set("top", e.target.value === "singles" ? "singles" : "")}>
+              <option value="doubles">Doubles</option>
+              <option value="singles">Singles</option>
+            </select>
+          </label>
+          <label>
+            <span>Where</span>
+            <select value={where} onChange={(e) => set("where", e.target.value)}>
+              <option value="">United States</option>
+              <optgroup label="Regions">
+                {Object.entries(REGIONS).map(([key, r]) => (
+                  <option key={key} value={key}>
+                    {r.name}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="States">
+                <StateOptions />
+              </optgroup>
+            </select>
+          </label>
+        </div>
+      </div>
+      <p className="muted small">Ranked by current ORS. You need 5 rated matches and a public profile to show here.{where && " Players without a state on their profile only show under United States."}</p>
+      {error && (
+        <p className="note error" role="alert">
+          {error}
+        </p>
+      )}
+      {!top && !error && <Loading inline label="Loading the top players…" />}
+      {top && !error && !top.players.length && <p className="muted">No rated {kind} players here yet.</p>}
+      {top && !error && top.players.length > 0 && (
+        <ol className="top-list">
+          {top.players.map((p) => (
+            <li key={p.id} className={p.isMe ? "me" : undefined}>
+              <span className="top-rank">
+                <span className="visually-hidden">Rank </span>
+                {p.rank}
+              </span>
+              <Avatar p={p} />
+              <span className="top-who">
+                <span className="top-name">
+                  <Link to={profilePath(p.id)}>{p.name}</Link>
+                  {p.isMe && <span className="pill pill-ready">You</span>}
+                </span>
+                {p.place && <span className="muted small">{p.place}</span>}
+              </span>
+              <span className="top-rating">
+                <TierPill tier={tierFor(p.rating.rating)} />
+                <CurrentRating kind={top.kind} tag={p.rating} />
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 
@@ -173,6 +269,7 @@ export function FindPlayersPage() {
         </ul>
       )}
       {found?.more && <p className="muted small">There are more. Add a filter to narrow it down.</p>}
+      {!query && <TopSection />}
       {me && askPlace && <PlaceCard profile={me} onChange={setMe} />}
     </section>
   );

@@ -6,6 +6,7 @@ import { api, useSession, type SignupInput } from "../session";
 import { roleNames } from "../shared/permissions";
 import { useStore } from "../store";
 import { PlaceFields } from "../ui/PlaceFields";
+import { emailFix } from "../shared/email";
 import { LEGAL, LEGAL_PATHS } from "../shared/legal";
 
 /** Where to go after signing in: back to the page that sent you here. */
@@ -19,8 +20,9 @@ export function LoginPage() {
   const { login, continueAsGuest } = useSession();
   const navigate = useNavigate();
   const returnTo = useReturnTo();
-  const gated = !!(useLocation().state as { gated?: boolean } | null)?.gated;
-  const [email, setEmail] = useState("");
+  const sentWith = useLocation().state as { gated?: boolean; email?: string } | null;
+  const gated = !!sentWith?.gated;
+  const [email, setEmail] = useState(sentWith?.email ?? "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [guestError, setGuestError] = useState<string | null>(null);
@@ -85,7 +87,7 @@ export function LoginPage() {
           <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         <p className="muted small auth-forgot">
-          <SiteLink className="btn small ghost" to="/forgot" state={{ email }}>
+          <SiteLink className="btn small ghost" to="/forgot" state={{ email, from: returnTo }}>
             Forgot your password?
           </SiteLink>
         </p>
@@ -142,6 +144,14 @@ export function SignupForm({
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The email that turned out to have an account already. */
+  const [taken, setTaken] = useState<string | null>(null);
+  const takenBox = useRef<HTMLDivElement>(null);
+  useEffect(() => takenBox.current?.focus(), [taken]);
+  /** An address that looks misspelled, unless they told us it's right. */
+  const [keptEmail, setKeptEmail] = useState("");
+  const fix = keptEmail === form.email ? null : emailFix(form.email);
+  const fixButton = useRef<HTMLButtonElement>(null);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   return (
@@ -149,11 +159,14 @@ export function SignupForm({
       className="card form"
       onSubmit={async (e) => {
         e.preventDefault();
+        if (fix) return fixButton.current?.focus();
+        setError(null);
+        setTaken(null);
         setBusy(true);
         const input = { ...form, ...place, gender, phone, textAlerts: textAlerts && !!phone.trim(), acceptTerms: agreed, application };
         const res = await signup(tournamentId ? { ...input, tournamentId: decodeURIComponent(tournamentId) } : { ...input, claimCode: "" });
         setBusy(false);
-        if (!res.ok) return setError(res.error);
+        if (!res.ok) return res.accountExists ? setTaken(form.email.trim()) : setError(res.error);
         // Account was created even if the claim code didn't work
         if (res.message) {
           notify(`Account created, but the claim code didn't work: ${res.message}`);
@@ -169,6 +182,23 @@ export function SignupForm({
         Email
         <input type="email" autoComplete="email" required value={form.email} onChange={set("email")} />
       </label>
+      <div role="status">
+        {fix && (
+          <div className="note email-note">
+            <p>
+              Did you mean <strong>{fix}</strong>?
+            </p>
+            <div className="row wrap gap">
+              <button type="button" ref={fixButton} className="btn small primary" onClick={() => setForm((f) => ({ ...f, email: fix }))}>
+                Yes, fix it
+              </button>
+              <button type="button" className="btn small" onClick={() => setKeptEmail(form.email)}>
+                No, keep mine
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
       <label>
         Password (at least 8 characters)
         <input type="password" autoComplete="new-password" minLength={8} required value={form.password} onChange={set("password")} />
@@ -229,6 +259,21 @@ export function SignupForm({
         </span>
       </label>
       {error && <p className="note error" role="alert">{error}</p>}
+      {taken && taken === form.email.trim() && (
+        <div className="note email-note" role="alert" tabIndex={-1} ref={takenBox}>
+          <p>
+            <strong>You already have an account</strong> with {taken}. Sign in, or reset your password if you forgot it.
+          </p>
+          <div className="row wrap gap">
+            <SiteLink className="btn small primary" to="/login" state={{ email: taken, from: returnTo }}>
+              Sign in
+            </SiteLink>
+            <SiteLink className="btn small" to="/forgot" state={{ email: taken, from: returnTo }}>
+              Forgot your password?
+            </SiteLink>
+          </div>
+        </div>
+      )}
       <button type="submit" className="btn primary" disabled={busy || !agreed}>
         {busy ? "Sending…" : submitLabel}
       </button>
@@ -347,7 +392,7 @@ export function ForgotPasswordPage() {
               </SiteLink>
             </p>
           )}
-          <SiteLink to="/login" className="btn">
+          <SiteLink to="/login" state={{ ...location.state, email }} className="btn">
             Back to sign in
           </SiteLink>
         </div>
@@ -375,7 +420,7 @@ export function ForgotPasswordPage() {
           </button>
           <p className="muted small">
             Remembered it?{" "}
-            <SiteLink className="btn small ghost" to="/login">
+            <SiteLink className="btn small ghost" to="/login" state={{ ...location.state, email }}>
               Sign in
             </SiteLink>
           </p>

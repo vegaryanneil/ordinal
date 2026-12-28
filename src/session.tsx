@@ -16,7 +16,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   return { status: res.status, data };
 }
 
-export type PerformResult = { ok: true; message?: string } | { ok: false; error: string };
+export type PerformResult = { ok: true; message?: string } | { ok: false; error: string; accountExists?: boolean };
 
 export interface Toast {
   id: number;
@@ -150,8 +150,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signup = useCallback(
     async (input: SignupInput): Promise<PerformResult> => {
-      const { data } = await api<{ ok: boolean; error?: string; claimError?: string | null }>("POST", "/api/auth/signup", input);
-      if (!data.ok) return { ok: false, error: data.error ?? "Sign-up failed." };
+      const { data } = await api<{ ok: boolean; error?: string; accountExists?: boolean; claimError?: string | null }>("POST", "/api/auth/signup", input);
+      if (!data.ok) return { ok: false, error: data.error ?? "Sign-up failed.", accountExists: data.accountExists };
       await refreshUser();
       return { ok: true, message: data.claimError ?? undefined };
     },

@@ -1,9 +1,10 @@
-import { cityState, placeProblem } from "../src/shared/address";
+import { cityState, placeProblem, US_STATES } from "../src/shared/address";
 import type { ClubBrand } from "../src/shared/api";
-import { closeness, FIND_PLAYERS_MAX, REAL_MATCH, type FoundPlayer, type PlayerFilters } from "../src/shared/findPlayers";
+import { closeness, FIND_PLAYERS_MAX, REAL_MATCH, REGIONS, TOP_PLAYERS, type FoundPlayer, type PlayerFilters, type TopPlayer, type TopPlayers } from "../src/shared/findPlayers";
 import { byName } from "../src/shared/names";
 import { stmt, type DB } from "./db";
 import { approvedPhoto } from "./photos";
+import { PLACEMENT_MATCHES } from "../src/shared/ors";
 import { ratingTags } from "./ratings";
 import { HttpError } from "./tournaments";
 
@@ -94,4 +95,39 @@ export function findPlayers(db: DB, viewerId: string, raw: Partial<Record<keyof 
     })),
     more: found.length > top.length,
   };
+}
+
+/**
+ * The highest-rated players anywhere, in a region or in a state. Same rules as
+ * searching: no private profiles, and under-18s only count toward the whole
+ * country, since their state stays hidden. People still in placement aren't rated yet.
+ */
+export function topPlayers(db: DB, viewerId: string, raw: { kind?: unknown; where?: unknown }, now = Date.now()): TopPlayers {
+  const kind = raw.kind === "singles" ? "singles" : "doubles";
+  const where = text(raw.where);
+  const region = Object.hasOwn(REGIONS, where) ? REGIONS[where].states : null;
+  const states = !where ? null : (region ?? US_STATES.map(([code]) => code).filter((c) => c === where));
+  if (states && !states.length) throw new HttpError(400, "Choose the United States, a region or a state.");
+  const rows = stmt(
+    db,
+    `SELECT u.id, u.name, u.city, u.state, u.birth_date, o.rating FROM ors_ratings o JOIN users u ON o.player_key = 'u:' || u.id
+     WHERE o.kind = ? AND o.matches >= ? AND u.profile_public = 1 AND u.deleted_at IS NULL ORDER BY o.rating DESC, u.name COLLATE NOCASE, u.id`,
+  ).all(kind, PLACEMENT_MATCHES) as unknown as (Row & { rating: number })[];
+  const tags = ratingTags(db, now);
+  const players: TopPlayer[] = [];
+  const top: (Row & { rating: number })[] = [];
+  for (const u of rows) {
+    if (states && !states.includes(shownPlace(u, now)?.state ?? "")) continue;
+    top.push(u);
+    if (top.length === TOP_PLAYERS) break;
+  }
+  for (const u of top) {
+    const rating = tags.user(u.id, kind);
+    if (!rating) continue;
+    const place = shownPlace(u, now);
+    const last = players.at(-1);
+    const same = last && last.rating.rating.toFixed(3) === rating.rating.toFixed(3);
+    players.push({ rank: same ? last.rank : players.length + 1, id: u.id, name: u.name, isMe: u.id === viewerId, photoId: approvedPhoto(db, u.id), rating, place: place && cityState(place) });
+  }
+  return { kind, players };
 }

@@ -396,7 +396,7 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Anyone signed in:</strong> your city and state, and the clubs you belong to or have played at. People can search for players by name, club, city
-            and state. If you make your profile private, you don&apos;t come up in search and none of this shows. If you tell us you&apos;re under 18, we don&apos;t show your
+            and state. Rated players can also show in the top 25 for the country, their region or their state. If you make your profile private, you don&apos;t come up in either and none of this shows. If you tell us you&apos;re under 18, we don&apos;t show your
             city or state to anyone else.
           </li>
           <li>

@@ -1,4 +1,4 @@
-import type { ClubBrand, OrsTag } from "./api";
+import type { ClubBrand, OrsTag, RatingKind } from "./api";
 
 // Find players: how closely a search matches a name, club or city. Every word
 // typed has to match a different word, in any order, so "To", "Oh", "T" and
@@ -90,4 +90,27 @@ export function closeness(query: string, text: string): number {
   // Better kinds of match first, then how much of the name was typed, then a start that lines up.
   const score = (total / qs.length) * 100 + Math.min(1, q.length / t.length) * 50 + (t.startsWith(q) ? 10 : 0);
   return typo ? score / 3 : score; // a third of the most a typo can score stays under REAL_MATCH
+}
+
+// ---- Top 25: the highest ORS in the country, a region or a state ----
+
+export const TOP_PLAYERS = 25;
+
+/** The four regions the US Census Bureau uses. Puerto Rico isn't in one. */
+export const REGIONS: Record<string, { name: string; states: string[] }> = {
+  northeast: { name: "Northeast", states: "CT ME MA NH NJ NY PA RI VT".split(" ") },
+  midwest: { name: "Midwest", states: "IL IN IA KS MI MN MO NE ND OH SD WI".split(" ") },
+  south: { name: "South", states: "AL AR DE DC FL GA KY LA MD MS NC OK SC TN TX VA WV".split(" ") },
+  west: { name: "West", states: "AK AZ CA CO HI ID MT NV NM OR UT WA WY".split(" ") },
+};
+
+export interface TopPlayer extends Omit<FoundPlayer, "clubs" | "ratings"> {
+  /** Players whose ratings look the same share a rank: 1, 2, 2, 4. */
+  rank: number;
+  rating: NonNullable<OrsTag>;
+}
+
+export interface TopPlayers {
+  kind: RatingKind;
+  players: TopPlayer[];
 }

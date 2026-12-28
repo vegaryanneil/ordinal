@@ -5,11 +5,12 @@ import express from "express";
 import { createApp } from "./app";
 import { mountSeo } from "./seo";
 import { openDb } from "./db";
+import { domainTakesMail } from "./emailDomain";
 import { mailerFromEnv } from "./mail";
 import { smsFromEnv } from "./sms";
 import { platformFeeFromEnv, providerFromEnv } from "./payments";
 import { PushService, vapidKeys, WebPushSender } from "./push";
-import { removeSamples, seedAddresses, seedDemo, seedDemoClub, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
+import { removeSamples, seedAddresses, seedBorders, seedDemo, seedDemoClub, seedDemoStaff, seedRegistration, seedSamples } from "./seed";
 
 const PROD = process.env.NODE_ENV === "production";
 // In development the web app (Vite) owns PORT and proxies /api to API_PORT.
@@ -25,6 +26,8 @@ if (process.env.SEED_DEMO !== "0") {
     const added = await seedSamples(db);
     if (added.length) console.log(`Seeded sample tournaments: ${added.join(", ")}`);
     if (seedDemoClub(db)) console.log("Seeded demo club: Lakeside Pickleball Club.");
+    // Test players for looking at the borders: never on a public server.
+    if (!PROD && (await seedBorders(db))) console.log("Seeded border showcase: 24 test players (search Find players for a border's name).");
   }
   if (await seedAddresses(db)) console.log("Added addresses to the demo and sample tournaments.");
 }
@@ -59,6 +62,7 @@ const { app, hub, runTick } = createApp(db, {
   push,
   trustProxy: process.env.TRUST_PROXY === "1",
   mail,
+  takesMail: PROD ? (d) => domainTakesMail(d) : undefined,
   sms,
   ownerEmails: (process.env.OWNER_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean),
 });

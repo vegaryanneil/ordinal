@@ -61,7 +61,7 @@ import type { PaymentProvider } from "./payments";
 import type { PushService } from "./push";
 import { addStandardDivisions, expireHolds, setBirthDate, setGender, signupAlerts, signupSnapshot } from "./registration";
 import { mountMedia, rawBody } from "./media";
-import { findPlayers, setPlace } from "./findPlayers";
+import { findPlayers, setPlace, topPlayers } from "./findPlayers";
 import { placeProblem } from "../src/shared/address";
 import { decidePhoto, dismissRejected, photoFor, photosToReview, photosWaiting, removePhotos, reportPhoto, uploadPhoto } from "./photos";
 import { MAX_PHOTO_BYTES } from "../src/shared/photos";
@@ -310,6 +310,8 @@ export interface AppOptions {
   trustProxy?: boolean;
   /** Accounts with these emails are site owners (OWNER_EMAILS). */
   ownerEmails?: string[];
+  /** Whether an email domain can receive mail (see emailDomain.ts); absent = not checked. */
+  takesMail?: (domain: string) => Promise<boolean>;
   /** Outgoing email; null/absent = off. */
   mail?: Mailer | null;
   /** Outgoing texts; null/absent = off. */
@@ -486,6 +488,9 @@ export function createApp(db: DB, opts: AppOptions = {}) {
       securityLog("rate-limited", { ip: req.ip, what: "sign-up" });
       return res.status(429).json({ ok: false, error: "Too many new accounts from this network. Try again in an hour." });
     }
+    // Before anything else about the form: someone who already has an account doesn't need to finish it.
+    const taken = { ok: false, error: "You already have an account with this email.", accountExists: true };
+    if (findUserByEmail(db, email)) return res.status(409).json(taken);
     const err = validateSignup(email, name, password);
     if (err) return res.status(400).json({ ok: false, error: err });
     // Reserved for the seeded demo accounts, which are marked as confirmed on start.
@@ -501,8 +506,15 @@ export function createApp(db: DB, opts: AppOptions = {}) {
         return fail(res, e);
       }
     }
-    if (findUserByEmail(db, email)) return res.status(409).json({ ok: false, error: "An account with that email already exists. Sign in instead." });
-    const user = await createUser(db, email, name, password);
+    const domain = email.trim().split("@").pop()!.toLowerCase();
+    if (opts.takesMail && !(await opts.takesMail(domain))) return res.status(400).json({ ok: false, error: `We can't find an email service at ${domain}. Check your email for a typo.` });
+    let user: PublicUser;
+    try {
+      user = await createUser(db, email, name, password);
+    } catch (e) {
+      if (findUserByEmail(db, email)) return res.status(409).json(taken); // sent twice at the same moment
+      throw e;
+    }
     db.prepare("UPDATE users SET terms_version = ?, terms_accepted_at = ?, gender = ? WHERE id = ?").run(TERMS_VERSION, Date.now(), gender || null, user.id);
     setPlace(db, user.id, { city, state });
     await saveSignupPhone(db, sms, user.id, phone, textAlerts === true);
@@ -1103,6 +1115,13 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   );
   // Enough for typing a lot of searches, not for copying out every player.
   const playerSearches = new AttemptLimiter(300, 10 * 60_000);
+  app.get(
+    "/api/players/top",
+    signedIn((req, u) => {
+      if (!playerSearches.allow(u.id)) throw new HttpError(429, "Too many searches. Try again in a few minutes.");
+      return topPlayers(db, u.id, req.query);
+    }),
+  );
   app.get(
     "/api/players",
     signedIn((req, u) => {

@@ -1,3 +1,4 @@
+import { validEmail } from "../src/shared/email";
 import { kindForTeamSize, ratingTags } from "./ratings";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { FORMAT_LABELS } from "../src/engine/formats";
@@ -817,7 +818,7 @@ export function register(
     if (d.status !== "open") throw new HttpError(400, `${d.name} isn't taking registrations.`);
     if (alreadyInDivision(db, d.id, user.id)) throw new HttpError(409, `You're already registered for ${d.name}.`);
     const email = typeof input.partnerEmail === "string" ? input.partnerEmail.trim().toLowerCase() : "";
-    if (email && (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new HttpError(400, "Enter a valid partner email.");
+    if (email && (email.length > 200 || !validEmail(email))) throw new HttpError(400, "Enter a valid partner email.");
     if (email && email === user.email) throw new HttpError(400, "You can't be your own partner.");
     enforceEligibility(db, d, user.id);
     ensurePhone(db, user.id, input.phone);
@@ -868,7 +869,7 @@ export function invitePartner(db: DB, tid: string, user: PublicUser, entryId: st
   if (e.state === "withdrawn") throw new HttpError(400, "This registration was withdrawn.");
   if (partner.status === "accepted") throw new HttpError(400, "Your partner has already joined.");
   const email = typeof emailRaw === "string" ? emailRaw.trim().toLowerCase() : "";
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "Enter a valid email or leave it blank.");
+  if (email && !validEmail(email)) throw new HttpError(400, "Enter a valid email or leave it blank.");
   const token = newToken();
   db.prepare("UPDATE entry_members SET status = 'invited', invite_email = ?, invite_token_hash = ? WHERE id = ?").run(email || null, sha256(token), partner.id);
   db.prepare("UPDATE entries SET looking_for_partner = 0 WHERE id = ?").run(e.id);

@@ -1809,6 +1809,18 @@ button.link {
 }
 
 /* ---- Email ---- */
+.email-note {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--info) 35%, transparent);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.email-note p {
+  margin: 0;
+}
 .auth-forgot {
   margin-top: -6px;
 }
@@ -4074,6 +4086,88 @@ html[data-contrast="high"] .lp-final :focus-visible {
   align-items: center;
   gap: 6px;
   margin-top: 8px;
+}
+.top-players {
+  margin: 0 0 18px;
+}
+.top-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.top-head h2 {
+  margin: 0;
+}
+.top-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.top-filters label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.top-filters select {
+  max-width: 100%;
+}
+.top-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.top-list li {
+  display: grid;
+  grid-template-columns: 2.25rem auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 8px;
+  border-top: 1px solid var(--border);
+}
+.top-list li.me {
+  background: var(--accent-soft);
+  border-radius: 8px;
+}
+.top-rank {
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.top-list .player-card-pic {
+  width: 40px;
+  height: 40px;
+  font-size: 0.85rem;
+}
+.top-who {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+.top-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-weight: 600;
+}
+.top-rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+@media (max-width: 560px) {
+  /* Rating goes under the name, so long names keep their room. */
+  .top-list li {
+    grid-template-columns: 1.75rem auto minmax(0, 1fr);
+  }
+  .top-rating {
+    grid-column: 3;
+    justify-content: flex-start;
+  }
 }
 .place-fields {
   display: grid;

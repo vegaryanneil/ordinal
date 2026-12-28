@@ -94,7 +94,7 @@ describe("finding players", () => {
     expect((await req("GET", "/api/players?name=newt", undefined, cookie)).json.players).toMatchObject([{ name: "Newt New", place: "San Marcos, TX", isMe: true }]);
 
     const guest = (await req("POST", "/api/auth/guest")).cookie;
-    for (const c of ["", guest]) expect((await req("GET", "/api/players?name=tony", undefined, c)).status).toBe(401);
+    for (const c of ["", guest]) for (const path of ["/api/players?name=tony", "/api/players/top"]) expect((await req("GET", path, undefined, c)).status).toBe(401);
     expect((await req("GET", `/api/profiles/${ids.tony}`, undefined, guest)).json.profile.place).toBeNull();
     expect((await req("GET", `/api/profiles/${ids.tony}`, undefined, cookie)).json.profile.place).toEqual({ city: "Austin", state: "TX" });
     expect((await req("GET", `/api/profiles/${ids.teen}`, undefined, cookie)).json.profile.place).toBeNull();

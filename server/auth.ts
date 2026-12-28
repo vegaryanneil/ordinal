@@ -1,3 +1,4 @@
+import { gmailBox, validEmail } from "../src/shared/email";
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { PublicUser } from "../src/shared/api";
@@ -31,7 +32,7 @@ export function normalizeEmail(email: string) {
 }
 
 export function validateSignup(email: string, name: string, password: string): string | null {
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return "Enter a valid email address.";
+  if (!validEmail(email)) return "Enter a full email address, like name@example.com.";
   if (!name.trim() || name.length > 80) return "Enter your name (up to 80 characters).";
   return passwordProblem(password, email, name);
 }
@@ -91,10 +92,20 @@ export async function createUser(db: DB, email: string, name: string, password: 
   return { id, email: e, name: name.trim(), emailVerified: false };
 }
 
+/** The account with this email. For Gmail, also one that differs only by dots: it's the same inbox. */
 export function findUserByEmail(db: DB, email: string) {
-  return db.prepare("SELECT id, email, name, password_hash FROM users WHERE email = ?").get(normalizeEmail(email)) as
-    | { id: string; email: string; name: string; password_hash: string }
-    | undefined;
+  type Row = { id: string; email: string; name: string; password_hash: string };
+  const e = normalizeEmail(email);
+  const exact = db.prepare("SELECT id, email, name, password_hash FROM users WHERE email = ?").get(e) as Row | undefined;
+  const box = gmailBox(e);
+  if (exact || !box) return exact;
+  return db
+    .prepare(
+      `SELECT id, email, name, password_hash FROM users
+       WHERE substr(email, instr(email, '@')) IN ('@gmail.com', '@googlemail.com') AND replace(substr(email, 1, instr(email, '@') - 1), '.', '') = ?
+       ORDER BY created_at LIMIT 1`,
+    )
+    .get(box) as Row | undefined;
 }
 
 /** Creates a session and returns the raw token (only its hash is stored). */

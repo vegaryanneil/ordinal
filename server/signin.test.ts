@@ -4,7 +4,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { emptyTournament } from "../src/engine/tournament";
 import { createApp, emailTag, sameSiteOrigin } from "./app";
-import { createEmailToken, createUser, passwordProblem, userForToken } from "./auth";
+import { emailFix, validEmail } from "../src/shared/email";
+import { domainTakesMail, type MailLookup } from "./emailDomain";
+import { createEmailToken, createUser, findUserByEmail, passwordProblem, userForToken } from "./auth";
 import { openDb, type DB } from "./db";
 import { createTournament } from "./tournaments";
 
@@ -29,7 +31,7 @@ const tokenOf = (cookie: string) => decodeURIComponent(cookie.split("=")[1] ?? "
 beforeAll(async () => {
   db = openDb(":memory:");
   createTournament(db, emptyTournament({ id: TID, name: "Sign-in", venue: "", dates: "", courts: 1 }));
-  const { app, hub } = createApp(db, { requireAccount: false });
+  const { app, hub } = createApp(db, { requireAccount: false, limits: { signupsPerIp: 100 }, takesMail: async (d) => d !== "nomail.example.test" });
   server = createServer(app);
   hub.attach(server);
   await new Promise<void>((r) => server.listen(0, r));
@@ -133,5 +135,70 @@ describe("live-update sockets from other websites", () => {
     expect(sameSiteOrigin("https://a.test", "a.test")).toBe(true);
     expect(sameSiteOrigin("https://a.test.evil.example", "a.test")).toBe(false);
     expect(sameSiteOrigin("not a url", "a.test")).toBe(false);
+  });
+});
+
+describe("one account per email", () => {
+  const PW = "violet-harbor-lamp";
+  const signup = (email: string, more = {}) => req("POST", "/api/auth/signup", { email, name: "Sam Lee", password: PW, acceptTerms: true, city: "Austin", state: "TX", ...more });
+
+  it("says so when the email already has an account, before any other problem with the form", async () => {
+    expect((await signup("sam@example.test")).status).toBe(200);
+    for (const email of ["sam@example.test", " SAM@Example.test "]) {
+      const again = await signup(email, { password: "short", city: "" });
+      expect(again.status).toBe(409);
+      expect(again.json).toMatchObject({ accountExists: true });
+      expect(again.cookie).toBe("");
+    }
+    expect(await signup("other@example.test", { city: "" })).toMatchObject({ status: 400, json: { ok: false } });
+  });
+
+  it("makes one account when the form is sent twice at once", async () => {
+    const both = await Promise.all([signup("twice@example.test"), signup("twice@example.test")]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+
+  it("treats Gmail addresses that differ only by dots as one inbox", async () => {
+    expect((await signup("sam.lee.test@gmail.com")).status).toBe(200);
+    for (const email of ["samleetest@gmail.com", "s.amleetest@googlemail.com"]) expect((await signup(email)).status).toBe(409);
+    expect((await req("POST", "/api/auth/login", { email: "samleetest@gmail.com", password: PW })).status).toBe(200);
+    expect(findUserByEmail(db, "samlee%@gmail.com")).toBeUndefined();
+    // Not the same inbox: other providers' dots, and +tags people use on purpose.
+    for (const email of ["samleetest+kid@gmail.com", "a.b@example.test", "ab@example.test"]) expect((await signup(email)).status).toBe(200);
+  });
+
+  it("spots misspelled addresses", () => {
+    expect(emailFix("Sam@gamil.com")).toBe("Sam@gmail.com");
+    expect(emailFix("sam@Yahoo.con")).toBe("sam@yahoo.com");
+    for (const fine of ["sam@gmail.com", "sam@mail.com", "sam@constructor", "sam", ""]) expect(emailFix(fine)).toBeNull();
+  });
+});
+
+describe("valid emails only", () => {
+  it("accepts complete addresses and nothing else", () => {
+    for (const ok of ["sam@example.com", "Sam.Lee+club@mail.example.co.uk", "o'brien@example.org", "s_1-2@ex-ample.io", " sam@example.com "]) expect(validEmail(ok), ok).toBe(true);
+    for (const bad of ["", "sam", "sam@", "@example.com", "sam@example", "sam@example.c", "sam@.com", "sam@example..com", "sam..lee@example.com", ".sam@example.com", "sam.@example.com", "sam lee@example.com",
+      "sam@exa mple.com", "sam@-example.com", "sam@example-.com", "sam@example.com.", "sam@example.123", "sam@@example.com", "sam@a@example.com", "sam,lee@example.com", "<sam@example.com>", `${"a".repeat(65)}@example.com`, `sam@${"a.".repeat(100)}com`])
+      expect(validEmail(bad), bad).toBe(false);
+  });
+
+  it("refuses bad addresses and domains without email at sign-up", async () => {
+    const body = { name: "Val Id", password: "violet-harbor-lamp", acceptTerms: true, city: "Austin", state: "TX" };
+    for (const email of ["val@example", "val..id@example.test", "val@example.test."]) expect((await req("POST", "/api/auth/signup", { ...body, email })).json.error).toMatch(/full email address/);
+    const gone = await req("POST", "/api/auth/signup", { ...body, email: "val@NoMail.example.test" });
+    expect(gone.status).toBe(400);
+    expect(gone.json.error).toMatch(/nomail\.example\.test/);
+    expect(findUserByEmail(db, "val@nomail.example.test")).toBeUndefined();
+  });
+
+  it("asks DNS, and lets the address through when DNS doesn't answer", async () => {
+    const fail = (code: string) => async () => Promise.reject(Object.assign(new Error(code), { code }));
+    const none = fail("ENOTFOUND");
+    const dns = (over: object) => ({ resolveMx: none, resolve4: none, resolve6: none, ...over }) as unknown as MailLookup;
+    expect(await domainTakesMail("a.test", dns({}))).toBe(false);
+    expect(await domainTakesMail("a.test", dns({ resolveMx: async () => [{ exchange: "mx.a.test", priority: 1 }] }))).toBe(true);
+    expect(await domainTakesMail("a.test", dns({ resolveMx: async () => [{ exchange: "", priority: 0 }], resolve4: async () => ["1.2.3.4"] }))).toBe(false);
+    expect(await domainTakesMail("a.test", dns({ resolveMx: fail("ENODATA"), resolve4: async () => ["1.2.3.4"] }))).toBe(true);
+    expect(await domainTakesMail("a.test", dns({ resolveMx: fail("ETIMEOUT") }))).toBe(true);
   });
 });

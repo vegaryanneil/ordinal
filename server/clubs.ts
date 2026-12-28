@@ -1,3 +1,4 @@
+import { validEmail } from "../src/shared/email";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ClubBrand, ClubDetail, ClubInviteInfo, ClubMember, ClubRole, MyClub, PendingClubInvite } from "../src/shared/api";
 import { ASSIGNABLE_CLUB_ROLES, CLUB_ROLES } from "../src/shared/clubs";
@@ -298,7 +299,7 @@ export function inviteToClub(db: DB, slug: unknown, actorId: string, emailRaw: u
   const club = clubBySlug(db, slug);
   const allowed = requireAssigner(db, club, actorId);
   const email = typeof emailRaw === "string" ? emailRaw.trim().toLowerCase() : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new HttpError(400, "Enter a valid email address.");
+  if (!validEmail(email)) throw new HttpError(400, "Enter a valid email address.");
   const roles = checkRoles(rolesRaw);
   if (!roles.every((r) => allowed.includes(r))) throw new HttpError(403, "Only the site owner can add Tournament Directors. Ask them to apply.");
   const existing = db.prepare("SELECT 1 FROM club_members m JOIN users u ON u.id = m.user_id WHERE m.club_id = ? AND u.email = ?").get(club.id, email);

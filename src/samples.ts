@@ -3,9 +3,10 @@ import { randomScore } from "./engine/scoring";
 import { submitScore } from "./engine/actions";
 import { Resolver } from "./engine/resolve";
 import { addEvent, addPlayers, emptyTournament, mulberry32 } from "./engine/tournament";
-import type { Player, ScoringRules, TournamentState } from "./engine/types";
+import type { MatchView, Player, ScoringRules, TournamentState } from "./engine/types";
 import { formatDateRange } from "./shared/dates";
 import { fromWallClock, timeZoneOf, todayAt, zoneForAddress } from "./shared/timezones";
+import { TIERS } from "./shared/tiers";
 import { SAMPLE_ADDRESSES } from "./sampleAddresses";
 
 // Extra fictional tournaments so the tournament list has something in every
@@ -50,7 +51,7 @@ function base(id: string, name: string, venue: string, now: number, startIn: num
 }
 
 /** Plays matches from `from` until nothing is left (or `until`, to leave it part-way). */
-function play(s: TournamentState, from: number, seed: number, until = Infinity): TournamentState {
+function play(s: TournamentState, from: number, seed: number, until = Infinity, scoreOf?: (v: MatchView) => [number, number][]): TournamentState {
   const rand = mulberry32(seed);
   let t = from;
   let idle = 0;
@@ -67,7 +68,7 @@ function play(s: TournamentState, from: number, seed: number, until = Infinity):
     if (t >= until) break; // leave this wave on court
     const r = new Resolver(s);
     for (const matchId of onCourt) {
-      const res = submitScore(s, matchId, randomScore(r.view(matchId).def.rules, rand), { role: "director", name: "Sample data" }, t - 5 * 60_000);
+      const res = submitScore(s, matchId, scoreOf?.(r.view(matchId)) ?? randomScore(r.view(matchId).def.rules, rand), { role: "director", name: "Sample data" }, t - 5 * 60_000);
       if (res.ok) s = res.state;
     }
   }
@@ -168,4 +169,60 @@ export function buildSamples(now = Date.now()): SampleTournament[] {
   out.push({ state: base("founders-invitational", "Founders Invitational", "Camelback Pickleball Park", now, null, 1, 4), createdAt: now - 2 * DAY, links: [] });
 
   return out;
+}
+
+// ---- Border showcase: test players at every ORS border, from the 2s to past 6 ----
+
+export const BORDER_SHOWCASE_ID = "border-showcase";
+/** First names per border (last name = the border, so "Zenith" finds all three), lowest rating first. */
+const BORDER_NAMES = [
+  ["Ana", "Ben", "Cara"], ["Dean", "Elle", "Frank"], ["Gina", "Hank", "Isla"], ["Joel", "Kira", "Luis"],
+  ["Mona", "Neil", "Opal"], ["Pete", "Rhea", "Seth"], ["Tess", "Umar", "Vera"], ["Will", "Xena", "Yuri"],
+];
+
+export interface BorderPlayer {
+  playerId: string;
+  email: string;
+  name: string;
+  /** The border they're there to show. */
+  level: number;
+  /** Self-reported DUPR, where their ORS starts. */
+  dupr: number;
+}
+
+export const BORDER_PLAYERS: BorderPlayer[] = TIERS.flatMap((t, i) =>
+  (t.level === 1 ? [2.2, 2.5, 2.8] : t.level === 8 ? [6.2, 6.5, 6.9] : [t.min + 0.12, t.min + 0.25, t.min + 0.38]).map((dupr, j) => ({
+    playerId: `b${t.level}${j + 1}`,
+    email: `${BORDER_NAMES[i][j]}.${t.name}@courtside.test`.toLowerCase(),
+    name: `${BORDER_NAMES[i][j]} ${t.name}`,
+    level: t.level,
+    dupr: Math.round(dupr * 1000) / 1000,
+  })),
+);
+
+/**
+ * A finished tournament that gives them all a real ORS: ratings only come from
+ * matches. Each border's three players meet three times in singles (six
+ * matches each, one more than placement), with scores that suit their ratings.
+ */
+export function buildBorderShowcase(now = Date.now()): TournamentState {
+  let s = base(BORDER_SHOWCASE_ID, "Border Showcase", "Cedar Park Racquet Club", now, -7, 1, 8);
+  s = addPlayers(s, BORDER_PLAYERS.map((p) => ({ id: p.playerId, name: p.name })));
+  for (const t of TIERS)
+    for (const round of [1, 2, 3])
+      s = addEvent(
+        s,
+        { id: `bs-${t.level}-${round}`, name: `${t.name} Singles ${round}`, startsAt: "9:00 AM", format: "rr", rules: ONE_TO_11 },
+        BORDER_PLAYERS.filter((p) => p.level === t.level).map((p) => [p.playerId]),
+      );
+  const dupr = new Map(BORDER_PLAYERS.map((p) => [p.playerId, p.dupr]));
+  return play(s, morningIn(s, now, -7), 41, Infinity, (v) => {
+    const [a, b] = [v.teamA, v.teamB].map((id) => dupr.get(s.teams[id!].playerIds[0])!);
+    // The first and last borders cover the widest range: the stronger player wins every time, which spreads them out.
+    if (/^bs-[18]-/.test(v.def.eventId)) return [a > b ? [11, 7] : [7, 11]];
+    // Elsewhere they take two of the three meetings, all of them close, to stay inside the half point.
+    const upset = v.def.eventId.endsWith("-2");
+    const aWins = a > b !== upset;
+    return [aWins ? [11, 9] : [9, 11]];
+  });
 }

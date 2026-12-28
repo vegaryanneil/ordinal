@@ -275,6 +275,28 @@ export async function seedAddresses(db: DB): Promise<number> {
   return changed;
 }
 
+/**
+ * Test players at every ORS border (see BORDER_PLAYERS in src/samples.ts), for
+ * development. Added once, if missing. They sign in with the demo player password.
+ */
+export async function seedBorders(db: DB, now = Date.now()) {
+  const { BORDER_PLAYERS, BORDER_SHOWCASE_ID, buildBorderShowcase } = await import("../src/samples");
+  if (loadTournament(db, BORDER_SHOWCASE_ID)) return false;
+  const director = findUserByEmail(db, DEMO_ACCOUNTS[0].email);
+  createTournament(db, buildBorderShowcase(now), director?.id ?? null, now - 30 * 86_400_000);
+  if (director) addDirector(db, BORDER_SHOWCASE_ID, director.id);
+  // One town in each region, so the Top 25 filters have something to show.
+  const towns = [["Boulder", "CO"], ["Austin", "TX"], ["Madison", "WI"], ["Portland", "ME"]];
+  for (const [i, p] of BORDER_PLAYERS.entries()) {
+    const [city, state] = towns[i % towns.length];
+    const user = findUserByEmail(db, p.email) ?? (await createUser(db, p.email, p.name, demoPasswords().player));
+    db.prepare("UPDATE users SET dupr_singles = ?, city = ?, state = ?, email_verified_at = ? WHERE id = ?").run(p.dupr, city, state, now, user.id);
+    linkPlayer(db, BORDER_SHOWCASE_ID, p.playerId, user.id);
+  }
+  demoPhones(db);
+  return true;
+}
+
 const DEMO_CLUB = "lakeside-pickleball-club";
 
 /** Accounts on this server that aren't demo accounts (which all end in @courtside.test). */
