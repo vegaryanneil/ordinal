@@ -285,6 +285,9 @@ export function createNewTournament(db: DB, user: PublicUser, raw: unknown, now 
       canCreateInSomeClub(db, user.id) ? "Pick which of your clubs hosts this tournament." : "Apply to be a Tournament Director first. Once you're approved, you can create tournaments for your club.",
     );
   const input = checkTournamentInput(raw, false) as TournamentInput;
+  // New tournaments need every detail; ones from before this can still be edited with gaps.
+  if (!input.venue) throw new HttpError(400, "Add the venue name.");
+  if (!input.startDate) throw new HttpError(400, "Choose the first and last day.");
   if (!allow()) throw new HttpError(429, "Too many new tournaments. Try again later.");
   const mine = (db.prepare("SELECT COUNT(*) AS n FROM tournaments WHERE created_by = ?").get(user.id) as { n: number }).n;
   if (mine >= MAX_TOURNAMENTS_PER_USER) throw new HttpError(429, `You can create up to ${MAX_TOURNAMENTS_PER_USER} tournaments. Delete an old one first.`);

@@ -496,6 +496,10 @@ export function createLeague(db: DB, user: PublicUser, raw: unknown, now = Date.
   if (!clubId && sr !== "owner" && sr !== "director")
     throw new HttpError(403, canCreateInSomeClub(db, user.id) ? "Pick which of your clubs runs this league." : "Apply to be a Tournament Director first. Once you're approved, you can create leagues for your club.");
   const input = checkLeagueInput(raw);
+  // New leagues need every detail; ones from before this can still be edited with gaps.
+  if (!input.venue) throw new HttpError(400, "Add the venue.");
+  if (!input.city) throw new HttpError(400, "Add the city.");
+  if (!input.state) throw new HttpError(400, "Choose the state.");
   const mine = (db.prepare("SELECT COUNT(*) AS n FROM leagues WHERE created_by = ?").get(user.id) as { n: number }).n;
   if (mine >= MAX_LEAGUES_PER_USER) throw new HttpError(429, `You can create up to ${MAX_LEAGUES_PER_USER} leagues.`);
   const slug = input.name

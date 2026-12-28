@@ -15,6 +15,8 @@ import { STANDARD_BRACKETS } from "../src/shared/standardBrackets";
 
 const PW = "test-password-1";
 const ADDR = { street: "1 Test Way", city: "Austin", state: "TX", postalCode: "78701" };
+/** The other details every new tournament needs. */
+const DETAILS = { venue: "Test Courts", startDate: "2099-03-06", endDate: "2099-03-07" };
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 2)]);
 const PDF = Buffer.from("%PDF-1.4\n% test flyer\n");
@@ -53,7 +55,7 @@ beforeAll(async () => {
   await req("ann", "POST", "/api/auth/login", { email: "ann@example.test", password: PW });
   await req("bob", "POST", "/api/auth/login", { email: "bob@example.test", password: PW });
   createClub(db, findUserByEmail(db, "ann@example.test")!.id, { name: "Harbor Paddle", color: "#0f766e" });
-  tid = (await req("ann", "POST", "/api/tournaments", { name: "Harbor Open", courts: 2, club: "harbor-paddle", address: ADDR })).json.tournament.id;
+  tid = (await req("ann", "POST", "/api/tournaments", { name: "Harbor Open", courts: 2, club: "harbor-paddle", address: ADDR, ...DETAILS })).json.tournament.id;
 });
 afterAll(() => server.close());
 
@@ -188,11 +190,11 @@ describe("sponsors", () => {
 describe("new tournaments", () => {
   it("start with every standard bracket unless the director opts out", async () => {
     const divs = async (id: string) => (await req(null, "GET", `/api/tournaments/${id}/registration`)).json.divisions as { name: string }[];
-    const full = (await req("ann", "POST", "/api/tournaments", { name: "Full Open", courts: 2, club: "harbor-paddle", address: ADDR })).json.tournament.id;
+    const full = (await req("ann", "POST", "/api/tournaments", { name: "Full Open", courts: 2, club: "harbor-paddle", address: ADDR, ...DETAILS })).json.tournament.id;
     const all = await divs(full);
     expect(all.length).toBe(STANDARD_BRACKETS.length);
     expect(all[0].name).toBe(STANDARD_BRACKETS[0].name);
-    const bare = (await req("ann", "POST", "/api/tournaments", { name: "Bare Open", courts: 2, club: "harbor-paddle", address: ADDR, standardBrackets: false })).json.tournament.id;
+    const bare = (await req("ann", "POST", "/api/tournaments", { name: "Bare Open", courts: 2, club: "harbor-paddle", address: ADDR, ...DETAILS, standardBrackets: false })).json.tournament.id;
     expect(await divs(bare)).toEqual([]);
   });
 });

@@ -184,7 +184,10 @@ function LeagueForm({
   onCancel,
   formatLocked,
   scoringLocked,
+  requireAll = false,
 }: {
+  /** Creating: every field needs an answer. Editing allows blanks, for leagues from before that. */
+  requireAll?: boolean;
   /** Nights have been played: the format can't change. */
   formatLocked?: boolean;
   /** Scores are in: side-out/rally and win-by can't change. */
@@ -228,7 +231,7 @@ function LeagueForm({
         if (startOff) return setError(`The first session has to be on one of the league's days (${form.days.map((d) => SHORT_DAY[d]).join(", ")}).`);
         const feeCents = Math.round(Number(fee || "0") * 100);
         if (feeCents !== 0 && !(feeCents >= LEAGUE_FEE.min && feeCents <= LEAGUE_FEE.max))
-          return setError(`The season fee must be ${formatMoney(LEAGUE_FEE.min)} to ${formatMoney(LEAGUE_FEE.max)}. Leave it empty for a free league.`);
+          return setError(`The season fee must be ${formatMoney(LEAGUE_FEE.min)} to ${formatMoney(LEAGUE_FEE.max)}. ${requireAll ? "Enter 0" : "Leave it empty"} for a free league.`);
         setBusy(true);
         setError(await onSubmit({ ...form, time: normalizeTime(form.time)!, feeCents }));
         setBusy(false);
@@ -246,17 +249,17 @@ function LeagueForm({
       </label>
       <label>
         Venue
-        <input maxLength={80} value={form.venue} placeholder="Lakeside Rec Center" onChange={(e) => set("venue", e.target.value)} />
+        <input required={requireAll} maxLength={80} value={form.venue} placeholder="Lakeside Rec Center" onChange={(e) => set("venue", e.target.value)} />
       </label>
       <div className="form-grid">
         <label>
           City
-          <input maxLength={60} value={form.city} onChange={(e) => set("city", e.target.value)} />
+          <input required={requireAll} maxLength={60} value={form.city} onChange={(e) => set("city", e.target.value)} />
         </label>
         <label>
           State
-          <select value={form.state} onChange={(e) => set("state", e.target.value)}>
-            <option value="">—</option>
+          <select required={requireAll} value={form.state} onChange={(e) => set("state", e.target.value)}>
+            <option value="">{requireAll ? "Choose…" : "—"}</option>
             {US_STATES.map(([code, name]) => (
               <option key={code} value={code}>
                 {name}
@@ -406,9 +409,9 @@ function LeagueForm({
       </fieldset>
       <label>
         Season fee per player ($)
-        <input type="number" inputMode="decimal" min={0} max={LEAGUE_FEE.max / 100} step="0.01" placeholder="Free" value={fee} onChange={(e) => setFee(e.target.value)} />
+        <input type="number" required={requireAll} inputMode="decimal" min={0} max={LEAGUE_FEE.max / 100} step="0.01" placeholder={requireAll ? "0 = free" : "Free"} value={fee} onChange={(e) => setFee(e.target.value)} />
         <span className="muted small league-fee-hint">
-          One payment for the whole season. Leave it empty for a free league.
+          One payment for the whole season. {requireAll ? "Enter 0" : "Leave it empty"} for a free league.
           {initial.feeCents ? " A new price only applies to players who haven't paid yet." : " Players pay online or pay you directly."} Paying online adds Ordinal&apos;s {formatMoney(SERVICE_FEE_CENTS)} service fee for the player.
         </span>
       </label>
@@ -580,6 +583,7 @@ export function NewLeagueForm() {
   return (
     <LeagueForm
       initial={{ name: "", venue: "", city: "", state: "", days: [2], time: "", period: "", format: DEFAULT_FORMAT, startsOn: nextTuesday(), weeks: 8, courts: 4, roundsPerNight: 6, gamesTo: 11, maxPlayers: 24, countsForOrs: true, feeCents: 0 }}
+      requireAll
       submitLabel="Create league"
       busyLabel="Creating…"
       onSubmit={async (form) => {

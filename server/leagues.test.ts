@@ -61,6 +61,13 @@ describe("leagues", () => {
     expect((await c.ann.req("POST", "/api/leagues", input)).json.error).toMatch(/Apply to be a Tournament Director/);
     expect((await c.org.req("POST", "/api/leagues", { ...input, weeks: 0 })).json.error).toBe("Weeks must be 1–26.");
     // Day and time are picked, not typed: at least one day, HH:MM, and AM or PM.
+    // A new league needs its venue, city and state too.
+    for (const [gap, error] of [
+      [{ venue: " " }, "Add the venue."],
+      [{ city: "" }, "Add the city."],
+      [{ state: undefined }, "Choose the state."],
+    ] as const)
+      expect((await c.org.req("POST", "/api/leagues", { ...input, ...gap })).json.error).toBe(error);
     expect((await c.org.req("POST", "/api/leagues", { ...input, days: [] })).json.error).toMatch(/at least one day/);
     for (const time of ["6:30pm", "13:00", "0:30", "6", "06:3"]) expect((await c.org.req("POST", "/api/leagues", { ...input, time })).json.error).toMatch(/HH:MM/);
     expect((await c.org.req("POST", "/api/leagues", { ...input, period: undefined })).json.error).toMatch(/AM or PM/);

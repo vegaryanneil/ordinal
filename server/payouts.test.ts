@@ -9,6 +9,8 @@ import { openDb, type DB } from "./db";
 import { platformFeeFromEnv, providerFromEnv, StripeProvider, TestProvider, type CheckoutRequest, type RefundOptions } from "./payments";
 
 const ADDR = { street: "1 Test Way", city: "Austin", state: "TX", postalCode: "78701" };
+/** The other details every new tournament needs. */
+const DETAILS = { venue: "Test Courts", startDate: "2099-03-06", endDate: "2099-03-07" };
 
 // Club payouts through Stripe Connect: onboarding, money routed to the club,
 // Ordinal's service fee on top, and refunds from the club's balance.
@@ -73,7 +75,7 @@ beforeAll(async () => {
   expect(inv.json.ok).toBe(true);
   const pending = (await staff.req("GET", "/api/clubs/mine")).json.invites;
   await staff.req("POST", `/api/club-invites/pending/${pending[0].id}/accept`, {});
-  tid = (await admin.req("POST", "/api/tournaments", { address: ADDR, name: "River Open", courts: 4, club: "river-club" })).json.tournament.id;
+  tid = (await admin.req("POST", "/api/tournaments", { address: ADDR, ...DETAILS, name: "River Open", courts: 4, club: "river-club" })).json.tournament.id;
   await admin.req("PUT", R("/settings"), { open: true, entryFeeCents: 1000, refundUntil: null, holdHours: 48 });
 });
 
@@ -191,7 +193,7 @@ describe("club payouts", () => {
 
   it("doesn't take online payments for a tournament with no club", async () => {
     db.prepare("UPDATE users SET site_role = 'director' WHERE email = 'admin@example.test'").run();
-    const t = (await admin.req("POST", "/api/tournaments", { address: ADDR, name: "Site Open", courts: 2 })).json.tournament.id;
+    const t = (await admin.req("POST", "/api/tournaments", { address: ADDR, ...DETAILS, name: "Site Open", courts: 2 })).json.tournament.id;
     await admin.req("PUT", `/api/tournaments/${t}/registration/settings`, { open: true, entryFeeCents: 500, refundUntil: null, holdHours: 48 });
     const d = await admin.req("POST", `/api/tournaments/${t}/registration/divisions`, { name: "Open", teamSize: 1, feeCents: 0, maxTeams: 4, startsAt: "", format: fmt });
     await pat.req("POST", `/api/tournaments/${t}/registration/register`, { divisionId: d.json.id });

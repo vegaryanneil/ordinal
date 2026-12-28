@@ -348,8 +348,8 @@ function AddressFields({ value, onChange }: { value: Address; onChange: (a: Addr
   );
 }
 
-/** Name, venue, address, dates and courts: shared by the create form and director settings. */
-export function TournamentFields({ value, onChange }: { value: TournamentInput; onChange: (v: TournamentInput) => void }) {
+/** Name, venue, address, dates and courts: shared by the create form (where all are required) and director settings. */
+export function TournamentFields({ value, onChange, requireAll = false }: { value: TournamentInput; onChange: (v: TournamentInput) => void; requireAll?: boolean }) {
   const set = (k: keyof TournamentInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
     onChange({ ...value, [k]: k === "courts" ? Number(e.target.value) : e.target.value });
   return (
@@ -360,7 +360,7 @@ export function TournamentFields({ value, onChange }: { value: TournamentInput; 
       </label>
       <label>
         Venue name
-        <input maxLength={80} value={value.venue} onChange={set("venue")} placeholder="e.g. Lakeside Rec Center" />
+        <input required={requireAll} maxLength={80} value={value.venue} onChange={set("venue")} placeholder="e.g. Lakeside Rec Center" />
       </label>
       <AddressFields
         value={value.address ?? emptyAddress()}
@@ -387,6 +387,7 @@ export function TournamentFields({ value, onChange }: { value: TournamentInput; 
           First day
           <input
             type="date"
+            required={requireAll}
             value={value.startDate ?? ""}
             onChange={(e) => {
               const start = e.target.value;
@@ -397,7 +398,7 @@ export function TournamentFields({ value, onChange }: { value: TournamentInput; 
         </label>
         <label>
           Last day
-          <input type="date" value={value.endDate ?? ""} min={value.startDate || undefined} disabled={!value.startDate} onChange={set("endDate")} />
+          <input type="date" required={requireAll} value={value.endDate ?? ""} min={value.startDate || undefined} disabled={!value.startDate} onChange={set("endDate")} />
         </label>
       </div>
       {!value.startDate && value.dates && <span className="muted small">Currently “{value.dates}”. Pick the days so the tournament sorts and finishes on time.</span>}
@@ -458,7 +459,7 @@ export function NewTournamentForm() {
           Hosted by <ClubChip club={host} />
         </p>
       )}
-      <TournamentFields value={form} onChange={setForm} />
+      <TournamentFields value={form} onChange={setForm} requireAll />
       <label className="check-row">
         <input type="checkbox" checked={standard} onChange={(e) => setStandard(e.target.checked)} /> Start with the standard divisions ({STANDARD_BRACKETS.length}: doubles, mixed and singles, 2.5 to 5.0+, open and 50+)
       </label>

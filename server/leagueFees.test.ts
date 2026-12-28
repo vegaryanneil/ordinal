@@ -59,7 +59,7 @@ beforeAll(async () => {
 });
 afterAll(() => server.close());
 
-const input = { name: "Paid League", days: [2], time: "6:30", period: "PM", startsOn: "2099-01-06", weeks: 2, courts: 1, roundsPerNight: 3, gamesTo: 11, maxPlayers: 8, club: "river-club" };
+const input = { name: "Paid League", venue: "Rec Center", city: "Austin", state: "TX", days: [2], time: "6:30", period: "PM", startsOn: "2099-01-06", weeks: 2, courts: 1, roundsPerNight: 3, gamesTo: 11, maxPlayers: 8, club: "river-club" };
 let LID = "";
 let CODE = "";
 const L = (p = "") => `/api/leagues/${LID}${p}`;

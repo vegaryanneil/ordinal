@@ -21,6 +21,8 @@ import { applyAction, linkPlayer, loadTournament } from "./tournaments";
 
 const PW = "test-password-1";
 const ADDR = { street: "1 Test Way", city: "Austin", state: "TX", postalCode: "78701" };
+/** The other details every new tournament needs. */
+const DETAILS = { venue: "Test Courts", startDate: "2099-03-06", endDate: "2099-03-07" };
 const PEOPLE = ["owner", "ann", "zoe", "bob", "desk", "score", "both", "new"];
 let server: Server;
 let base: string;
@@ -59,7 +61,7 @@ let otherTid = "";
 describe("applying to be a Tournament Director", () => {
   it("starts everyone as a player who can't create anything", async () => {
     expect((await c.ann("GET", "/api/me")).json).toMatchObject({ siteRole: null, clubs: [], runsEvents: false });
-    expect((await c.ann("POST", "/api/tournaments", { name: "Mine", courts: 2, address: ADDR })).status).toBe(403);
+    expect((await c.ann("POST", "/api/tournaments", { name: "Mine", courts: 2, address: ADDR, ...DETAILS })).status).toBe(403);
     expect((await c.ann("POST", "/api/clubs", { name: "Mine", color: "#0f766e" })).status).toBe(403);
   });
 
@@ -71,7 +73,7 @@ describe("applying to be a Tournament Director", () => {
     expect((await c.ann("POST", "/api/applications", { clubName: "Another", about })).status).toBe(409);
     expect(mailTo("owner@example.test")!.subject).toMatch(/Ann wants to run tournaments/);
     // Still just a player until the owner says yes.
-    expect((await c.ann("POST", "/api/tournaments", { name: "Mine", courts: 2, address: ADDR })).status).toBe(403);
+    expect((await c.ann("POST", "/api/tournaments", { name: "Mine", courts: 2, address: ADDR, ...DETAILS })).status).toBe(403);
   });
 
   it("is answered only by the site owner, once; a yes starts the club", async () => {
@@ -88,10 +90,10 @@ describe("applying to be a Tournament Director", () => {
     expect((await c.ann("GET", "/api/me")).json.clubs).toEqual([expect.objectContaining({ slug: "river-club", roles: ["director", "admin"] })]);
     expect((await c.ann("GET", "/api/me")).json.siteRole).toBe(null); // only in the club, not site-wide
     expect(mailTo("ann@example.test")!.subject).toBe("You're approved: River Club");
-    const made = await c.ann("POST", "/api/tournaments", { name: "River Open", courts: 2, address: ADDR, club: "river-club" });
+    const made = await c.ann("POST", "/api/tournaments", { name: "River Open", courts: 2, address: ADDR, ...DETAILS, club: "river-club" });
     tid = made.json.tournament.id;
     expect(made.json.tournament.role).toBe("director");
-    expect((await c.ann("POST", "/api/tournaments", { name: "Loose", courts: 2, address: ADDR })).status).toBe(403); // not outside it
+    expect((await c.ann("POST", "/api/tournaments", { name: "Loose", courts: 2, address: ADDR, ...DETAILS })).status).toBe(403); // not outside it
   });
 
   it("can be declined, withdrawn, or put into a club that's already here", async () => {
@@ -111,7 +113,7 @@ describe("applying to be a Tournament Director", () => {
     await c.owner("POST", `/api/admin/applications/${app.id}`, { approve: true, club: "harbor-club" });
     expect((await c.zoe("GET", "/api/me")).json.clubs).toEqual([expect.objectContaining({ slug: "harbor-club", roles: ["director"] })]);
     expect((await c.zoe("POST", "/api/applications", { clubName: "Fourth", about })).status).toBe(429);
-    otherTid = (await c.zoe("POST", "/api/tournaments", { name: "Harbor Open", courts: 2, address: ADDR, club: "harbor-club" })).json.tournament.id;
+    otherTid = (await c.zoe("POST", "/api/tournaments", { name: "Harbor Open", courts: 2, address: ADDR, ...DETAILS, club: "harbor-club" })).json.tournament.id;
   });
 });
 
@@ -231,7 +233,7 @@ describe("roles inside a club", () => {
       expect(await act(who, { type: "removeEvent", eventId: s.events[0].id })).toBe(403);
       expect((await c[who]("GET", `/api/me?tournament=${tid}`)).json.isDirector).toBe(false);
       expect((await c[who]("DELETE", T, { confirmName: "River Open" })).status).toBe(403);
-      expect((await c[who]("POST", "/api/tournaments", { name: "X", courts: 1, address: ADDR, club: "river-club" })).status).toBe(403);
+      expect((await c[who]("POST", "/api/tournaments", { name: "X", courts: 1, address: ADDR, ...DETAILS, club: "river-club" })).status).toBe(403);
       // Or anything in another club's tournament.
       expect((await c[who]("GET", `/api/me?tournament=${otherTid}`)).json.roles).toEqual([]);
       expect((await c[who]("POST", `/api/tournaments/${otherTid}/actions`, { type: "dispatchNow" })).status).toBe(403);

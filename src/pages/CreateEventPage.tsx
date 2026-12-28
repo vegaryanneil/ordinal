@@ -69,12 +69,16 @@ export function CreateEventPage() {
       {opened.includes("tournament") && (
         <div hidden={type !== "tournament"}>
           <h2>Tournament details</h2>
+          <p className="note">All fields are required. Tournament directors can update these details as needed.</p>
           <NewTournamentForm />
         </div>
       )}
       {opened.includes("league") && (
         <div hidden={type !== "league"}>
           <h2>League details</h2>
+          <p className="note">
+            All fields are required. Tournament directors can update these details as needed. The format can&apos;t change once a session is played, or the scoring rules once scores are in.
+          </p>
           <NewLeagueForm />
         </div>
       )}

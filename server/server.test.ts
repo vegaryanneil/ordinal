@@ -12,6 +12,8 @@ import { openDb, type DB } from "./db";
 import { addDirector, createTournament, linkPlayer, updateTournamentInfo } from "./tournaments";
 
 const ADDR = { street: "1 Test Way", city: "Austin", state: "TX", postalCode: "78701" };
+/** The other details every new tournament needs. */
+const DETAILS = { venue: "Test Courts", startDate: "2099-03-06", endDate: "2099-03-07" };
 
 // End-to-end API tests against a real HTTP server and an in-memory database.
 
@@ -273,13 +275,22 @@ describe("many tournaments", () => {
       [{ ...ADDR, postalCode: "7870" }, "Enter a 5-digit ZIP code."],
     ] as const)
       expect((await m.req("POST", "/api/tournaments", { name: "Nowhere", courts: 2, address })).json.error).toBe(error);
-    const made = await m.req("POST", "/api/tournaments", { address: ADDR, name: "Mallory Open", venue: "Gym", dates: "May 1", courts: 3 });
+    // And a venue and dates; blanks and spaces don't count.
+    const full = { name: "Nowhere", courts: 2, address: ADDR, ...DETAILS };
+    for (const [gap, error] of [
+      [{ venue: undefined }, "Add the venue name."],
+      [{ venue: "  " }, "Add the venue name."],
+      [{ startDate: undefined, endDate: undefined }, "Choose the first and last day."],
+      [{ startDate: "", endDate: "" }, "Choose the first and last day."],
+    ] as const)
+      expect((await m.req("POST", "/api/tournaments", { ...full, ...gap })).json.error).toBe(error);
+    const made = await m.req("POST", "/api/tournaments", { address: ADDR, ...DETAILS, name: "Mallory Open", courts: 3 });
     expect(made.json.ok).toBe(true);
     const id = made.json.tournament.id as string;
     expect(id).toMatch(/^mallory-open-[0-9a-f]{6}$/);
 
     const t = await m.req("GET", `/api/tournaments/${id}`);
-    expect(t.json.state).toMatchObject({ name: "Mallory Open", venue: "Gym", dates: "May 1" });
+    expect(t.json.state).toMatchObject({ name: "Mallory Open", venue: "Test Courts", startDate: "2099-03-06", endDate: "2099-03-07" });
     expect(t.json.state.courts).toHaveLength(3);
     expect((await m.req("GET", `/api/me?tournament=${id}`)).json).toMatchObject({ role: "director", siteRole: "director", isDirector: true });
     expect((await m.req("GET", `/api/me?tournament=${TID}`)).json.isDirector).toBe(false);
@@ -313,7 +324,7 @@ describe("many tournaments", () => {
   it("limits each role: co-directors run the day, Tournament Directors manage it, owners assign directors", async () => {
     siteRole("mallory@example.test", "director");
     const m = await as("mallory@example.test"); // Tournament Director
-    const id = (await m.req("POST", "/api/tournaments", { address: ADDR, name: "Role Cup", venue: "", dates: "", courts: 2 })).json.tournament.id;
+    const id = (await m.req("POST", "/api/tournaments", { address: ADDR, ...DETAILS, name: "Role Cup", courts: 2 })).json.tournament.id;
     const T = `/api/tournaments/${id}`;
 
     // A Tournament Director adds a co-director, but can't make anyone a Tournament Director.
@@ -394,7 +405,7 @@ describe("many tournaments", () => {
   it("deletes a tournament only with its exact name, and only for its leads", async () => {
     siteRole("mallory@example.test", "director");
     const m = await as("mallory@example.test");
-    const id = (await m.req("POST", "/api/tournaments", { address: ADDR, name: "Short Lived", venue: "", dates: "", courts: 1 })).json.tournament.id;
+    const id = (await m.req("POST", "/api/tournaments", { address: ADDR, ...DETAILS, name: "Short Lived", courts: 1 })).json.tournament.id;
     const alice = await as("alice@example.test");
     expect((await alice.req("DELETE", `/api/tournaments/${id}`, { confirmName: "Short Lived" })).status).toBe(403);
     expect((await m.req("DELETE", `/api/tournaments/${id}`, { confirmName: "short" })).status).toBe(400);
