@@ -247,16 +247,16 @@ export function TournamentsPage() {
       <div className="page-head">
         <h1>My events</h1>
         <span className="row">
-          <Link to="/find" className="btn small">
-            Find events
-          </Link>
-          {user ? (
-            <Link to={canCreate ? "/new" : "/apply"} className="btn primary small">
-              {canCreate ? "New tournament" : "Run a tournament"}
+          {/* One way to find events: the header's on wide screens, this one where the header folds into a menu. */}
+          {(!list || sections.length > 0) && (
+            <Link to="/find" className="btn small find-events-btn">
+              Find events
             </Link>
-          ) : (
-            <Link to="/login" state={{ from: "/apply" }} className="btn small">
-              Sign in to run a tournament
+          )}
+          {/* Site owners and Tournament Directors only (a club's directors too). */}
+          {canCreate && (
+            <Link to="/new" className="btn primary small">
+              Create event
             </Link>
           )}
         </span>
@@ -270,8 +270,8 @@ export function TournamentsPage() {
             {!user && " Sign in to see the ones you're registered for."}
           </p>
           <p>
-            <Link to="/find?type=tournaments" className="btn primary">
-              Find a tournament
+            <Link to="/find" className="btn small">
+              Find events
             </Link>
           </p>
         </div>
@@ -288,21 +288,10 @@ export function TournamentsPage() {
       )}
       {list && sections.length > 0 && (
         <p className="muted small">
-          Following a player or bracket adds its tournament here on this device.{" "}
-          <Link className="btn small ghost" to="/find?type=tournaments">
-            Find more tournaments
-          </Link>
+          Following a player or bracket adds its tournament here on this device.
         </p>
       )}
       {user && <MyLeagues />}
-      {user && !canCreate && (
-        <p className="muted small">
-          Want to run a tournament? Apply to be a Tournament Director. It&apos;s free.{" "}
-          <Link className="btn small ghost" to="/apply">
-            Apply
-          </Link>
-        </p>
-      )}
       {!user && list && (
         <p className="muted small">
           Sign in to see the tournaments you're registered for, enter scores, or run your own.{" "}
@@ -421,8 +410,9 @@ export function TournamentFields({ value, onChange }: { value: TournamentInput; 
   );
 }
 
-export function NewTournamentPage() {
-  const { user, siteRole, clubs } = useSession();
+/** A new tournament's details, for someone who may create one (see CreateEventPage). */
+export function NewTournamentForm() {
+  const { siteRole, clubs } = useSession();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const hosts = clubs.filter((c) => c.roles.includes("director"));
@@ -436,71 +426,48 @@ export function NewTournamentPage() {
   const [busy, setBusy] = useState(false);
   const [standard, setStandard] = useState(true);
 
-  if (user === undefined) return <Loading />;
-  if (!user)
-    return (
-      <p className="empty">
-        Sign in to create a tournament.{" "}
-        <Link className="btn small primary" to="/login" state={{ from: "/new" }}>
-          Sign in
-        </Link>
-      </p>
-    );
-
-  if (!siteDirector && hosts.length === 0)
-    return (
-      <p className="empty">
-        Only Tournament Directors can create tournaments. Apply to be one, for a new club or one already here.{" "}
-        <Link className="btn small ghost" to="/apply">
-          Apply
-        </Link>
-      </p>
-    );
   const host = hosts.find((c) => c.slug === pick);
 
   return (
-    <section className="auth">
-      <h1>New tournament</h1>
-      <form
-        className="card form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          const { data } = await api<{ ok: boolean; error?: string; tournament?: TournamentSummary }>("POST", "/api/tournaments", { ...form, club: pick || undefined, standardBrackets: standard });
-          setBusy(false);
-          if (!data.ok || !data.tournament) return setError(data.error ?? "Couldn't create the tournament.");
-          navigate(`/t/${encodeURIComponent(data.tournament.id)}/director`, { replace: true });
-        }}
-      >
-        {(hosts.length > 1 || (hosts.length > 0 && siteDirector)) && (
-          <label>
-            Hosted by
-            <select value={pick || "-"} onChange={(e) => setClub(e.target.value)}>
-              {hosts.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.name}
-                </option>
-              ))}
-              {siteDirector && <option value="-">No club</option>}
-            </select>
-          </label>
-        )}
-        {hosts.length === 1 && !siteDirector && host && (
-          <p className="small">
-            Hosted by <ClubChip club={host} />
-          </p>
-        )}
-        <TournamentFields value={form} onChange={setForm} />
-        <label className="check-row">
-          <input type="checkbox" checked={standard} onChange={(e) => setStandard(e.target.checked)} /> Start with the standard divisions ({STANDARD_BRACKETS.length}: doubles, mixed and singles, 2.5 to 5.0+, open and 50+)
+    <form
+      className="card form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        const { data } = await api<{ ok: boolean; error?: string; tournament?: TournamentSummary }>("POST", "/api/tournaments", { ...form, club: pick || undefined, standardBrackets: standard });
+        setBusy(false);
+        if (!data.ok || !data.tournament) return setError(data.error ?? "Couldn't create the tournament.");
+        navigate(`/t/${encodeURIComponent(data.tournament.id)}/director`, { replace: true });
+      }}
+    >
+      {(hosts.length > 1 || (hosts.length > 0 && siteDirector)) && (
+        <label>
+          Hosted by
+          <select value={pick || "-"} onChange={(e) => setClub(e.target.value)}>
+            {hosts.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {c.name}
+              </option>
+            ))}
+            {siteDirector && <option value="-">No club</option>}
+          </select>
         </label>
-        <p className="muted small">{host ? `${host.name}'s members help run it, with the roles they have in the club.` : "You'll be its Tournament Director."} You can remove the divisions you won't run, or add your own, under Registration.</p>
-        {error && <p className="note error" role="alert">{error}</p>}
-        <button type="submit" className="btn primary" disabled={busy}>
-          {busy ? "Creating…" : "Create tournament"}
-        </button>
-      </form>
-    </section>
+      )}
+      {hosts.length === 1 && !siteDirector && host && (
+        <p className="small">
+          Hosted by <ClubChip club={host} />
+        </p>
+      )}
+      <TournamentFields value={form} onChange={setForm} />
+      <label className="check-row">
+        <input type="checkbox" checked={standard} onChange={(e) => setStandard(e.target.checked)} /> Start with the standard divisions ({STANDARD_BRACKETS.length}: doubles, mixed and singles, 2.5 to 5.0+, open and 50+)
+      </label>
+      <p className="muted small">{host ? `${host.name}'s members help run it, with the roles they have in the club.` : "You'll be its Tournament Director."} You can remove the divisions you won't run, or add your own, under Registration.</p>
+      {error && <p className="note error" role="alert">{error}</p>}
+      <button type="submit" className="btn primary" disabled={busy}>
+        {busy ? "Creating…" : "Create tournament"}
+      </button>
+    </form>
   );
 }
 

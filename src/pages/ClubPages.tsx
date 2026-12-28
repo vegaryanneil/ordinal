@@ -181,7 +181,7 @@ export function ClubPage() {
         </div>
         {runs && (
           <Link to={`/new?club=${encodeURIComponent(club.slug)}`} className="btn primary small club-hero-action">
-            New tournament
+            Create event
           </Link>
         )}
       </div>

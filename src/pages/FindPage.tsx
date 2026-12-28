@@ -283,7 +283,7 @@ function FindLeagues() {
       <div className="find-league-note">
         <p className="muted">Leagues in season, plus your own. To join one, ask its organizer for the invite link.</p>
         {data?.canCreate && (
-          <Link className="btn small" to="/leagues/new">
+          <Link className="btn small" to="/new?type=league">
             New league
           </Link>
         )}

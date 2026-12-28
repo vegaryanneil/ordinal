@@ -483,7 +483,7 @@ const FAQS: Faq[] = [
     q: "How do leagues work?",
     a: (
       <p>
-        Leagues (on Find events, pick Leagues, then New league) set up a weekly season: day and time, first session, number of weeks, courts, rounds per session and a player limit. Each session,
+        Leagues (on My events, choose Create event, then League) set up a weekly season: day and time, first session, number of weeks, courts, rounds per session and a player limit. Each session,
         check in who showed up and Ordinal builds rotating-partner doubles rounds with fair sit-outs. Standings rank by games won, then point difference. Running
         a league is free. You can also charge players a season fee.
       </p>
@@ -538,7 +538,7 @@ const STEPS: { title: string; body: ReactNode }[] = [
     title: "Create the tournament",
     body: (
       <>
-        Choose <strong>New tournament</strong> on the Tournaments page. Pick your club (if you have one), then the name, venue, dates and number of courts. Start with
+        Choose <strong>Create event</strong> on the My events page, then <strong>Tournament</strong>. Pick your club (if you have one), then the name, venue, dates and number of courts. Start with
         the standard divisions if you run the usual skill levels.
       </>
     ),

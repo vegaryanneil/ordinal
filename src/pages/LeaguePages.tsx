@@ -5,7 +5,7 @@ import { formatMoney, SERVICE_FEE_CENTS } from "../shared/api";
 import { LeagueFeeTotals, MyLeagueFee, PlayerFee, type FeeAction } from "../ui/LeagueFees";
 import { MatchupEditor, type Matchup } from "../ui/MatchupEditor";
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "../nav";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "../nav";
 import { api, useSession } from "../session";
 import { canCreateTournaments } from "../shared/permissions";
 import {
@@ -119,14 +119,9 @@ export function MyLeagues() {
   }, [user?.id]);
   return (
     <section className="tournament-section my-leagues" aria-labelledby="my-leagues">
-      <div className="page-head">
-        <h2 id="my-leagues" className="section-title">
-          My leagues {mine && mine.length > 0 && <span className="muted section-count">{mine.length}</span>}
-        </h2>
-        <Link className="btn small" to="/find?type=leagues">
-          Find leagues
-        </Link>
-      </div>
+      <h2 id="my-leagues" className="section-title">
+        My leagues {mine && mine.length > 0 && <span className="muted section-count">{mine.length}</span>}
+      </h2>
       {failed ? (
         <p className="note error" role="alert">
           Couldn&apos;t load your leagues.
@@ -574,55 +569,47 @@ function HowItWorks({ l }: { l: Pick<LeagueSummary, "format"> & { gamesTo?: numb
   );
 }
 
-export function NewLeaguePage() {
-  const { user, siteRole, clubs } = useSession();
+/** A new league's details, for someone who may create one (see CreateEventPage). */
+export function NewLeagueForm() {
+  const { siteRole, clubs } = useSession();
   const navigate = useNavigate();
   const hosts = clubs.filter((c) => c.roles.includes("director"));
   const siteDirector = canCreateTournaments(siteRole);
-  const [club, setClub] = useState(hosts[0]?.slug ?? "");
-  if (user === undefined) return <Loading />;
-  if (!user || (!siteDirector && hosts.length === 0))
-    return (
-      <p className="empty">
-        Only Tournament Directors can create leagues. <Link className="btn small ghost" to="/apply">Apply to be one</Link>
-      </p>
-    );
+  const wanted = useSearchParams()[0].get("club");
+  const [club, setClub] = useState((hosts.find((c) => c.slug === wanted) ?? hosts[0])?.slug ?? "");
   return (
-    <section className="auth">
-      <h1>New league</h1>
-      <LeagueForm
-        initial={{ name: "", venue: "", city: "", state: "", days: [2], time: "", period: "", format: DEFAULT_FORMAT, startsOn: nextTuesday(), weeks: 8, courts: 4, roundsPerNight: 6, gamesTo: 11, maxPlayers: 24, countsForOrs: true, feeCents: 0 }}
-        submitLabel="Create league"
-        busyLabel="Creating…"
-        onSubmit={async (form) => {
-          const { data } = await api<Res<{ id: string }>>("POST", "/api/leagues", { ...form, club: club || undefined });
-          if (!data.ok) return data.error;
-          navigate(`/leagues/${encodeURIComponent(data.id)}`, { replace: true, state: { created: true } });
-          return null;
-        }}
-        before={
-          hosts.length > 0 && (
-            <label>
-              Run by
-              <select value={club} onChange={(e) => setClub(e.target.value)}>
-                {hosts.map((c) => (
-                  <option key={c.slug} value={c.slug}>
-                    {c.name}
-                  </option>
-                ))}
-                {siteDirector && <option value="">No club</option>}
-              </select>
-            </label>
-          )
-        }
-        after={
-          <p className="muted small">
-            Leagues are private. Once it's created, you'll get an invite link to send your players. Each session, you check in who's there and Ordinal builds the rounds:
-            doubles with new partners every round, and sit-outs shared fairly. Players enter their own scores; every game won counts toward the season standings.
-          </p>
-        }
-      />
-    </section>
+    <LeagueForm
+      initial={{ name: "", venue: "", city: "", state: "", days: [2], time: "", period: "", format: DEFAULT_FORMAT, startsOn: nextTuesday(), weeks: 8, courts: 4, roundsPerNight: 6, gamesTo: 11, maxPlayers: 24, countsForOrs: true, feeCents: 0 }}
+      submitLabel="Create league"
+      busyLabel="Creating…"
+      onSubmit={async (form) => {
+        const { data } = await api<Res<{ id: string }>>("POST", "/api/leagues", { ...form, club: club || undefined });
+        if (!data.ok) return data.error;
+        navigate(`/leagues/${encodeURIComponent(data.id)}`, { replace: true, state: { created: true } });
+        return null;
+      }}
+      before={
+        hosts.length > 0 && (
+          <label>
+            Run by
+            <select value={club} onChange={(e) => setClub(e.target.value)}>
+              {hosts.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.name}
+                </option>
+              ))}
+              {siteDirector && <option value="">No club</option>}
+            </select>
+          </label>
+        )
+      }
+      after={
+        <p className="muted small">
+          Leagues are private. Once it's created, you'll get an invite link to send your players. Each session, you check in who's there and Ordinal builds the rounds:
+          doubles with new partners every round, and sit-outs shared fairly. Players enter their own scores; every game won counts toward the season standings.
+        </p>
+      }
+    />
   );
 }
 

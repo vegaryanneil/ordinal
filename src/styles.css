@@ -258,6 +258,11 @@ h3 {
   font-weight: 600;
 }
 /* Up to five links: they need this much room to stay on one row. */
+@media (min-width: 921px) {
+  .page-head .find-events-btn {
+    display: none; /* it's in the header */
+  }
+}
 @media (max-width: 920px) {
   .site-links {
     display: none;
@@ -289,6 +294,39 @@ h3 {
 .auth {
   max-width: 440px;
   margin: 0 auto;
+}
+.create-event h2 {
+  margin: 0 0 10px;
+}
+.event-types {
+  border: 0;
+  margin: 0 0 22px;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+.event-types legend {
+  padding: 0 0 8px;
+  font-weight: 600;
+}
+.event-type {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.event-type.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.event-type > span {
+  display: grid;
+  gap: 2px;
 }
 .auth h1 {
   margin: 8px 0 14px;

@@ -1,6 +1,7 @@
 import { Loading } from "./ui/Loading";
 import { PromoPage } from "./pages/PromoPage";
-import { LeagueJoinPage, LeaguePage, NewLeaguePage } from "./pages/LeaguePages";
+import { CreateEventPage, NewLeagueRedirect } from "./pages/CreateEventPage";
+import { LeagueJoinPage, LeaguePage } from "./pages/LeaguePages";
 import { LegalLinks, PrivacyPage, PrizeRulesPage, TermsPage, TextTermsPage } from "./pages/LegalPages";
 import { cityState } from "./shared/address";
 import { pickRating } from "./ui/Ratings";
@@ -15,7 +16,7 @@ import { useAddressTitle, useTitle, useTitleWithin } from "./title";
 // Directors only, so it loads as its own file rather than in everyone's app bundle.
 const DirectorGuidePage = lazy(() => import("./pages/DirectorGuidePage").then((m) => ({ default: m.DirectorGuidePage })));
 import { LogoMark, Wordmark } from "./ui/Logo";
-import { NewTournamentPage, SiteAccountPage, TournamentsPage } from "./pages/TournamentsPage";
+import { SiteAccountPage, TournamentsPage } from "./pages/TournamentsPage";
 import { TournamentSettingsPage } from "./pages/TournamentSettingsPage";
 import { AdminPage } from "./pages/AdminPage";
 import { ApplyPage } from "./pages/ApplyPage";
@@ -515,7 +516,7 @@ function Home() {
 function HostRedirect() {
   const { user, canCreate } = useSession();
   if (user === undefined) return <Loading />;
-  return <Navigate to={canCreate ? "/new" : "/apply"} replace />;
+  return <Navigate to={canCreate ? "/new?type=tournament" : "/apply"} replace />;
 }
 
 /** Links from before there were several tournaments point at the demo. */
@@ -565,13 +566,13 @@ const router = createBrowserRouter([
               { path: "/players", element: <FindPlayersPage /> },
               // Leagues used to have their own page.
               { path: "/leagues", element: <Navigate to="/find?type=leagues" replace /> },
-              { path: "/leagues/new", element: <NewLeaguePage /> },
+              { path: "/leagues/new", element: <NewLeagueRedirect /> },
               { path: "/leagues/join/:code", element: <LeagueJoinPage /> },
               { path: "/leagues/:id", element: <LeaguePage /> },
               { path: "/u/:id", element: <ProfilePage /> },
               { path: "/ratings", element: <OrsPage /> },
               { path: "/ratings/simulator", element: <OrsSimulatorPage /> },
-              { path: "/new", element: <NewTournamentPage /> },
+              { path: "/new", element: <CreateEventPage /> },
               { path: "/account", element: <SiteAccountPage /> },
               {
                 path: "/guide",
