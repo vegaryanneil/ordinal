@@ -39,7 +39,7 @@ const FAQS: Faq[] = [
     q: "I started with the 60 standard divisions. How do I get rid of the ones I won't run?",
     a: (
       <p>
-        Director › Registration &amp; payments › Brackets: tick the ones you won&apos;t run and choose <strong>Remove brackets</strong>. Any with teams signed up stay
+        Director › Registration &amp; payments › Brackets: check the ones you won&apos;t run and choose <strong>Remove brackets</strong>. Check a rating, like 3.0, to pick its whole column. Any with teams signed up stay
         until those teams withdraw. <strong>Add division</strong> creates your own (for example, an open division or a custom skill range), and you can bring the
         standard set back later.
       </p>
@@ -61,7 +61,8 @@ const FAQS: Faq[] = [
     a: (
       <p>
         Director › Flyer and sponsors. One flyer (JPEG, PNG, WebP or PDF, up to 5 MB) and up to 30 sponsors with a logo, a link and a short thank-you line. Players
-        see them on the tournament&apos;s home and registration pages.
+        see them on the tournament&apos;s home and registration pages. For a league, open it and choose Flyer and sponsors; players see them on the league&apos;s page and
+        its invite page.
       </p>
     ),
   },

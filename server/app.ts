@@ -66,6 +66,7 @@ import { placeProblem } from "../src/shared/address";
 import { decidePhoto, dismissRejected, photoFor, photosToReview, photosWaiting, removePhotos, reportPhoto, uploadPhoto } from "./photos";
 import { MAX_PHOTO_BYTES } from "../src/shared/photos";
 import { mountLeagues } from "./leagues";
+import { mountLeagueMedia } from "./leagueMedia";
 import { mountRegistration, mountStripeWebhook, sendReceipt } from "./registrationRoutes";
 import { sendOffers } from "./waitlistOffers";
 import { discoverEvents, listClubs, setFollowClub } from "./discovery";
@@ -420,7 +421,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   // cross-site without a CORS preflight), and if the browser sends an Origin
   // it must be this site. File uploads are sent as the file's own type, which
   // forms can't send cross-site either.
-  const UPLOAD_PATH = /^\/api\/tournaments\/[^/]+\/(flyer|logos)$|^\/api\/profiles\/me\/photo$/;
+  const UPLOAD_PATH = /^\/api\/tournaments\/[^/]+\/(flyer|logos)$|^\/api\/leagues\/[^/]+\/(flyer|logos)$|^\/api\/profiles\/me\/photo$/;
   const UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf", "application/octet-stream"];
   app.use((req, res, next) => {
     if (req.method === "GET" || req.method === "HEAD") return next();
@@ -1224,6 +1225,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
 
   mountMedia(app, db, hub, { uploadsPerUser: opts.limits?.uploadsPerUser });
   mountLeagues(app, db, { fail, mail, publicUrl: opts.publicUrl, onChange: () => ratings.schedule(), payments, platformFeeCents: feeCents, receipt: (orderId, base) => sendReceipt(db, mail, orderId, base) });
+  mountLeagueMedia(app, db, { fail, uploadsPerUser: opts.limits?.uploadsPerUser });
   ratings.schedule(); // league games, now that their tables are ready
   mountRegistration(app, db, hub, payments, { publicUrl: opts.publicUrl, push, mail, sms, platformFeeCents: feeCents, partnerEmailsPerUser: opts.limits?.partnerEmailsPerUser });
 

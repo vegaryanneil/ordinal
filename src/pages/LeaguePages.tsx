@@ -32,7 +32,10 @@ import {
   type LeagueSummary,
   type NewLeagueInput,
 } from "../shared/league";
+import { isImage, leagueFileUrl } from "../shared/media";
 import { byName, sortIds } from "../shared/names";
+import { FlyerCard, SponsorsSection } from "../ui/promo";
+import { SpotsLeft } from "../ui/SpotsLeft";
 import { PersonLink, PersonLinks, profilePath } from "../ui/PlayerLink";
 import { US_STATES } from "../shared/address";
 import {
@@ -64,9 +67,11 @@ type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const where = (l: Pick<LeagueSummary, "venue" | "city" | "state">) => [l.venue, [l.city, l.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
 
 export function LeagueCard({ l }: { l: LeagueSummary }) {
+  const image = l.flyer && isImage(l.flyer.mime) ? leagueFileUrl(l.flyer.id) : null;
   return (
     <li>
-      <Link to={`/leagues/${encodeURIComponent(l.id)}`} className="card league-card">
+      <Link to={`/leagues/${encodeURIComponent(l.id)}`} className={`card league-card ${image ? "has-flyer" : ""}`}>
+        {image && <img className="league-card-flyer" src={image} alt="" loading="lazy" />}
         <strong>{l.name}</strong>
         <span className="muted small">{[FORMATS[l.format.kind].name, l.schedule, where(l)].filter(Boolean).join(" · ")}</span>
         <span className="small">
@@ -643,11 +648,13 @@ export function LeagueJoinPage() {
   if (!inv) return <Loading label="Opening your invite…" />;
   const open = `/leagues/${encodeURIComponent(inv.id)}`;
   const full = inv.players >= inv.maxPlayers;
+  const fileOf = (f: string) => leagueFileUrl(f, code);
   return (
     <section className="auth">
       <div className="card league-invite">
         <p className="lp-eyebrow">League invite</p>
         <h1>{inv.name}</h1>
+        {inv.flyer && <FlyerCard flyer={inv.flyer} event={inv.name} url={fileOf} compact />}
         <dl className="league-facts">
           {inv.schedule && (
             <div>
@@ -678,6 +685,7 @@ export function LeagueJoinPage() {
             <dt>Players</dt>
             <dd>
               {inv.players} of {inv.maxPlayers} spots taken
+              {inv.status === "open" && inv.nextNight && !full && inv.maxPlayers - inv.players <= 3 && <> <SpotsLeft left={inv.maxPlayers - inv.players} of={inv.maxPlayers} /></>}
             </dd>
           </div>
           <div>
@@ -726,10 +734,11 @@ export function LeagueJoinPage() {
                 navigate(open, { replace: true, state: { justJoined: true } });
               }}
             >
-              {busy ? "Joining…" : `Join ${inv.name}`}
+              {busy ? "Joining…" : "Join the league now"}
             </button>
           </>
         )}
+        <SponsorsSection sponsors={inv.sponsors} url={fileOf} />
       </div>
     </section>
   );
@@ -795,6 +804,9 @@ export function LeaguePage() {
     );
   if (!l) return <Loading />;
   const next = l.nights.find((n) => n.status === "live") ?? l.nights.find((n) => n.status === "planned");
+  // Once play starts, sessions and scores matter more than the flyer: it moves below them.
+  const underway = l.nights.some((n) => n.status !== "planned");
+  const flyer = !editing && l.flyer && <FlyerCard flyer={l.flyer} event={l.name} url={leagueFileUrl} compact />;
 
   return (
     <section>
@@ -849,6 +861,11 @@ export function LeaguePage() {
               Edit league
             </button>
           )}
+          {l.canManage && !editing && (
+            <Link className="btn" to={`/leagues/${encodeURIComponent(l.id)}/promo`}>
+              Flyer and sponsors
+            </Link>
+          )}
           {l.joined && (
             <button
               type="button"
@@ -893,6 +910,8 @@ export function LeaguePage() {
         />
       )}
 
+      {!underway && flyer}
+
       {!editing && <HowItWorks l={l} />}
 
       {l.canManage && !editing && <InviteCard l={l} base={base} onChange={load} highlight={!!arrived.created} />}
@@ -916,6 +935,9 @@ export function LeaguePage() {
       {tab === "nights" && <Nights l={l} me={user?.id} call={call} />}
       {tab === "standings" && <Standings l={l} me={user?.id} />}
       {tab === "players" && <Players l={l} call={call} feeAction={feeAction} />}
+
+      {underway && flyer}
+      <SponsorsSection sponsors={l.sponsors} url={leagueFileUrl} />
     </section>
   );
 }

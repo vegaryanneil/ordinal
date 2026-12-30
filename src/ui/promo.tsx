@@ -1,14 +1,17 @@
-import { fileUrl, formatBytes, isImage, type Sponsor, type TournamentFlyer } from "../shared/media";
+import { fileUrl, formatBytes, isImage, type Flyer, type Sponsor } from "../shared/media";
 
-// What players see of a tournament's flyer and sponsors.
+// What players see of a tournament's or league's flyer and sponsors. `url` says where
+// the files are: a tournament's by default, or a league's private ones.
 
-export function FlyerCard({ flyer, tournament, compact = false }: { flyer: TournamentFlyer; tournament: string; compact?: boolean }) {
-  const url = fileUrl(flyer.id);
+type FileUrl = (id: string) => string;
+
+export function FlyerCard({ flyer, event, compact = false, url: urlOf = fileUrl }: { flyer: Flyer; event: string; compact?: boolean; url?: FileUrl }) {
+  const url = urlOf(flyer.id);
   if (isImage(flyer.mime))
     return (
       <figure className={`card flyer ${compact ? "flyer-compact" : ""}`}>
-        <a href={url} target="_blank" rel="noopener" aria-label={`Open the flyer for ${tournament} full size (opens in a new tab)`}>
-          <img src={url} alt={`Flyer for ${tournament}`} loading="lazy" />
+        <a href={url} target="_blank" rel="noopener" aria-label={`Open the flyer for ${event} full size (opens in a new tab)`}>
+          <img src={url} alt={`Flyer for ${event}`} loading="lazy" />
         </a>
         <figcaption className="muted small">
           <a href={url} target="_blank" rel="noopener">
@@ -27,7 +30,7 @@ export function FlyerCard({ flyer, tournament, compact = false }: { flyer: Tourn
         PDF
       </span>
       <div>
-        <strong>Tournament flyer</strong>
+        <strong>Flyer</strong>
         <span className="muted small"> · PDF, {formatBytes(flyer.size)}</span>
         <p className="row gap flyer-actions">
           <a className="btn small primary" href={url} target="_blank" rel="noopener">
@@ -42,8 +45,8 @@ export function FlyerCard({ flyer, tournament, compact = false }: { flyer: Tourn
   );
 }
 
-function SponsorTile({ s }: { s: Sponsor }) {
-  const face = s.logo ? <img src={fileUrl(s.logo)} alt={s.name} loading="lazy" /> : <span className="sponsor-name">{s.name}</span>;
+function SponsorTile({ s, url }: { s: Sponsor; url: FileUrl }) {
+  const face = s.logo ? <img src={url(s.logo)} alt={s.name} loading="lazy" /> : <span className="sponsor-name">{s.name}</span>;
   return (
     <li className="sponsor">
       {s.url ? (
@@ -59,14 +62,14 @@ function SponsorTile({ s }: { s: Sponsor }) {
   );
 }
 
-export function SponsorsSection({ sponsors }: { sponsors: Sponsor[] | undefined }) {
+export function SponsorsSection({ sponsors, url = fileUrl }: { sponsors: Sponsor[] | undefined; url?: FileUrl }) {
   if (!sponsors?.length) return null;
   return (
     <section className="sponsors" aria-labelledby="sponsors-title">
       <h2 id="sponsors-title">Thanks to our sponsors</h2>
       <ul className="sponsor-grid">
         {sponsors.map((s) => (
-          <SponsorTile key={s.id} s={s} />
+          <SponsorTile key={s.id} s={s} url={url} />
         ))}
       </ul>
     </section>

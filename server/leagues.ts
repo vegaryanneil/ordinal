@@ -43,6 +43,7 @@ import {
   type NewLeagueInput,
   type NightStatus,
 } from "../src/shared/league";
+import type { Flyer, Sponsor } from "../src/shared/media";
 import { withFirstChoice } from "../src/shared/firstChoice";
 import { byName, shortNames, sortIds } from "../src/shared/names";
 import { canCreateInSomeClub, clubForNewTournament, clubRolesOf } from "./clubs";
@@ -79,7 +80,7 @@ import type { PaymentProvider } from "./payments";
 
 export const MAX_LEAGUES_PER_USER = 20;
 
-interface LeagueRow {
+export interface LeagueRow {
   id: string;
   name: string;
   venue: string;
@@ -105,6 +106,8 @@ interface LeagueRow {
   squads_json: string;
   counts_for_ors: number;
   fee_cents: number;
+  flyer_json: string;
+  sponsors_json: string;
 }
 
 interface NightRow {
@@ -166,6 +169,22 @@ export function migrateLeagues(db: DB) {
   if (!cols.includes("squads_json")) db.exec("ALTER TABLE leagues ADD COLUMN squads_json TEXT NOT NULL DEFAULT '[]'");
   // League games count toward ORS unless an organizer turns it off.
   if (!cols.includes("counts_for_ors")) db.exec("ALTER TABLE leagues ADD COLUMN counts_for_ors INTEGER NOT NULL DEFAULT 1");
+  // The flyer and sponsors; their files are in league_uploads (server/leagueMedia.ts).
+  if (!cols.includes("flyer_json")) {
+    db.exec("ALTER TABLE leagues ADD COLUMN flyer_json TEXT NOT NULL DEFAULT ''");
+    db.exec("ALTER TABLE leagues ADD COLUMN sponsors_json TEXT NOT NULL DEFAULT '[]'");
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS league_uploads (
+      id TEXT PRIMARY KEY,
+      league_id TEXT NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,                            -- flyer | logo
+      mime TEXT NOT NULL,
+      bytes BLOB NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS league_uploads_league ON league_uploads(league_id, kind);
+  `);
   // Season fee per player (0 = free), and players the organizer lets in free.
   if (!cols.includes("fee_cents")) {
     db.exec("ALTER TABLE leagues ADD COLUMN fee_cents INTEGER NOT NULL DEFAULT 0");
@@ -198,7 +217,7 @@ const newCode = () => randomBytes(12).toString("base64url");
 
 // ---- Reading -----------------------------------------------------------------
 
-function league(db: DB, id: string): LeagueRow {
+export function league(db: DB, id: string): LeagueRow {
   const l = db.prepare("SELECT * FROM leagues WHERE id = ?").get(id) as LeagueRow | undefined;
   if (!l) throw new HttpError(404, "League not found.");
   return l;
@@ -224,11 +243,11 @@ export function canManage(db: DB, l: LeagueRow, userId: string | undefined): boo
   return clubRolesOf(db, l.club_id, userId).includes("director");
 }
 
-function mustManage(db: DB, l: LeagueRow, user: PublicUser | null | undefined) {
+export function mustManage(db: DB, l: LeagueRow, user: PublicUser | null | undefined) {
   if (!canManage(db, l, user?.id)) throw new HttpError(403, "Only the league's organizers can do that.");
 }
 
-const isMember = (db: DB, leagueId: string, userId: string | undefined) =>
+export const isMember = (db: DB, leagueId: string, userId: string | undefined) =>
   !!userId && !!db.prepare("SELECT 1 FROM league_players WHERE league_id = ? AND user_id = ?").get(leagueId, userId);
 
 /** A league's players and organizers can open it. Anyone else gets the same answer as for a league that doesn't exist. */
@@ -241,6 +260,9 @@ function byCode(db: DB, code: string): LeagueRow {
   if (!l) throw new HttpError(404, "This invite link doesn't work. It may have been replaced; ask the organizer for a new one.");
   return l;
 }
+
+export const flyerOf = (l: Pick<LeagueRow, "flyer_json">): Flyer | null => (l.flyer_json ? (JSON.parse(l.flyer_json) as Flyer) : null);
+export const sponsorsOf = (l: Pick<LeagueRow, "sponsors_json">): Sponsor[] => JSON.parse(l.sponsors_json || "[]") as Sponsor[];
 
 function summary(db: DB, l: LeagueRow, userId: string | undefined, today: string): LeagueSummary {
   const players = (db.prepare("SELECT COUNT(*) AS n FROM league_players WHERE league_id = ?").get(l.id) as { n: number }).n;
@@ -267,6 +289,7 @@ function summary(db: DB, l: LeagueRow, userId: string | undefined, today: string
     joined: isMember(db, l.id, userId),
     countsForOrs: !!l.counts_for_ors,
     feeCents: l.fee_cents,
+    flyer: flyerOf(l),
   };
 }
 
@@ -332,6 +355,8 @@ export function invitePreview(db: DB, code: string, user: PublicUser | null | un
     feeCents: l.fee_cents,
     serviceFeeCents: feeView(db, l, user?.id, provider, todayFor(l, now), platformFeeCents).serviceFeeCents,
     canManage: canManage(db, l, user?.id),
+    flyer: s.flyer,
+    sponsors: sponsorsOf(l),
   };
 }
 
@@ -364,6 +389,7 @@ export function leagueDetail(db: DB, id: string, user: PublicUser | null | undef
   return {
     ...summary(db, l, user?.id, todayFor(l, now)),
     inviteCode: canManage(db, l, user?.id) ? l.invite_code : null,
+    sponsors: sponsorsOf(l),
     teams,
     squads,
     ladder,

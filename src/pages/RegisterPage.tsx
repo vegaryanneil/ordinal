@@ -2,6 +2,7 @@ import { Loading } from "../ui/Loading";
 import { PrizeLine } from "../ui/Prize";
 import { LEGAL_PATHS } from "../shared/legal";
 import { FlyerCard, SponsorsSection } from "../ui/promo";
+import { SpotsLeft } from "../ui/SpotsLeft";
 import { eventGroupOf, STANDARD_EVENTS } from "../shared/standardBrackets";
 import { NameList } from "../ui/Ratings";
 import { PersonLink } from "../ui/PlayerLink";
@@ -143,7 +144,7 @@ export function RegisterPage() {
         Registering means you agree to the director&apos;s event rules and our <Link to={LEGAL_PATHS.terms}>Terms of Service</Link>.
       </p>
 
-      {state.flyer && <FlyerCard flyer={state.flyer} tournament={state.name} compact />}
+      {state.flyer && <FlyerCard flyer={state.flyer} event={state.name} compact />}
 
       {paidOrder && <p className="card note">Confirming your payment…</p>}
 
@@ -177,7 +178,7 @@ export function RegisterPage() {
                 <p className="note">Online payment isn't available. Pay the director at check-in.</p>
               ) : (
                 <button type="button" className="btn primary" disabled={paying} onClick={pay}>
-                  {paying ? "Opening checkout…" : `Pay ${formatMoney(mine.owedCents + mine.serviceFeeCents, mine.currency)}`}
+                  {paying ? "Opening checkout…" : `Pay ${formatMoney(mine.owedCents + mine.serviceFeeCents, mine.currency)} now`}
                 </button>
               )}
               {overview.payments === "test" && <p className="muted small">Test mode: no real money is taken.</p>}
@@ -219,7 +220,7 @@ export function RegisterPage() {
 
       {!me.user && settings.open && (
         <div className="card note">
-          <p>Sign in or create an account to register.</p>
+          <p>Registration is open now. Sign in or create an account to save your spot.</p>
           <div className="row wrap">
             <Link className="btn small primary" to="/login" state={{ from: location.pathname }}>
               Sign in
@@ -394,7 +395,7 @@ function MyEntryRow({ entry: e, now, onChange }: { entry: MyEntry; now: number; 
       {e.offerExpiresAt && (
         <div className="row">
           <button type="button" className="btn small primary" onClick={claim}>
-            Claim spot
+            Claim my spot now
           </button>
           <button type="button" className="btn small ghost" onClick={pass}>
             Pass
@@ -554,7 +555,7 @@ function DivisionCard({
           </>
         ) : (
           <>
-            {d.spotsLeft} of {d.maxTeams} spots left
+            <SpotsLeft left={d.spotsLeft} of={d.maxTeams} />
           </>
         )}
       </p>
@@ -588,7 +589,7 @@ function DivisionCard({
       {canRegister && d.status === "open" && !problem && heads && !open && <p className="note heads-up small">{heads}</p>}
       {canRegister && d.status === "open" && !open && !problem && (
         <button type="button" className="btn primary" onClick={() => setOpen(true)}>
-          {full ? "Join waitlist" : "Register"}
+          {full ? "Join the waitlist now" : "Register now"}
         </button>
       )}
       {open && !inviteUrl && (
@@ -622,7 +623,7 @@ function DivisionCard({
           {full && <p className="note">This division is full. You'll join the waitlist and won't be charged unless a spot opens.</p>}
           <div className="row">
             <button type="submit" className="btn primary" disabled={busy || (!!heads && !understood)}>
-              {busy ? "Registering…" : full ? "Join waitlist" : "Register"}
+              {busy ? "Registering…" : full ? "Join the waitlist now" : "Save my spot"}
             </button>
             <button type="button" className="btn ghost" onClick={() => setOpen(false)}>
               Cancel

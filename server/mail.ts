@@ -225,7 +225,7 @@ export const emails = {
         `It's held for you for ${o.window}. Claim it before then, or it goes to the next team on the waitlist.`,
         "Once you claim it, each player pays their share to lock it in.",
       ],
-      button: { label: "Claim your spot", url: o.url },
+      button: { label: "Claim your spot now", url: o.url },
       footer: "You got this because your team joined the waitlist. If you no longer want the spot, open the link and pass so the next team can have it.",
     }),
 
@@ -239,7 +239,7 @@ export const emails = {
         ...(n.divisions.length ? [`Divisions: ${n.divisions.join(", ")}.`] : []),
         "Spots go in the order players sign up.",
       ],
-      button: { label: "See divisions and register", url: n.url },
+      button: { label: "Register now", url: n.url },
       footer: `You got this because you follow ${n.club} on Ordinal. To stop, unfollow the club: ${n.clubUrl}`,
     }),
 

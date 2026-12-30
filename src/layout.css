@@ -306,6 +306,29 @@ a.event-row:hover {
 .content a.league-card:hover {
   border-color: var(--text);
 }
+/* A flyer sits beside the details, so cards with and without one still line up */
+.content .league-card.has-flyer {
+  position: relative;
+  min-height: 148px;
+  padding-right: 116px;
+}
+.league-card-flyer {
+  position: absolute;
+  top: 20px;
+  right: 0;
+  width: 96px;
+  height: auto;
+  max-height: 128px;
+  border-radius: 10px;
+  object-fit: contain;
+  object-position: top right;
+}
+.league-invite .flyer {
+  margin: 20px 0 24px;
+}
+.promo-flyer-preview .flyer {
+  margin-top: 0;
+}
 
 /* Divisions inside a tournament card */
 .find-divs {

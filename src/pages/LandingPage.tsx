@@ -134,7 +134,7 @@ function OpenTournaments({ onLoaded }: { onLoaded: () => void }) {
   return (
     <section className="lp-section" aria-labelledby="lp-open">
       <div className="lp-section-head">
-        <h2 id="lp-open">Open for registration</h2>
+        <h2 id="lp-open">Open now. Save your spot.</h2>
         <SiteLink className="btn small ghost" to={FIND}>
           See every tournament
         </SiteLink>
@@ -149,7 +149,7 @@ function OpenTournaments({ onLoaded }: { onLoaded: () => void }) {
                 {t.brackets ? `${t.brackets} bracket${t.brackets === 1 ? "" : "s"}` : "Divisions open"} · {t.players} signed up
               </span>
               <span className="lp-open-go">
-                Register <span aria-hidden>→</span>
+                Register now <span aria-hidden>→</span>
               </span>
             </SiteLink>
           </li>
@@ -327,15 +327,15 @@ export function LandingPage() {
                   {/* Guests get the application first; "Host a tournament" would open the same page for them. */}
                   {!canCreate && (
                     <SiteLink to={APPLY} className="btn primary lp-cta">
-                      Be a tournament director
+                      Apply now to be a director
                     </SiteLink>
                   )}
                   <SiteLink key={canCreate ? "main" : "second"} to={`${FIND}?type=tournaments`} className={`btn lp-cta${canCreate ? " primary" : ""}`}>
-                    Find a tournament
+                    Find a tournament now
                   </SiteLink>
                   {canCreate && (
                     <SiteLink to={HOST} className="btn lp-cta">
-                      Host a tournament
+                      Host a tournament now
                     </SiteLink>
                   )}
                 </div>
@@ -375,7 +375,7 @@ export function LandingPage() {
               ))}
             </ul>
             <SiteLink to={`${FIND}?type=tournaments`} className="btn primary">
-              Find your next tournament
+              Find your next tournament now
             </SiteLink>
           </section>
 
@@ -414,7 +414,7 @@ export function LandingPage() {
             </ol>
             <div className="lp-ctas">
               <SiteLink to={canCreate ? HOST : APPLY} className="btn primary">
-                {canCreate ? "Host a tournament" : "Be a tournament director"}
+                {canCreate ? "Host a tournament now" : "Apply now to be a director"}
               </SiteLink>
               <SiteLink to={DEMO} className="btn">
                 Try the demo
@@ -448,7 +448,7 @@ export function LandingPage() {
             <h2 id="lp-final">Your players are ready. Let&apos;s run a great one.</h2>
             <div className="lp-ctas">
               <SiteLink to={canCreate ? HOST : APPLY} className="btn primary lp-cta">
-                {canCreate ? "Host a tournament" : "Be a tournament director"}
+                {canCreate ? "Host a tournament now" : "Apply now to be a director"}
               </SiteLink>
               <SiteLink to={APP} className="btn lp-cta">
                 Open the app

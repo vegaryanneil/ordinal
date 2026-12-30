@@ -1,7 +1,8 @@
-// A tournament's flyer and its sponsors. The files live on the server (see
-// server/media.ts); the tournament state only keeps what's needed to show them.
+// A tournament's or league's flyer and its sponsors. The files live on the server
+// (see server/media.ts and server/leagueMedia.ts); the event itself only keeps
+// what's needed to show them.
 
-export interface TournamentFlyer {
+export interface Flyer {
   /** Served at /api/files/:id. */
   id: string;
   mime: FlyerMime;
@@ -9,6 +10,7 @@ export interface TournamentFlyer {
   name: string;
   size: number;
 }
+export type TournamentFlyer = Flyer;
 
 export interface Sponsor {
   id: string;
@@ -32,6 +34,8 @@ export const MAX_SPONSORS = 30;
 export const SPONSOR_LIMITS = { name: 60, url: 200, message: 120 } as const;
 
 export const fileUrl = (id: string) => `/api/files/${encodeURIComponent(id)}`;
+/** A league's file. Leagues are private, so someone who hasn't joined yet needs their invite code to see it. */
+export const leagueFileUrl = (id: string, invite?: string) => `/api/league-files/${encodeURIComponent(id)}${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`;
 export const isImage = (mime: string) => (IMAGE_MIMES as readonly string[]).includes(mime);
 
 export function formatBytes(n: number): string {

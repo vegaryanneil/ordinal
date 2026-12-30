@@ -4865,7 +4865,7 @@ a.sponsor-face:hover {
   margin-top: 14px;
 }
 .bracket-grid-caption {
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   margin-bottom: 6px;
 }
@@ -4914,6 +4914,43 @@ a.sponsor-face:hover {
 .bg-check input {
   width: 20px;
   height: 20px;
+}
+/* A rating or event name with the checkbox for its whole column or row; the whole cell is clickable. */
+.bracket-grid thead th:has(.bg-group),
+.bracket-grid tbody th:has(.bg-group) {
+  padding: 0;
+}
+.bg-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+th > .bg-group {
+  display: flex;
+}
+thead th > .bg-group {
+  justify-content: center;
+}
+.bg-group input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.bg-group.disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+@media (hover: hover) and (pointer: fine) {
+  .bg-group:not(.disabled):hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 .bg-note {
   font-size: 0.72rem;

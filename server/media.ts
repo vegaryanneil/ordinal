@@ -23,11 +23,11 @@ import { audit, HttpError, mutateTournament, requirePerm, type Applied } from ".
 // type the browser claims, and only JPEG, PNG, WebP and PDF are accepted (no
 // SVG, which can carry scripts).
 
-const newId = () => randomBytes(12).toString("base64url");
+export const newId = () => randomBytes(12).toString("base64url");
 /** Logos uploaded but not yet saved to a sponsor are kept this long, then cleared. */
-const UNSAVED_LOGO_MS = 60 * 60_000;
-/** Logos a tournament may hold at once, saved or still being added. */
-const MAX_LOGOS = MAX_SPONSORS + 10;
+export const UNSAVED_LOGO_MS = 60 * 60_000;
+/** Logos a tournament or league may hold at once, saved or still being added. */
+export const MAX_LOGOS = MAX_SPONSORS + 10;
 
 const EXT: Record<FlyerMime, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
 
@@ -42,7 +42,7 @@ export function cleanFileName(raw: unknown, mime: FlyerMime): string {
   return `${base || "flyer"}.${EXT[mime]}`;
 }
 
-function checkFile(bytes: Buffer, allowed: readonly string[], max: number, what: string): FlyerMime {
+export function checkFile(bytes: Buffer, allowed: readonly string[], max: number, what: string): FlyerMime {
   if (!bytes.length) throw new HttpError(400, "Choose a file to upload.");
   if (bytes.length > max) throw new HttpError(413, `That ${what} is too big. Keep it under ${Math.round(max / 1024 / 1024)} MB.`);
   const mime = sniffMime(bytes);
@@ -114,11 +114,10 @@ function loadSponsors(db: DB, tid: string): Sponsor[] | undefined {
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
 
-/** Checks a whole sponsor list from the director's editor. */
-export function checkSponsors(db: DB, tid: string, raw: unknown): Sponsor[] {
+/** Checks a whole sponsor list from the editor. `logoOk` says whether an uploaded logo belongs to this tournament or league. */
+export function checkSponsors(raw: unknown, logoOk: (id: string) => boolean): Sponsor[] {
   if (!Array.isArray(raw)) throw new HttpError(400, "Send the list of sponsors.");
   if (raw.length > MAX_SPONSORS) throw new HttpError(400, `Up to ${MAX_SPONSORS} sponsors.`);
-  const logoOk = db.prepare("SELECT 1 FROM uploads WHERE id = ? AND tournament_id = ? AND kind = 'logo'");
   const ids = new Set<string>();
   return raw.map((r: Record<string, unknown>) => {
     const name = text(r?.name);
@@ -140,7 +139,7 @@ export function checkSponsors(db: DB, tid: string, raw: unknown): Sponsor[] {
       if (url.length > SPONSOR_LIMITS.url) throw new HttpError(400, "That web address is too long.");
     }
     const logo = typeof r.logo === "string" && r.logo ? r.logo : null;
-    if (logo && !logoOk.get(logo, tid)) throw new HttpError(400, "That logo has expired. Upload it again.");
+    if (logo && !logoOk(logo)) throw new HttpError(400, "That logo has expired. Upload it again.");
     let id = typeof r.id === "string" && /^[\w-]{1,40}$/.test(r.id) ? r.id : newId();
     if (ids.has(id)) id = newId();
     ids.add(id);
@@ -149,7 +148,8 @@ export function checkSponsors(db: DB, tid: string, raw: unknown): Sponsor[] {
 }
 
 export function setSponsors(db: DB, tid: string, raw: unknown, now = Date.now()): Applied {
-  const sponsors = checkSponsors(db, tid, raw);
+  const mine = db.prepare("SELECT 1 FROM uploads WHERE id = ? AND tournament_id = ? AND kind = 'logo'");
+  const sponsors = checkSponsors(raw, (id) => !!mine.get(id, tid));
   const before = new Set((loadSponsors(db, tid) ?? []).map((s) => s.logo).filter(Boolean));
   const out = mutateTournament(db, tid, (s) => {
     const { sponsors: _old, ...rest } = s;
@@ -249,17 +249,22 @@ export function mountMedia(app: Express, db: DB, hub: Hub, opts: { uploadsPerUse
   app.get("/api/files/:id", (req, res) => {
     const f = getFile(db, String(req.params.id));
     if (!f) return res.status(404).json({ ok: false, error: "File not found." });
-    res.setHeader("Content-Type", f.mime);
-    res.setHeader("Content-Length", String(f.bytes.byteLength));
-    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-    // Opened on its own, a file runs no scripts. An image can be sandboxed too; a PDF
-    // can't (browsers won't show it), and needs object-src so the built-in viewer loads.
-    if (isImage(f.mime)) res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
-    else {
-      res.setHeader("Content-Security-Policy", "default-src 'none'; object-src 'self'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'");
-      res.setHeader("Content-Disposition", "inline");
-    }
-    res.end(Buffer.from(f.bytes));
+    sendFile(res, f, "public, max-age=31536000, immutable");
   });
+}
+
+/** Sends an uploaded file so that it can't run scripts. */
+export function sendFile(res: Response, f: { mime: string; bytes: Uint8Array }, cache: string) {
+  res.setHeader("Content-Type", f.mime);
+  res.setHeader("Content-Length", String(f.bytes.byteLength));
+  res.setHeader("Cache-Control", cache);
+  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  // Opened on its own, a file runs no scripts. An image can be sandboxed too; a PDF
+  // can't (browsers won't show it), and needs object-src so the built-in viewer loads.
+  if (isImage(f.mime)) res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+  else {
+    res.setHeader("Content-Security-Policy", "default-src 'none'; object-src 'self'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'");
+    res.setHeader("Content-Disposition", "inline");
+  }
+  res.end(Buffer.from(f.bytes));
 }

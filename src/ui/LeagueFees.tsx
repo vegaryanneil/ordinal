@@ -73,7 +73,7 @@ export function MyLeagueFee({ l, base, reload }: { l: LeagueDetail; base: string
             await reload();
           }}
         >
-          {busy ? "Opening checkout…" : `Pay ${formatMoney(l.feeCents + service)}`}
+          {busy ? "Opening checkout…" : `Pay ${formatMoney(l.feeCents + service)} now`}
         </button>
       )}
     </div>

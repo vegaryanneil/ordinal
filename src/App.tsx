@@ -2,6 +2,7 @@ import { Loading } from "./ui/Loading";
 import { PromoPage } from "./pages/PromoPage";
 import { CreateEventPage, NewLeagueRedirect } from "./pages/CreateEventPage";
 import { LeagueJoinPage, LeaguePage } from "./pages/LeaguePages";
+import { LeaguePromoPage } from "./pages/LeaguePromoPage";
 import { LegalLinks, PrivacyPage, PrizeRulesPage, TermsPage, TextTermsPage } from "./pages/LegalPages";
 import { cityState } from "./shared/address";
 import { pickRating } from "./ui/Ratings";
@@ -569,6 +570,7 @@ const router = createBrowserRouter([
               { path: "/leagues/new", element: <NewLeagueRedirect /> },
               { path: "/leagues/join/:code", element: <LeagueJoinPage /> },
               { path: "/leagues/:id", element: <LeaguePage /> },
+              { path: "/leagues/:id/promo", element: <LeaguePromoPage /> },
               { path: "/u/:id", element: <ProfilePage /> },
               { path: "/ratings", element: <OrsPage /> },
               { path: "/ratings/simulator", element: <OrsSimulatorPage /> },

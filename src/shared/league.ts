@@ -6,6 +6,7 @@
 // toward the season standings.
 
 import type { LeagueFormat, MatchSlot } from "./leagueFormats";
+import type { Flyer, Sponsor } from "./media";
 
 export type LeagueStatus = "open" | "closed";
 export type NightStatus = "planned" | "live" | "done";
@@ -103,6 +104,7 @@ export interface LeagueSummary {
   countsForOrs: boolean;
   /** Season fee per player, in cents. 0 = free. */
   feeCents: number;
+  flyer: Flyer | null;
 }
 
 /** due = still to pay; waived = the organizer lets them play free. */
@@ -175,9 +177,12 @@ export interface LeagueInvite {
   serviceFeeCents: number;
   /** Runs the league: no need to join, just open it. */
   canManage: boolean;
+  flyer: Flyer | null;
+  sponsors: Sponsor[];
 }
 
 export interface LeagueDetail extends LeagueSummary {
+  sponsors: Sponsor[];
   /** The join code for the share link (/leagues/join/<code>); organizers only. */
   inviteCode: string | null;
   /** Fixed partners: the pairs, each two user ids. */

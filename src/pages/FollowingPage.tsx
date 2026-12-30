@@ -1,3 +1,4 @@
+import { spotsLeftLabel } from "../ui/SpotsLeft";
 import { PlayerRatingTag } from "../ui/Ratings";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "../nav";
@@ -170,7 +171,7 @@ export function FollowingPage() {
                 </div>
                 <p className="muted small">
                   {d.teams.length} {d.teamSize === 2 ? "team" : "player"}
-                  {d.teams.length === 1 ? "" : "s"} signed up · {d.spotsLeft} spot{d.spotsLeft === 1 ? "" : "s"} left
+                  {d.teams.length === 1 ? "" : "s"} signed up · {d.spotsLeft ? spotsLeftLabel(d.spotsLeft) : "full"}
                   {d.status === "closed" ? " · registration closed" : ""}
                 </p>
                 <p className="muted small">

@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { AdminDivision } from "../shared/api";
 import { STANDARD_AGES, STANDARD_BRACKETS, STANDARD_EVENTS, STANDARD_LEVELS, standardByName, type StandardBracket } from "../shared/standardBrackets";
 
 // The director's overview of a tournament's divisions: every standard bracket in a
 // grid (event × skill level, one grid per age group), plus any custom divisions.
-// Tick brackets to remove several at once; add removed ones back with a click.
+// Check brackets to remove several at once, or a rating or event to check its whole
+// column or row; add removed ones back with a click.
 
 type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 type Call = <T>(method: string, path: string, body?: unknown) => Promise<Res<T>>;
@@ -16,6 +17,25 @@ const lockedBecause = (d: AdminDivision): string | null => {
   const n = teamsIn(d);
   return n ? `${n} ${n === 1 ? "team" : "teams"}` : null;
 };
+
+/** A checkbox for a whole column, row or age group: checked when all of it is, a dash when only some is. */
+function GroupCheck({ on, some, disabled, label, title, onChange, children }: { on: boolean; some: boolean; disabled: boolean; label: string; title?: string; onChange: () => void; children: ReactNode }) {
+  return (
+    <label className={`bg-group ${disabled ? "disabled" : ""}`} title={title}>
+      <input
+        type="checkbox"
+        checked={on}
+        disabled={disabled}
+        ref={(el) => {
+          if (el) el.indeterminate = some && !on;
+        }}
+        onChange={onChange}
+        aria-label={label}
+      />
+      {children}
+    </label>
+  );
+}
 
 export function BracketGrid({ divisions, base, call, notify }: { divisions: AdminDivision[]; base: string; call: Call; notify: (s: string) => void }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -39,10 +59,21 @@ export function BracketGrid({ divisions, base, call, notify }: { divisions: Admi
       for (const id of ids) on ? next.add(id) : next.delete(id);
       return next;
     });
-  /** Ticks every removable division in a group, or unticks them if they're all ticked already. */
+  /** Checks every removable division in a group, or unchecks them if they're all checked already. */
   const toggleGroup = (ds: (AdminDivision | undefined)[]) => {
     const ids = ds.filter(removable).map((d) => d.id);
     toggle(ids, !ids.every((id) => picked.has(id)));
+  };
+
+  const groupCheck = (ds: (AdminDivision | undefined)[], label: string, children: ReactNode) => {
+    const open = ds.filter(removable);
+    const n = open.filter((d) => picked.has(d.id)).length;
+    const title = open.length ? undefined : ds.some(Boolean) ? "Every bracket here has teams or is drawn, so none can be removed" : "No brackets here yet";
+    return (
+      <GroupCheck on={n > 0 && n === open.length} some={n > 0} disabled={busy || !open.length} label={title ? `${label}. ${title}` : label} title={title} onChange={() => toggleGroup(ds)}>
+        {children}
+      </GroupCheck>
+    );
   };
 
   const remove = async () => {
@@ -92,8 +123,8 @@ export function BracketGrid({ divisions, base, call, notify }: { divisions: Admi
         <div>
           <h3>Brackets</h3>
           <p className="muted small">
-            New tournaments start with every standard bracket. Tick the ones you won&apos;t run and remove them. Brackets with teams signed up stay until those teams
-            withdraw.
+            New tournaments start with every standard bracket. Check the ones you won&apos;t run, then remove them. Check a rating or an event to pick its whole column
+            or row. Brackets with teams signed up are locked until those teams withdraw.
           </p>
         </div>
       </div>
@@ -105,9 +136,7 @@ export function BracketGrid({ divisions, base, call, notify }: { divisions: Admi
           <div key={age.id} className="bracket-grid-table">
             <div className="row gap bracket-grid-caption">
               <h4>{age.label}</h4>
-              <button type="button" className="btn small ghost" disabled={busy || !all.some(removable)} onClick={() => toggleGroup(all)}>
-                Tick all {age.label.toLowerCase()}
-              </button>
+              {groupCheck(all, `Every ${age.label} bracket`, "Check all")}
             </div>
             <div className="table-scroll">
               <table>
@@ -118,15 +147,7 @@ export function BracketGrid({ divisions, base, call, notify }: { divisions: Admi
                       const col = rows.map((r) => byKey.get(`${r.ev.id}-${l}-${age.id}`));
                       return (
                         <th key={l} scope="col">
-                          <button
-                            type="button"
-                            className="btn small ghost"
-                            disabled={busy || !col.some(removable)}
-                            onClick={() => toggleGroup(col)}
-                            aria-label={`Tick every ${l} bracket, ${age.label}`}
-                          >
-                            {l}
-                          </button>
+                          {groupCheck(col, `Every ${l} bracket, ${age.label}`, l)}
                         </th>
                       );
                     })}
@@ -136,15 +157,11 @@ export function BracketGrid({ divisions, base, call, notify }: { divisions: Admi
                   {rows.map(({ ev, brackets }) => (
                     <tr key={ev.id}>
                       <th scope="row">
-                        <button
-                          type="button"
-                          className="btn small ghost"
-                          disabled={busy || !brackets.some((b) => removable(byKey.get(b.key)))}
-                          onClick={() => toggleGroup(brackets.map((b) => byKey.get(b.key)))}
-                          aria-label={`Tick every ${ev.name} bracket, ${age.label}`}
-                        >
-                          {ev.name}
-                        </button>
+                        {groupCheck(
+                          brackets.map((b) => byKey.get(b.key)),
+                          `Every ${ev.name} bracket, ${age.label}`,
+                          ev.name,
+                        )}
                       </th>
                       {brackets.map(cell)}
                     </tr>
@@ -177,7 +194,7 @@ export function BracketGrid({ divisions, base, call, notify }: { divisions: Admi
         </button>
         {picked.size > 0 && (
           <button type="button" className="btn ghost" disabled={busy} onClick={() => setPicked(new Set())}>
-            Clear ticks
+            Uncheck all
           </button>
         )}
         {missing.length > 0 && (

@@ -9,6 +9,7 @@ import { ClubBadge } from "./ClubPages";
 import { TournamentCard, useTournaments } from "./TournamentsPage";
 import { followedTournamentIds } from "../store";
 import { Loading } from "../ui/Loading";
+import { spotsLeftLabel } from "../ui/SpotsLeft";
 import { ActiveCard, LeagueCard, type ListRes } from "./LeaguePages";
 import { allLeagues, findType, leaguePlace, matchesLeague, type FindType, type LeagueFilters } from "../shared/find";
 
@@ -47,7 +48,7 @@ function inWindow(e: DiscoverEvent, when: When) {
 
 function DivisionChip({ d, currency }: { d: DiscoverDivision; currency: string }) {
   const bits = [
-    d.status === "drawn" ? "Drawn" : d.status === "closed" ? "Closed" : d.spotsLeft === 0 ? "Full: waitlist" : d.spotsLeft !== null ? `${d.spotsLeft} spots left` : null,
+    d.status === "drawn" ? "Drawn" : d.status === "closed" ? "Closed" : d.spotsLeft === 0 ? "Full: waitlist" : d.spotsLeft !== null ? spotsLeftLabel(d.spotsLeft) : null,
     d.minRating !== null || d.maxRating !== null ? `Rating ${d.minRating ?? "any"}–${d.maxRating ?? "any"}` : null,
     d.minAge !== null || d.maxAge !== null ? (d.maxAge === null ? `Ages ${d.minAge}+` : `Ages ${d.minAge ?? 0}–${d.maxAge}`) : null,
     d.feeCents > 0 ? formatMoney(d.feeCents, currency) : null,

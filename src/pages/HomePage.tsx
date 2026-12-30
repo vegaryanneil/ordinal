@@ -23,7 +23,7 @@ export function HomePage() {
   const waits = estimateWaits(state, 20, now);
   // Once play starts, live matches matter more than the flyer: move it below the brackets.
   const underway = onCourt.length > 0 || resolver.allMatches().some((v) => v.status === "final");
-  const flyer = state.flyer && <FlyerCard flyer={state.flyer} tournament={state.name} compact />;
+  const flyer = state.flyer && <FlyerCard flyer={state.flyer} event={state.name} compact />;
 
   return (
     <section>

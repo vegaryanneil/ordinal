@@ -170,7 +170,7 @@ export function TournamentCard({ t, timing, following, extra }: { t: TournamentS
             </Link>
           ) : registering && !t.entered ? (
             <Link to={`${path}/register`} className="btn primary small">
-              Register<span className="visually-hidden"> for {t.name}</span>
+              Register now<span className="visually-hidden"> for {t.name}</span>
             </Link>
           ) : (
             <Link to={path} className="btn small">
