@@ -1,3 +1,4 @@
+import { rule } from "../ui/fieldErrors";
 import { useMemo, useState } from "react";
 import { useNavigate } from "../nav";
 import { buildEvent, FORMAT_LABELS, type FormatKind } from "../engine/formats";
@@ -194,6 +195,8 @@ export function NewEventPage() {
           Teams, best seed first. One team per line, partners separated by “/”.
           <textarea
             rows={8}
+            required
+            ref={rule(teamLines.length < 2 ? "Add at least 2 teams." : "")}
             value={teamsText}
             onChange={(e) => setTeamsText(e.target.value)}
             placeholder={"Alex Abbott / Ava Quinn\nBen Brooks / Bea Reyes\n…"}

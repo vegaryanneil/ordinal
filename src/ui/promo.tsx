@@ -33,7 +33,7 @@ export function FlyerCard({ flyer, event, compact = false, url: urlOf = fileUrl 
         <strong>Flyer</strong>
         <span className="muted small"> · PDF, {formatBytes(flyer.size)}</span>
         <p className="row gap flyer-actions">
-          <a className="btn small primary" href={url} target="_blank" rel="noopener">
+          <a className="btn small" href={url} target="_blank" rel="noopener">
             Open flyer
           </a>
           <a className="btn small" href={url} download={flyer.name}>

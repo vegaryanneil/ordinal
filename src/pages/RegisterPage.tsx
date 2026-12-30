@@ -1,3 +1,5 @@
+import { StepTrack } from "../ui/Steps";
+import { confetti } from "../ui/confetti";
 import { Loading } from "../ui/Loading";
 import { PrizeLine } from "../ui/Prize";
 import { LEGAL_PATHS } from "../shared/legal";
@@ -60,7 +62,8 @@ export function RegisterPage() {
   const { overview, mine, error, reload } = useRegistration(!!me.user);
   const needsConfirm = useNeedsEmailConfirm();
   const [paying, setPaying] = useState(false);
-  const [fitOnly, setFitOnly] = useState(false);
+  // Null until they choose: long lists start with just the divisions they can enter.
+  const [fitChoice, setFitOnly] = useState<boolean | null>(null);
   // Your ratings and date of birth, to explain eligibility before you try (the server checks again).
   const { state } = useStore();
   const venue = useVenueTime();
@@ -119,7 +122,10 @@ export function RegisterPage() {
     else window.location.assign(data.url);
   };
 
-  const shown = fitOnly ? overview.divisions.filter((d) => !problemFor(d)) : overview.divisions;
+  const entered = (d: PublicDivision) => !!mine?.entries.some((e) => e.divisionId === d.id && e.state !== "withdrawn");
+  const fits = overview.divisions.filter((d) => entered(d) || !problemFor(d));
+  const fitOnly = !!me.user && (fitChoice ?? (overview.divisions.length > 8 && fits.length > 0));
+  const shown = fitOnly ? fits : overview.divisions;
   const groups = [
     ...STANDARD_EVENTS.map((ev) => ({ key: ev.id, title: ev.name, divisions: shown.filter((d) => eventGroupOf(d.name)?.id === ev.id) })),
     { key: "other", title: "Other divisions", divisions: shown.filter((d) => !eventGroupOf(d.name)) },
@@ -133,26 +139,11 @@ export function RegisterPage() {
         <h1>Registration</h1>
         <span className={`pill ${settings.open ? "pill-ready" : "pill-final"}`}>{settings.open ? "Open" : "Closed"}</span>
       </div>
-      <p className="muted reg-terms">
-        {settings.entryFeeCents > 0 && <>Tournament entry {formatMoney(settings.entryFeeCents, settings.currency)} per player, plus each division's fee. </>}
-        {overview.serviceFeeCents > 0 && (settings.entryFeeCents > 0 || overview.divisions.some((d) => d.feeCents > 0)) && (
-          <>Paying online adds Ordinal&apos;s {formatMoney(overview.serviceFeeCents, settings.currency)} service fee, once per player for this tournament. </>
-        )}
-        Each player pays their own share. Your spot is held for {settings.holdHours} hours until your team is complete and paid.{" "}
-        {settings.offerHours > 0 && <>If a division is full, join the waitlist: when a spot opens, the next team gets {settings.offerHours} hours to claim it. </>}
-        {settings.refundUntil ? <>Full refunds if you withdraw by {venue.long(settings.refundUntil)}.</> : <>Full refunds if you withdraw before brackets are drawn.</>}{" "}
-        Registering means you agree to the director&apos;s event rules and our <Link to={LEGAL_PATHS.terms}>Terms of Service</Link>.
-      </p>
-
-      {state.flyer && <FlyerCard flyer={state.flyer} event={state.name} compact />}
-
-      {paidOrder && <p className="card note">Confirming your payment…</p>}
-
       {me.user && mine && (active.length > 0 || mine.owedCents > 0 || past.length > 0) && (
         <div className="card reg-mine">
           <h2>Your registrations</h2>
           {active.map((e) => (
-            <MyEntryRow key={e.id} entry={e} now={now} onChange={reload} />
+            <MyEntryRow key={e.id} entry={e} division={overview.divisions.find((d) => d.id === e.divisionId)} now={now} onChange={reload} />
           ))}
           {mine.owedCents > 0 && (
             <div className="reg-owed">
@@ -218,6 +209,39 @@ export function RegisterPage() {
         </div>
       )}
 
+      <dl className="reg-facts">
+        <div>
+          <dt>Cost</dt>
+          <dd>
+            {settings.entryFeeCents > 0 ? <>{formatMoney(settings.entryFeeCents, settings.currency)} per player, plus each division&apos;s fee.</> : "Each division's fee, per player."}
+            {overview.serviceFeeCents > 0 && (settings.entryFeeCents > 0 || overview.divisions.some((d) => d.feeCents > 0)) && (
+              <> Paying online adds Ordinal&apos;s {formatMoney(overview.serviceFeeCents, settings.currency)} service fee, once per tournament.</>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Your spot</dt>
+          <dd>Held for {settings.holdHours} hours, until your team is complete and paid.</dd>
+        </div>
+        <div>
+          <dt>Refunds</dt>
+          <dd>In full if you withdraw {settings.refundUntil ? <>by {venue.long(settings.refundUntil)}</> : "before brackets are drawn"}.</dd>
+        </div>
+      </dl>
+      {settings.offerHours > 0 && (
+        <details className="reg-more small">
+          <summary>If a division is full</summary>
+          <p className="muted">Join the waitlist. When a spot opens, the next team gets {settings.offerHours} hours to claim it.</p>
+        </details>
+      )}
+      <p className="muted small reg-terms">
+        Registering means you agree to the director&apos;s event rules and our <Link to={LEGAL_PATHS.terms}>Terms of Service</Link>.
+      </p>
+
+      {state.flyer && <FlyerCard flyer={state.flyer} event={state.name} compact />}
+
+      {paidOrder && <p className="card note">Confirming your payment…</p>}
+
       {!me.user && settings.open && (
         <div className="card note">
           <p>Registration is open now. Sign in or create an account to save your spot.</p>
@@ -238,7 +262,15 @@ export function RegisterPage() {
       {overview.divisions.length === 0 && <EmptyState>No divisions yet.</EmptyState>}
       {overview.divisions.length > 0 && me.user && (
         <label className="check-row reg-fit-only">
-          <input type="checkbox" checked={fitOnly} onChange={(e) => setFitOnly(e.target.checked)} /> Only divisions I can enter (by my rating and age)
+          <input type="checkbox" checked={fitOnly} onChange={(e) => setFitOnly(e.target.checked)} />
+          <span>
+            Only divisions I can enter, by my rating and age{" "}
+            {fitOnly && fits.length < overview.divisions.length && (
+              <span className="muted small">
+                ({fits.length} of {overview.divisions.length})
+              </span>
+            )}
+          </span>
         </label>
       )}
       {groups.map((g) => {
@@ -281,7 +313,7 @@ export function RegisterPage() {
         );
       })}
       {fitOnly && shown.length === 0 && overview.divisions.length > 0 && (
-        <p className="empty">No divisions match your rating and age. Untick the box to see them all, or check your ratings and birth date on your Account page.</p>
+        <p className="empty">No divisions match your rating and age. Uncheck the box to see them all, or check your ratings and birth date on your Account page.</p>
       )}
 
       {overview.needPartners.length > 0 && (
@@ -327,7 +359,7 @@ function entryStatus(e: MyEntry, now: number): { label: string; cls: string; det
   };
 }
 
-function MyEntryRow({ entry: e, now, onChange }: { entry: MyEntry; now: number; onChange: () => void }) {
+function MyEntryRow({ entry: e, division, now, onChange }: { entry: MyEntry; division?: PublicDivision; now: number; onChange: () => void }) {
   const R = useRegPath();
   const { notify } = useStore();
   const [invite, setInvite] = useState<string | null>(null);
@@ -335,6 +367,15 @@ function MyEntryRow({ entry: e, now, onChange }: { entry: MyEntry; now: number; 
   const [editing, setEditing] = useState(false);
   const status = entryStatus(e, now);
   const partner = e.members.find((m) => m.role === "partner");
+  const venue = useVenueTime();
+  const start = division && venue.start(division);
+  const joined = e.members.filter((m) => m.status === "accepted");
+  const steps = [
+    { label: "Spot saved", done: true },
+    ...(partner ? [{ label: "Partner in", done: partner.status === "accepted" }] : []),
+    { label: "Paid", done: joined.length === e.members.length && joined.every((m) => m.paid) },
+    { label: "All set", done: e.confirmed },
+  ];
 
   const makeInvite = async () => {
     const { data } = await api<Res<{ inviteUrl: string; invitedByEmail: boolean }>>("POST", `${R}/entries/${e.id}/partner`, { email });
@@ -351,6 +392,7 @@ function MyEntryRow({ entry: e, now, onChange }: { entry: MyEntry; now: number; 
       return onChange();
     }
     notify(`Spot claimed in ${e.division}.`);
+    confetti();
     onChange();
   };
   const pass = async () => {
@@ -391,6 +433,12 @@ function MyEntryRow({ entry: e, now, onChange }: { entry: MyEntry; now: number; 
           </span>
         ))}
       </p>
+      {e.state === "active" && !e.confirmed && <StepTrack steps={steps} label={`Your ${e.division} sign-up`} />}
+      {e.state === "active" && e.confirmed && (
+        <p className="reg-set small">
+          <strong>You&apos;re all set.</strong> {start ? `Play starts ${start}.` : "Your director will post start times."}
+        </p>
+      )}
       {status.detail && <p className={e.offerExpiresAt ? "reg-offer small" : "muted small"}>{status.detail}</p>}
       {e.offerExpiresAt && (
         <div className="row">
@@ -511,6 +559,7 @@ function DivisionCard({
     setBusy(false);
     if (!data.ok) return notify(data.error);
     notify(data.state === "waitlisted" ? `You're on the ${d.name} waitlist` : `Registered for ${d.name}`);
+    if (data.state !== "waitlisted") confetti();
     setEmailed(data.invitedByEmail ? email.trim() : null);
     if (data.inviteUrl) setInviteUrl(window.location.origin + data.inviteUrl);
     else setOpen(false);
@@ -705,6 +754,7 @@ export function InvitePage() {
     const { data } = await api<Res>("POST", `/api/invites/${encodeURIComponent(token)}`, action === "accept" && needsPhone ? { action, phone } : { action });
     if (!data.ok) return action === "accept" && needsPhone ? notify(data.error) : setError(data.error);
     const register = `/t/${encodeURIComponent(info.tournamentId)}/register`;
+    if (action === "accept") confetti();
     notify(action === "accept" ? `You've joined ${info.captain ?? "your partner"}'s team` : "Invite declined", register);
     navigate(register, { replace: true });
   };

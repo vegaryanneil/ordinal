@@ -1,3 +1,5 @@
+import { HomeRegister } from "../ui/HomeRegister";
+import { useRegistrationOpen } from "../ui/useRegistrationOpen";
 import { ShareBracketButton } from "../ui/ShareBracket";
 import { FlyerCard, SponsorsSection } from "../ui/promo";
 import { Link } from "../nav";
@@ -23,6 +25,9 @@ export function HomePage() {
   const waits = estimateWaits(state, 20, now);
   // Once play starts, live matches matter more than the flyer: move it below the brackets.
   const underway = onCourt.length > 0 || resolver.allMatches().some((v) => v.status === "final");
+  // Nothing drawn yet: signing up is the thing to do.
+  const early = state.events.length === 0;
+  const registering = useRegistrationOpen(tid, early);
   const flyer = state.flyer && <FlyerCard flyer={state.flyer} event={state.name} compact />;
 
   return (
@@ -68,30 +73,39 @@ export function HomePage() {
         </Link>
       )}
 
+      {early && registering && <HomeRegister tid={tid} signedIn={!!account.user} />}
+
       {!underway && flyer}
 
-      <div className="page-head">
-        <h2>On court now</h2>
-        <Link to="/courts" className="small">
-          All courts ›
-        </Link>
-      </div>
-      {onCourt.length ? (
-        <div className="match-grid">
-          {onCourt.map((v) => (
-            <MatchCard key={v.def.id} v={v} showEvent />
-          ))}
-        </div>
-      ) : (
-        <p className="muted">No matches on court.</p>
+      {!early && (
+        <>
+          <div className="page-head">
+            <h2>On court now</h2>
+            <Link to="/courts" className="small">
+              All courts ›
+            </Link>
+          </div>
+          {onCourt.length ? (
+            <div className="match-grid">
+              {onCourt.map((v) => (
+                <MatchCard key={v.def.id} v={v} showEvent />
+              ))}
+            </div>
+          ) : (
+            <p className="muted">No matches on court.</p>
+          )}
+        </>
       )}
 
       <div className="page-head">
         <h2>Brackets</h2>
-        <Link to="/events" className="small">
-          All brackets ›
-        </Link>
+        {!early && (
+          <Link to="/events" className="small">
+            All brackets ›
+          </Link>
+        )}
       </div>
+      {early && <p className="muted">Brackets show up here once the director draws them.</p>}
       <ul className="event-list compact">
         {state.events.map((e) => {
           const p = eventProgress(resolver, e.id);

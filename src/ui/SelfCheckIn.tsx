@@ -1,3 +1,4 @@
+import { flagField } from "./fieldErrors";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, useSession } from "../session";
 import type { SelfCheckIn } from "../shared/api";
@@ -61,6 +62,7 @@ export function SelfCheckInButton({ checkIn, name, onDone }: { checkIn: SelfChec
     e.preventDefault();
     if (code.length !== 5) {
       setError("Enter all 5 digits.");
+      flagField(input.current);
       return input.current?.focus();
     }
     setBusy(true);
@@ -72,6 +74,7 @@ export function SelfCheckInButton({ checkIn, name, onDone }: { checkIn: SelfChec
         onDone(data.checkIn);
       } else {
         setError(data.error ?? "Couldn't check you in. Try again.");
+        flagField(input.current);
         input.current?.select();
       }
     } catch {

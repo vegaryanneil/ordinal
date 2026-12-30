@@ -1,3 +1,4 @@
+import { CountUp } from "../ui/CountUp";
 import { Loading } from "../ui/Loading";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "../nav";
@@ -451,7 +452,9 @@ export function DashboardPage() {
       <div className="stats">
         <div className="card stat">
           <span className="muted small">Collected</span>
-          <strong>{money(m.netCents)}</strong>
+          <strong>
+            <CountUp value={m.netCents} format={money} step={100} ms={1000} />
+          </strong>
           <span className="muted small">
             {money(m.grossCents)} taken
             {m.refundedCents > 0 ? ` · ${money(m.refundedCents)} refunded` : ""}
@@ -469,7 +472,7 @@ export function DashboardPage() {
             <span className="muted dash-of"> / {r.spots} spots</span>
           </strong>
           <span className="muted small">
-            {r.confirmed} confirmed · {r.players} players
+            {r.confirmed} confirmed · <CountUp value={r.players} /> players
           </span>
         </div>
         <div className="card stat">

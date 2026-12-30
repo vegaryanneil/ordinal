@@ -1,3 +1,5 @@
+import { PastPlaces } from "../ui/PastPlaces";
+import { CountUp } from "../ui/CountUp";
 import { useTitle } from "../title";
 import { Loading } from "../ui/Loading";
 import { HelpTip } from "../ui/HelpTip";
@@ -39,6 +41,8 @@ import { SpotsLeft } from "../ui/SpotsLeft";
 import { PersonLink, PersonLinks, profilePath } from "../ui/PlayerLink";
 import { US_STATES } from "../shared/address";
 import { CardCover } from "../ui/CardCover";
+import { flagField, rule } from "../ui/fieldErrors";
+import { confetti } from "../ui/confetti";
 import {
   DEFAULT_FORMAT,
   DREAMBREAKER_TO,
@@ -97,7 +101,7 @@ export function LeagueCard({ l }: { l: LeagueSummary }) {
         </span>
         <p className="muted small t-card-counts">
           <strong>
-            {l.players} of {l.maxPlayers} players
+            <CountUp value={l.players} /> of {l.maxPlayers} players
           </strong>
           {l.feeCents > 0 && ` · ${formatMoney(l.feeCents)} per player`}
         </p>
@@ -137,7 +141,7 @@ export function ActiveCard({ a }: { a: ActiveLeague }) {
         </span>
         <p className="muted small t-card-counts">
           <strong>
-            {a.players} {a.players === 1 ? "player" : "players"}
+            <CountUp value={a.players} /> {a.players === 1 ? "player" : "players"}
           </strong>
         </p>
         {path ? (
@@ -294,10 +298,12 @@ function LeagueForm({
         locked={formatLocked}
         onPick={(k) => setFormat({ kind: k })}
       />
+      <h3 className="form-heading">Name and place</h3>
       <label>
         League name
         <input required maxLength={80} value={form.name} placeholder="Tuesday Mixer" onChange={(e) => set("name", e.target.value)} />
       </label>
+      {requireAll && <PastPlaces current={form.venue} onPick={(p) => setForm((f) => ({ ...f, venue: p.venue, city: p.address.city, state: p.address.state }))} />}
       <label>
         Venue
         <input required={requireAll} maxLength={80} value={form.venue} placeholder="Lakeside Rec Center" onChange={(e) => set("venue", e.target.value)} />
@@ -319,16 +325,18 @@ function LeagueForm({
           </select>
         </label>
       </div>
+      <h3 className="form-heading">When it plays</h3>
       <fieldset className="league-days">
         <legend>Days</legend>
         <p className="muted small">Pick every day it plays. Choose more than one for a league that meets several times a week.</p>
-        <div className="day-picker" role="group" aria-label="Days the league plays">
-          {WEEK_ORDER.map((d) => {
+        <div className="day-picker" role="group" aria-label="Days the league plays" data-shake-group>
+          {WEEK_ORDER.map((d, i) => {
             const on = form.days.includes(d);
             return (
               <label key={d} className={`day-chip ${on ? "on" : ""}`}>
                 <input
                   type="checkbox"
+                  ref={i === 0 ? rule(form.days.length ? "" : "Pick at least one day the league plays.") : undefined}
                   checked={on}
                   onChange={() => set("days", cleanDays(on ? form.days.filter((x) => x !== d) : [...form.days, d]))}
                 />
@@ -348,18 +356,22 @@ function LeagueForm({
             placeholder="HH:MM"
             maxLength={5}
             required
+            ref={rule(timeOk ? "" : "Enter the start time as HH:MM, like 06:30.")}
             value={form.time}
             aria-invalid={timeTouched && !timeOk}
+            onInvalid={() => setTimeTouched(true)}
             onChange={(e) => set("time", tidyTime(e.target.value))}
             onBlur={(e) => {
+              const time = tidyTime(e.target.value, true);
               setTimeTouched(true);
-              set("time", tidyTime(e.target.value, true));
+              set("time", time);
+              if (normalizeTime(time) === null) flagField(e.target);
             }}
           />
-          <div className="ampm" role="radiogroup" aria-label="AM or PM">
+          <div className="ampm" role="radiogroup" aria-label="AM or PM" data-shake-group>
             {(["AM", "PM"] as const).map((p) => (
               <label key={p} className={`ampm-opt ${form.period === p ? "on" : ""}`}>
-                <input type="radio" name="period" value={p} checked={form.period === p} onChange={() => set("period", p)} />
+                <input type="radio" name="period" required value={p} checked={form.period === p} onChange={() => set("period", p)} />
                 {p}
               </label>
             ))}
@@ -376,7 +388,7 @@ function LeagueForm({
       <div className="form-grid">
         <label>
           First session
-          <input type="date" required value={form.startsOn} onChange={(e) => set("startsOn", e.target.value)} />
+          <input type="date" required ref={rule(startOff ? "The first session has to be on one of the league's days." : "")} value={form.startsOn} onChange={(e) => set("startsOn", e.target.value)} />
         </label>
         {num("weeks", "Weeks")}
       </div>
@@ -397,6 +409,7 @@ function LeagueForm({
           </p>
         )
       )}
+      <h3 className="form-heading">Size and scoring</h3>
       <div className="form-grid">
         {num("courts", "Courts")}
         {kind !== "ladder" && kind !== "team" && num("roundsPerNight", "Rounds per session")}
@@ -730,7 +743,7 @@ export function LeagueJoinPage() {
           <div>
             <dt>Players</dt>
             <dd>
-              {inv.players} of {inv.maxPlayers} spots taken
+              <CountUp value={inv.players} /> of {inv.maxPlayers} spots taken
               {inv.status === "open" && inv.nextNight && !full && inv.maxPlayers - inv.players <= 3 && <> <SpotsLeft left={inv.maxPlayers - inv.players} of={inv.maxPlayers} /></>}
             </dd>
           </div>
@@ -777,6 +790,7 @@ export function LeagueJoinPage() {
                 const { data } = await api<Res<{ id: string }>>("POST", `/api/leagues/invite/${encodeURIComponent(code)}/join`, {});
                 setBusy(false);
                 if (!data.ok) return setError(data.error);
+                confetti();
                 navigate(open, { replace: true, state: { justJoined: true } });
               }}
             >
@@ -890,7 +904,7 @@ export function LeaguePage() {
           <p className="muted">
             {[l.schedule, where(l)].filter(Boolean).join(" · ")}
             <br />
-            {l.weeks} weeks from {nightLabel(l.startsOn)} · {l.courts} courts · {l.players}/{l.maxPlayers} players
+            {l.weeks} weeks from {nightLabel(l.startsOn)} · {l.courts} courts · <CountUp value={l.players} />/{l.maxPlayers} players
           </p>
           <p className="row gap wrap small">
             {l.joined && <span className="pill pill-ready">✓ You're in this league</span>}

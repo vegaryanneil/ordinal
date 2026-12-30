@@ -1,3 +1,4 @@
+import { CountUp } from "../ui/CountUp";
 import { cityState } from "../shared/address";
 import { useEffect, useState } from "react";
 import { Link as SiteLink } from "react-router-dom";
@@ -146,7 +147,7 @@ function OpenTournaments({ onLoaded }: { onLoaded: () => void }) {
               <strong>{t.name}</strong>
               <span className="muted">{[t.dates || "Dates to be announced", t.venue, cityState(t.address)].filter(Boolean).join(" · ")}</span>
               <span className="lp-open-meta">
-                {t.brackets ? `${t.brackets} bracket${t.brackets === 1 ? "" : "s"}` : "Divisions open"} · {t.players} signed up
+                {t.brackets ? `${t.brackets} bracket${t.brackets === 1 ? "" : "s"}` : "Divisions open"} · <CountUp value={t.players} /> signed up
               </span>
               <span className="lp-open-go">
                 Register now <span aria-hidden>→</span>

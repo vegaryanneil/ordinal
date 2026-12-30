@@ -1,3 +1,4 @@
+import { CountUp } from "./CountUp";
 import { PersonLink } from "./PlayerLink";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "../nav";
@@ -104,7 +105,7 @@ export function LeagueFeeTotals({ l, act }: { l: LeagueDetail; act: FeeAction })
         </HelpTip>
       </div>
       <p className="small">
-        {formatMoney(f.collectedCents)} collected · {n("paid")} paid · {n("due")} unpaid
+        <CountUp value={f.collectedCents} format={formatMoney} step={100} ms={1000} /> collected · {n("paid")} paid · {n("due")} unpaid
         {n("waived") > 0 && ` · ${n("waived")} waived`}
         {f.refundedCents > 0 && ` · ${formatMoney(f.refundedCents)} refunded`}
       </p>

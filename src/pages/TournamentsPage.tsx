@@ -1,3 +1,5 @@
+import { PastPlaces } from "../ui/PastPlaces";
+import { CountUp } from "../ui/CountUp";
 import { SelfCheckInButton, useSelfCheckIns } from "../ui/SelfCheckIn";
 import { Loading } from "../ui/Loading";
 import { US_STATES, cityState, emptyAddress, type Address } from "../shared/address";
@@ -129,7 +131,10 @@ export function TournamentCard({ t, timing, following, extra }: { t: TournamentS
           {registering && <span className="pill pill-reg-open">Registration open</span>}
         </span>
         <p className="muted small t-card-counts">
-          <strong>{plural(t.players, "player")}</strong> {timing === "completed" ? "played" : "signed up"} · {plural(t.brackets, "bracket")} · {plural(t.courts, "court")}
+          <strong>
+            <CountUp value={t.players} /> {t.players === 1 ? "player" : "players"}
+          </strong>{" "}
+          {timing === "completed" ? "played" : "signed up"} · {plural(t.brackets, "bracket")} · {plural(t.courts, "court")}
         </p>
         {extra}
         {brackets.length > 0 && (
@@ -333,10 +338,12 @@ export function TournamentFields({ value, onChange, requireAll = false }: { valu
     onChange({ ...value, [k]: k === "courts" ? Number(e.target.value) : e.target.value });
   return (
     <>
+      <h3 className="form-heading">Name and place</h3>
       <label>
         Name
         <input required maxLength={80} value={value.name} onChange={set("name")} placeholder="e.g. Spring Fling Open" />
       </label>
+      {requireAll && <PastPlaces current={value.venue} onPick={(p) => onChange({ ...value, venue: p.venue, address: p.address, timeZone: zoneForAddress(p.address) })} />}
       <label>
         Venue name
         <input required={requireAll} maxLength={80} value={value.venue} onChange={set("venue")} placeholder="e.g. Lakeside Rec Center" />
@@ -350,17 +357,24 @@ export function TournamentFields({ value, onChange, requireAll = false }: { valu
           onChange({ ...value, address, timeZone });
         }}
       />
-      <label>
-        Time zone
-        <select value={value.timeZone || zoneForAddress(value.address)} onChange={(e) => onChange({ ...value, timeZone: e.target.value })}>
-          {TIME_ZONES.map(([zone, name]) => (
-            <option key={zone} value={zone}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <span className="muted small">Set from the address. All of this tournament&apos;s times use it.</span>
-      </label>
+      {/* The address already sets this, so it stays folded unless it needs changing. */}
+      <details className="form-more">
+        <summary>
+          Time zone: {TIME_ZONES.find(([zone]) => zone === (value.timeZone || zoneForAddress(value.address)))?.[1] ?? value.timeZone}
+        </summary>
+        <label>
+          Change the time zone
+          <select value={value.timeZone || zoneForAddress(value.address)} onChange={(e) => onChange({ ...value, timeZone: e.target.value })}>
+            {TIME_ZONES.map(([zone, name]) => (
+              <option key={zone} value={zone}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <span className="muted small">Set from the address. All of this tournament&apos;s times use it.</span>
+        </label>
+      </details>
+      <h3 className="form-heading">Days and courts</h3>
       <div className="field-pair">
         <label>
           First day

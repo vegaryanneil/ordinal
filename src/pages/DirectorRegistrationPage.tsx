@@ -1,3 +1,4 @@
+import { CountUp } from "../ui/CountUp";
 import { Loading } from "../ui/Loading";
 import { PrizeEditor, PrizeLine } from "../ui/Prize";
 import { RatingTag } from "../ui/Ratings";
@@ -77,7 +78,9 @@ export function DirectorRegistrationPage() {
       <div className="stats">
         <div className="card stat">
           <span className="muted small">Collected</span>
-          <strong>{formatMoney(data.collectedCents, s.currency)}</strong>
+          <strong>
+            <CountUp value={data.collectedCents} format={(c) => formatMoney(c, s.currency)} step={100} ms={1000} />
+          </strong>
         </div>
         <div className="card stat">
           <span className="muted small">Refunded</span>

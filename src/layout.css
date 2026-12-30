@@ -542,3 +542,237 @@ details.tournament-section[open] > summary {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+
+/* Steps: marks joined by a line; the next one is the only lime on the card */
+.step-track,
+.step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.step-mark {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--field-border);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.done > .step-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.next > .step-mark {
+  border-color: var(--lime-ink);
+  background: var(--lime);
+  color: var(--lime-ink);
+}
+.step-track {
+  display: flex;
+  max-width: 30rem;
+  padding: 6px 0;
+}
+.step-track > li {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  text-align: center;
+}
+.step-track > li:is(.done, .next) {
+  color: var(--text);
+}
+.step-track > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0.875rem;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--border);
+}
+.step-track > li.done + li:is(.done, .next)::before {
+  background: var(--accent);
+}
+.content .checklist {
+  margin-bottom: 44px;
+  padding: 24px;
+  border-radius: 24px;
+  background: var(--surface);
+}
+.checklist-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.checklist-head h2 {
+  margin: 0;
+}
+.checklist-bar {
+  height: 6px;
+  margin: 14px 0 22px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.checklist-bar > div {
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform 0.25s var(--ease-out);
+}
+.step-list > li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding-bottom: 20px;
+}
+.step-list > li:last-child {
+  padding-bottom: 0;
+}
+.step-list > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 1.75rem;
+  bottom: 0;
+  left: 0.875rem;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--border);
+}
+.step-list > li.done:not(:last-child)::before {
+  background: var(--accent);
+}
+.step-list > li > div {
+  flex: 1;
+  min-width: 0;
+  padding-top: 0.2rem;
+}
+.step-list p {
+  margin: 4px 0 0;
+}
+.step-list .btn {
+  margin-top: 10px;
+}
+.step-list > li.done strong {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* Director tools, grouped by when you need them */
+.tool-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 24px 32px;
+  margin-bottom: 44px;
+}
+.tool-group {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.tool-group h2 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  letter-spacing: normal;
+}
+.event-list + details.tournament-section {
+  margin-top: 56px;
+}
+.content details.tournament-section > summary > p {
+  margin: 6px 0 0;
+}
+
+/* Registration: three facts instead of a paragraph */
+.reg-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px 32px;
+  margin: 0 0 16px;
+}
+.reg-facts > div {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.reg-facts dt {
+  font-weight: 600;
+}
+.reg-facts dd {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.reg-more,
+.form-more {
+  margin-bottom: 12px;
+}
+.reg-more > summary,
+.form-more > summary {
+  min-height: 32px;
+  align-content: center;
+  cursor: pointer;
+}
+.reg-more > p {
+  margin: 4px 0 0;
+}
+.form-more[open] > summary {
+  margin-bottom: 8px;
+}
+.reg-entry .reg-set {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.home-register {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 32px;
+}
+.home-register h2,
+.home-register p {
+  margin: 0;
+}
+
+/* Long forms: a heading over each group of fields */
+.form .form-heading {
+  margin: 20px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+}
+.form > .form-heading:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.past-places {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.past-places .btn[aria-pressed="true"] {
+  border-color: var(--lime-ink);
+  background: var(--lime);
+  color: var(--lime-ink);
+}
+.content .reg-mine {
+  margin-bottom: 32px;
+}

@@ -1,3 +1,4 @@
+import { rule } from "../ui/fieldErrors";
 import { Loading } from "../ui/Loading";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link as SiteLink, useParams } from "react-router-dom";
@@ -174,6 +175,7 @@ export function SignupForm({
         } else onDone?.();
       }}
     >
+      <h2 className="form-heading">Your account</h2>
       <label>
         Name
         <input autoComplete="name" required value={form.name} onChange={set("name")} />
@@ -203,8 +205,10 @@ export function SignupForm({
         Password (at least 8 characters)
         <input type="password" autoComplete="new-password" minLength={8} required value={form.password} onChange={set("password")} />
       </label>
+      <h2 className="form-heading">Where you play</h2>
       <PlaceFields value={place} onChange={setPlace} />
       <p className="muted small place-hint">So other players near you can find you. Your profile shows it to people who are signed in. You can change it or take it off later.</p>
+      <h2 className="form-heading">About you</h2>
       <label>
         Gender (optional)
         <select value={gender} onChange={(e) => setGender(e.target.value as typeof gender)}>
@@ -274,7 +278,7 @@ export function SignupForm({
           </div>
         </div>
       )}
-      <button type="submit" className="btn primary" disabled={busy || !agreed}>
+      <button type="submit" className="btn primary" disabled={busy}>
         {busy ? "Sending…" : submitLabel}
       </button>
       <p className="muted small auth-switch">
@@ -462,7 +466,7 @@ export function ResetPasswordPage() {
         </label>
         <label>
           Type it again
-          <input type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <input type="password" autoComplete="new-password" minLength={8} required ref={rule(password === confirm ? "" : "The passwords don't match.")} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </label>
         {error && (
           <p className="note error">

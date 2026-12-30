@@ -1,3 +1,5 @@
+import { Checklist, nextStep, type Step } from "../ui/Steps";
+import { useRegistrationOpen } from "../ui/useRegistrationOpen";
 import { useTitle } from "../title";
 import { useVenueTime } from "../ui/venueTime";
 import { Loading } from "../ui/Loading";
@@ -12,6 +14,12 @@ import { useStore } from "../store";
 import { EmptyState, MatchCard, PlayerNameLink } from "../ui/components";
 import { eventProgress } from "../ui/helpers";
 
+const stepLink = (to: string, label: string, next: boolean) => (
+  <Link to={to} className={`btn small ${next ? "primary" : ""}`}>
+    {label}
+  </Link>
+);
+
 export function DirectorPage() {
   const { tid, state, resolver, perform, notify, me, can, ratings } = useStore();
   const venue = useVenueTime();
@@ -22,6 +30,10 @@ export function DirectorPage() {
   const helper = !isDirector && (can("checkin") || can("scores.any"));
   useTitle(helper ? "Game day" : null);
   const seesCodes = can("players.codes");
+
+  // Before the first match is called, show what's left to set up.
+  const planning = isDirector && !resolver.allMatches().some((v) => v.status === "called" || v.status === "final");
+  const regOpen = useRegistrationOpen(tid, planning);
 
   useEffect(() => {
     if (!seesCodes) return;
@@ -51,6 +63,67 @@ export function DirectorPage() {
   const all = resolver.allMatches();
   const attention = all.filter((v) => v.status === "disputed" || v.status === "conflict");
   const unconfirmed = all.filter((v) => v.status === "awaiting_confirm");
+  const underway = all.some((v) => v.status === "called" || v.status === "final");
+  const setup: Step[] = [
+    {
+      label: "Add the details",
+      done: !!state.address && !!state.startDate,
+      about: "Players find you by place and date.",
+      action: (next) => stepLink("/director/settings", "Add details", next),
+    },
+    {
+      label: "Open registration",
+      done: regOpen === true || state.events.length > 0,
+      about: "Pick your divisions and fees, then let players sign up. Or skip this and type in the teams with + New bracket.",
+      action: (next) => stepLink("/director/registration", "Set it up", next),
+    },
+    {
+      label: "Draw your first bracket",
+      done: state.events.length > 0,
+      about: "Once a division has its teams, draw it from Registration & payments.",
+      action: (next) => stepLink("/director/registration", "Go to divisions", next),
+    },
+    {
+      label: "Set start times",
+      done: state.events.length > 0 && state.events.every((e) => !!venue.start(e)),
+      about: "Players see when to show up, and check-in opens that day.",
+      action: (next) => stepLink("/director/start-times", "Set times", next),
+    },
+  ];
+  // Gone once play starts or everything is done; hidden until we know if registration is open, so no step flips.
+  const settingUp = planning && regOpen !== null && nextStep(setup) >= 0;
+  // The tools for the day come first; the ones used once come last.
+  const tools = [
+    {
+      name: "Game day",
+      links: [
+        can("checkin") && [
+          "/director/check-in",
+          `Check-in${state.settings.requireCheckIn ? ` (${Object.values(state.players).filter((p) => p.checkedInAt).length}/${Object.keys(state.players).length})` : ""}`,
+        ],
+        can("courts") && ["/courts", "Courts"],
+        can("registration.desk") && ["/director/dashboard", "Dashboard"],
+      ],
+    },
+    {
+      name: "Plan",
+      links: [
+        isDirector && ["/director/registration", "Registration & payments"],
+        isDirector && ["/director/start-times", "Start times"],
+        isDirector && ["/director/simulator", "Schedule simulator"],
+      ],
+    },
+    {
+      name: "Set up",
+      links: [
+        can("tournament.edit") && ["/director/promo", "Flyer and sponsors"],
+        can("staff.view") && ["/director/settings", "Tournament settings"],
+        ["/guide", "Guide & FAQ"],
+      ],
+    },
+  ]
+    .map((g) => ({ name: g.name, links: g.links.filter((l): l is [string, string] => !!l) }))
+    .filter((g) => g.links.length);
   const setSetting = async <K extends keyof Settings>(k: K, v: Settings[K]) => {
     const res = await perform({ type: "updateSettings", settings: { [k]: v } });
     if (!res.ok) notify(res.error);
@@ -66,50 +139,9 @@ export function DirectorPage() {
         <h1>
           {isDirector ? "Director" : "Game day"} <span className="muted small">· {roleNames(me.roles)}</span>
         </h1>
-        <span className="row gap">
-          {can("checkin") && (
-            <Link to="/director/check-in" className="btn small">
-              Check-in
-              {state.settings.requireCheckIn && ` (${Object.values(state.players).filter((p) => p.checkedInAt).length}/${Object.keys(state.players).length})`}
-            </Link>
-          )}
-          {helper && can("courts") && (
-            <Link to="/courts" className="btn small">
-              Courts
-            </Link>
-          )}
-          {isDirector && (
-            <Link to="/director/start-times" className="btn small">
-              Start times
-            </Link>
-          )}
-          {can("registration.desk") && (
-            <Link to="/director/dashboard" className="btn small">
-              Dashboard
-            </Link>
-          )}
-          {isDirector && (
-            <Link to="/director/simulator" className="btn small">
-              Schedule simulator
-            </Link>
-          )}
-          {can("tournament.edit") && (
-            <Link to="/director/promo" className="btn small">
-              Flyer and sponsors
-            </Link>
-          )}
-          {can("staff.view") && (
-            <Link to="/director/settings" className="btn small">
-              Tournament settings
-            </Link>
-          )}
-          <Link to="/guide" className="btn small">
-            Guide &amp; FAQ
-          </Link>
-        </span>
       </div>
 
-      {!state.address && can("tournament.edit") && (
+      {!settingUp && !state.address && can("tournament.edit") && (
         <p className="note warn" role="status">
           This tournament has no address yet, so players searching by state or city won&apos;t find it.{" "}
           <Link className="btn small ghost" to="/director/settings">
@@ -129,53 +161,98 @@ export function DirectorPage() {
         </p>
       )}
 
-      {isDirector && state.events.length === 0 && (
-        <div className="card hero">
-          <h2>Get {state.name} ready</h2>
-          <p className="muted">
-            Add brackets directly with <strong>+ New bracket</strong> (type in the teams), or open registration so players sign up and pay, then draw
-            brackets from the entries. Courts, name and dates are in Tournament settings.
-          </p>
-          <div className="row wrap">
-            <Link className="btn small ghost" to="/director/registration">
-              Open registration
-            </Link>
-            <Link className="btn small ghost" to="/director/settings">
-              Tournament settings
-            </Link>
-          </div>
-        </div>
-      )}
-
-      {can("scores.any") && (
+      {attention.length > 0 && can("scores.any") && (
         <>
           <h2 className="section-title">Needs you ({attention.length})</h2>
-          {attention.length ? (
-            <div className="match-grid">
-              {attention.map((v) => (
-                <MatchCard key={v.def.id} v={v} showEvent />
-              ))}
-            </div>
-          ) : (
-            <p className="muted">No disputes or corrected scores to fix.</p>
-          )}
-
-          <h2 className="section-title">Waiting for the other team to confirm ({unconfirmed.length})</h2>
-          {unconfirmed.length ? (
-            <div className="match-grid">
-              {unconfirmed.map((v) => (
-                <MatchCard key={v.def.id} v={v} showEvent />
-              ))}
-            </div>
-          ) : (
-            <p className="muted">Nothing waiting.</p>
-          )}
+          <div className="match-grid">
+            {attention.map((v) => (
+              <MatchCard key={v.def.id} v={v} showEvent />
+            ))}
+          </div>
         </>
       )}
 
+      {settingUp && <Checklist title="Get ready to play" steps={setup} />}
+
+      <nav className="tool-groups" aria-label="Director tools">
+        {tools.map((g) => (
+          <div key={g.name} className="tool-group">
+            <h2>{g.name}</h2>
+            <div className="row wrap gap">
+              {g.links.map(([to, label]) => (
+                <Link key={to} to={to} className="btn small">
+                  {label}
+                </Link>
+              ))}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      {can("scores.any") && unconfirmed.length > 0 && (
+        <>
+          <h2 className="section-title">Waiting for the other team to confirm ({unconfirmed.length})</h2>
+          <div className="match-grid">
+            {unconfirmed.map((v) => (
+              <MatchCard key={v.def.id} v={v} showEvent />
+            ))}
+          </div>
+        </>
+      )}
+      {can("scores.any") && underway && !attention.length && !unconfirmed.length && <p className="muted">All scores are in order. Nothing needs you right now.</p>}
+
       {isDirector && (
         <>
-          <h2 className="section-title">Settings</h2>
+          <div className="page-head">
+            <h2>Brackets</h2>
+            <div className="row gap">
+              <Link to="/director/new-event" className="btn small primary">
+                + New bracket
+              </Link>
+            </div>
+          </div>
+          {state.events.length === 0 && <p className="muted">None yet. Draw them from your sign-ups, or add one and type in the teams.</p>}
+          <ul className="event-list compact">
+            {state.events.map((e) => {
+              const p = eventProgress(resolver, e.id);
+              return (
+                <li key={e.id} className="event-row static">
+                  <div className="event-row-main">
+                    <Link to={`/events/${e.id}`}>
+                      <strong>{e.name}</strong>
+                    </Link>
+                    <span className="muted small">
+                      {e.formatLabel} · {venue.start(e) || "no start time"} · {p.done}/{p.total} played
+                    </span>
+                  </div>
+                  {can("brackets.delete") && (
+                    <button
+                      type="button"
+                      className="btn small ghost danger"
+                      onClick={() => {
+                        if (window.confirm(`Delete ${e.name} and all its scores? This can't be undone.`)) run({ type: "removeEvent", eventId: e.id });
+                      }}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+
+          <details className="tournament-section">
+            <summary>
+              <h2 className="section-title">Settings</h2>
+              <p className="muted small">
+                {[
+                  state.settings.autoDispatch ? "Courts fill automatically" : "You send matches to courts",
+                  `${state.settings.restMinutes} min rest`,
+                  `scores confirm after ${state.settings.autoConfirmMinutes} min`,
+                  state.settings.countsForOrs !== false ? "counts toward ORS" : "doesn't count toward ORS",
+                ].join(" · ")}
+              </p>
+            </summary>
           <div className="card settings">
             <label className="toggle">
               <input type="checkbox" checked={state.settings.autoDispatch} onChange={(e) => setSetting("autoDispatch", e.target.checked)} />
@@ -227,50 +304,14 @@ export function DirectorPage() {
               </HelpTip>
             </div>
           </div>
+          </details>
 
-          <div className="page-head">
-            <h2>Brackets</h2>
-            <div className="row gap">
-              <Link to="/director/registration" className="btn small">
-                Registration &amp; payments
-              </Link>
-              <Link to="/director/new-event" className="btn small primary">
-                + New bracket
-              </Link>
-            </div>
-          </div>
-          <ul className="event-list compact">
-            {state.events.map((e) => {
-              const p = eventProgress(resolver, e.id);
-              return (
-                <li key={e.id} className="event-row static">
-                  <div className="event-row-main">
-                    <Link to={`/events/${e.id}`}>
-                      <strong>{e.name}</strong>
-                    </Link>
-                    <span className="muted small">
-                      {e.formatLabel} · {venue.start(e) || "no start time"} · {p.done}/{p.total} played
-                    </span>
-                  </div>
-                  {can("brackets.delete") && (
-                    <button
-                      type="button"
-                      className="btn small ghost danger"
-                      onClick={() => {
-                        if (window.confirm(`Delete ${e.name} and all its scores? This can't be undone.`)) run({ type: "removeEvent", eventId: e.id });
-                      }}
-                    >
-                      Delete
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-
-          <div className="page-head">
-            <h2>Players and claim codes</h2>
-          </div>
+          <details className="tournament-section">
+            <summary>
+              <h2 className="section-title">
+                Players and claim codes {roster && <span className="muted section-count">{roster.length}</span>}
+              </h2>
+            </summary>
           <p className="muted small">
             Give each player their code. They enter it when they create an account (or under Account) to link it to their player profile, so they can
             enter and confirm their own scores.
@@ -312,6 +353,7 @@ export function DirectorPage() {
               </tbody>
             </table>
           )}
+          </details>
 
           {tid === DEMO_TOURNAMENT_ID && (
             <>

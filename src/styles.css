@@ -571,6 +571,19 @@ textarea {
   padding: 9px 11px;
   min-height: 44px;
 }
+/* A field that stopped its form (src/ui/fieldErrors.ts adds the shake). */
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+input[type="checkbox"][aria-invalid="true"],
+input[type="radio"][aria-invalid="true"] {
+  box-shadow: none;
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}
 /* Our own arrow: the browser's sits hard against the edge and ignores padding. */
 select:not([multiple]):not([size]) {
   appearance: none;
@@ -5944,7 +5957,8 @@ td code {
   font-size: 1.05rem;
   text-align: center;
 }
-.time-row input[aria-invalid="true"] {
+.form .ampm:has([data-error]) label.ampm-opt.ampm-opt,
+.form .day-picker:has([data-error]) label.day-chip.day-chip {
   border-color: var(--danger);
 }
 .ampm {
@@ -6878,6 +6892,22 @@ a.event-row {
   table.card td {
     overflow-wrap: anywhere;
   }
+}
+
+/* Same-width digits, so a counting number (src/ui/CountUp.tsx) doesn't jitter. */
+.count-up {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Drawn by src/ui/confetti.ts; taps go straight through it. */
+canvas[data-confetti] {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 /* Reduced motion: nothing moves or loops, but fades and colour changes stay. Keep this block last. */
