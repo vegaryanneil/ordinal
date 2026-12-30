@@ -1,8 +1,8 @@
 /* Ordinal's look: forest green, one lime accent for the next action, pale paper. */
 @font-face {
-  font-family: "Instrument Sans";
-  src: url("./fonts/instrument-sans-latin.woff2") format("woff2"); /* licence: src/fonts/instrument-sans-OFL.txt */
-  font-weight: 400 700;
+  font-family: "Manrope";
+  src: url("./fonts/manrope-latin.woff2") format("woff2"); /* licence: src/fonts/manrope-OFL.txt */
+  font-weight: 200 800;
   font-display: swap;
 }
 
@@ -103,7 +103,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 1rem/1.55 "Instrument Sans", "Helvetica Neue", Helvetica, Arial, ui-sans-serif, system-ui, sans-serif;
+  font: 1rem/1.55 "Manrope", "Helvetica Neue", Helvetica, Arial, ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
@@ -111,7 +111,7 @@ body {
 h1,
 h2,
 h3 {
-  letter-spacing: -0.03em;
+  letter-spacing: -0.04em;
   font-weight: 600;
   text-wrap: balance;
 }
@@ -137,7 +137,7 @@ td a:not(.btn) {
 }
 h1 {
   font-size: clamp(1.8rem, 3.4vw, 2.5rem);
-  letter-spacing: -0.04em;
+  letter-spacing: -0.045em;
   margin: 0;
   line-height: 1.08;
 }
@@ -148,7 +148,7 @@ h2 {
 }
 h3 {
   font-size: 1rem;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.025em;
   margin: 0;
 }
 ::selection {
@@ -348,7 +348,7 @@ h3 {
   .site-account {
     gap: 6px;
   }
-  .site-user {
+  .btn.site-user {
     display: block; /* so a long name ends in … instead of losing both ends */
     align-content: center;
     max-width: max(96px, 26vw);
@@ -6592,6 +6592,9 @@ label a:not(.btn) {
 }
 .ors-page-head p {
   margin: 0;
+}
+.ors-page-head .lp-eyebrow {
+  margin-bottom: 6px;
 }
 .ors-page-controls,
 .ors-kind {
