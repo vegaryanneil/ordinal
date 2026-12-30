@@ -299,7 +299,9 @@ export function LandingPage() {
           <div className="lp-wrap lp-hero-grid">
             <div className="lp-hero-copy">
               <p className="lp-eyebrow">Pickleball tournament software</p>
-              <h1>You run the tournament. Ordinal runs the courts.</h1>
+              <h1>
+                You run the tournament. <span className="lp-hue">Ordinal</span> runs the courts.
+              </h1>
               <p className="lp-lede">
                 Players remember a well-run tournament. Ordinal calls each match, alerts the players and keeps the scores live, so you can give them a
                 day worth coming back for.

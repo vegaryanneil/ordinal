@@ -65,6 +65,21 @@
   line-height: 1;
   letter-spacing: -0.045em;
 }
+/* "Ordinal" in the headline: starts lime, then drifts slowly around the color wheel */
+.lp .lp-hue {
+  display: inline-block;
+  color: var(--lime);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-contrast="high"]) .lp .lp-hue {
+    animation: lp-hue 14s linear infinite;
+  }
+}
+@keyframes lp-hue {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
 .lp .lp-lede {
   max-width: 27em;
   margin-bottom: 32px;
