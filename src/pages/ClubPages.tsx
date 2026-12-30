@@ -156,7 +156,7 @@ export function ClubPage() {
 
   return (
     <section>
-      <div className="club-hero" style={{ borderLeftColor: club.color }}>
+      <div className="club-hero">
         <ClubBadge club={club} size={56} />
         <div>
           <h1>{club.name}</h1>

@@ -102,21 +102,21 @@ function layout(l: Layout): Email {
   const p = (s: string) => `<p style="margin:0 0 14px;line-height:1.5">${esc(s)}</p>`;
   const rows = l.rows?.length
     ? `<table role="presentation" style="width:100%;border-collapse:collapse;margin:4px 0 16px">${l.rows
-        .map(([a, b]) => `<tr><td style="padding:6px 0;border-bottom:1px solid #e5e7eb">${esc(a)}</td><td style="padding:6px 0;border-bottom:1px solid #e5e7eb;text-align:right;white-space:nowrap">${esc(b)}</td></tr>`)
+        .map(([a, b]) => `<tr><td style="padding:6px 0;border-bottom:1px solid #d5dccf">${esc(a)}</td><td style="padding:6px 0;border-bottom:1px solid #d5dccf;text-align:right;white-space:nowrap">${esc(b)}</td></tr>`)
         .join("")}${l.total ? `<tr><td style="padding:8px 0;font-weight:700">${esc(l.total[0])}</td><td style="padding:8px 0;text-align:right;font-weight:700">${esc(l.total[1])}</td></tr>` : ""}</table>`
     : "";
   const button = l.button
-    ? `<p style="margin:20px 0"><a href="${esc(l.button.url)}" style="background:#2f47c9;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block;font-weight:600">${esc(l.button.label)}</a></p>
-       <p style="margin:0 0 14px;font-size:13px;color:#6b7280">Or paste this link into your browser:<br><span style="word-break:break-all">${esc(l.button.url)}</span></p>`
+    ? `<p style="margin:20px 0"><a href="${esc(l.button.url)}" style="background:#122d28;color:#f4f6f1;text-decoration:none;padding:12px 20px;border-radius:14px;display:inline-block;font-weight:600">${esc(l.button.label)}</a></p>
+       <p style="margin:0 0 14px;font-size:13px;color:#516159">Or paste this link into your browser:<br><span style="word-break:break-all">${esc(l.button.url)}</span></p>`
     : "";
-  const html = `<!DOCTYPE html><html><body style="margin:0;background:#f5f6f8;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111827">
+  const html = `<!DOCTYPE html><html><body style="margin:0;background:#f4f6f1;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#122d28">
 <div style="max-width:520px;margin:0 auto;padding:24px">
-<div style="font-weight:700;font-size:18px;letter-spacing:-0.02em;margin-bottom:16px;display:flex;align-items:center;gap:8px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;background:#2f47c9;color:#fff;text-align:center;line-height:24px;font-size:14px">O</span>Ordinal</div>
-<div style="background:#fff;border-radius:12px;padding:24px">
+<div style="font-weight:700;font-size:18px;letter-spacing:-0.02em;margin-bottom:16px;display:flex;align-items:center;gap:8px"><span style="display:inline-block;width:24px;height:24px;border-radius:7px;background:#122d28;color:#d5fc65;text-align:center;line-height:24px;font-size:14px">O</span>Ordinal</div>
+<div style="background:#fff;border-radius:22px;padding:24px">
 <h1 style="font-size:20px;margin:0 0 16px">${esc(l.heading)}</h1>
 ${l.lines.map(p).join("\n")}${rows}${button}
 </div>
-<p style="font-size:12px;color:#6b7280;margin:16px 4px">${esc(l.footer)}</p>
+<p style="font-size:12px;color:#516159;margin:16px 4px">${esc(l.footer)}</p>
 </div></body></html>`;
   const text = [
     l.heading,

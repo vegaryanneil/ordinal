@@ -32,7 +32,7 @@ export function clubRoleNames(roles: readonly ClubRole[]): string {
   return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-export const CLUB_COLORS = ["#2f47c9", "#0f766e", "#15803d", "#b45309", "#c2410c", "#be123c", "#7e22ce", "#334155"];
+export const CLUB_COLORS = ["#122d28", "#2f47c9", "#0f766e", "#15803d", "#b45309", "#c2410c", "#be123c", "#7e22ce", "#334155"];
 
 /** Black or white, whichever reads better on this background colour. */
 export function textOn(hex: string): "#ffffff" | "#111827" {

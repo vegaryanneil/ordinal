@@ -8,6 +8,7 @@ import { DisplayMenu } from "../ui/display";
 import { InstallButton } from "../ui/InstallButton";
 import { Wordmark } from "../ui/Logo";
 import { jumpTo, onJumpClick } from "../ui/jump";
+import "../landing.css";
 
 // The front door for people who aren't signed in: what Ordinal is, and two ways in.
 // Players go find a tournament; organizers apply, then host one.
@@ -158,19 +159,43 @@ function OpenTournaments({ onLoaded }: { onLoaded: () => void }) {
   );
 }
 
-/** A drawn-in-HTML court call, so the hero shows the product instead of describing it. */
-function CourtCallPreview() {
+/** A bracket narrowing to one winner, in thin parallel lines. Decoration only. */
+function BracketLines({ className }: { className: string }) {
   return (
-    <figure className="lp-preview" aria-label="Example: a phone alert telling a team to go to Court 3, and the live score of their match">
-      <div className="lp-phone" aria-hidden="true">
-        <div className="lp-alert">
-          <span className="lp-alert-app">Ordinal · now</span>
-          <strong>You&apos;re up on Court 3</strong>
-          <span>Mixed Doubles 3.5 · Semifinal vs Fischer / Silva</span>
+    <svg className={`lp-lines ${className}`} viewBox="0 0 640 240" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" focusable="false">
+      {[8, 40, 72, 104, 136, 168, 200, 232].map((y, i) => {
+        const a = 24 + Math.floor(i / 2) * 64; // each pair meets halfway between its two lines
+        const b = 56 + Math.floor(i / 4) * 128;
+        const slope = (from: number, to: number) => Math.abs(to - from); // 45 degrees
+        return (
+          <path
+            key={y}
+            pathLength={1}
+            d={`M0 ${y}H120L${120 + slope(y, a)} ${a}H240L${240 + slope(a, b)} ${b}H380L${380 + slope(b, 120)} 120H640`}
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+/** Two drawn-in-HTML phones, so the hero shows the product instead of describing it. */
+function PhonePreview() {
+  return (
+    <figure className="lp-preview" aria-label="Example: a phone alert telling a team to go to Court 3 with the live score of their match, and a player's rating">
+      <div className="lp-phone lp-phone-main" aria-hidden="true">
+        <div className="lp-phone-top">
+          <span>Ordinal</span>
+          <span className="lp-avatar">MI</span>
+        </div>
+        <div className="lp-call">
+          <span>You&apos;re up on</span>
+          <strong>Court 3</strong>
+          <span>Mixed Doubles 3.5 · Semifinal</span>
         </div>
         <div className="lp-match">
           <div className="lp-match-head">
-            <span className="lp-court">Court 3</span>
+            <span>Court 3</span>
             <span className="lp-live">
               <span className="lp-live-dot" /> Live
             </span>
@@ -191,7 +216,33 @@ function CourtCallPreview() {
               <b>4</b>
             </span>
           </div>
-          <div className="lp-next">Next on Court 3: Men&apos;s Doubles 4.0 · Final</div>
+        </div>
+        <div className="lp-next">
+          <span>Next on Court 3</span>
+          <strong>Men&apos;s Doubles 4.0 · Final</strong>
+        </div>
+      </div>
+      <div className="lp-phone lp-phone-side" aria-hidden="true">
+        <div className="lp-phone-top">
+          <span>Maya Ito</span>
+          <span className="lp-avatar">MI</span>
+        </div>
+        <div className="lp-rating">
+          <span>Doubles rating</span>
+          <strong>3.62</strong>
+          <span>ORS</span>
+        </div>
+        <div className="lp-reliability">
+          <span>
+            Reliability <b>84%</b>
+          </span>
+          <span className="lp-bar">
+            <span />
+          </span>
+        </div>
+        <div className="lp-next">
+          <span>Medals</span>
+          <strong>2 gold · 1 silver</strong>
         </div>
       </div>
     </figure>
@@ -276,8 +327,9 @@ export function LandingPage() {
                 <InstallButton className="btn small ghost" />
               </div>
             </div>
-            <CourtCallPreview />
+            <PhonePreview />
           </div>
+          <BracketLines className="lp-lines-hero" />
         </section>
 
         <div className="lp-wrap">
@@ -371,7 +423,8 @@ export function LandingPage() {
         </div>
 
         <section className="lp-final" aria-labelledby="lp-final">
-          <div className="lp-wrap">
+          <div className="lp-final-panel">
+            <BracketLines className="lp-lines-final" />
             <h2 id="lp-final">Your players are ready. Let&apos;s run a great one.</h2>
             <div className="lp-ctas">
               <SiteLink to={canCreate ? HOST : APPLY} className="btn primary lp-cta">

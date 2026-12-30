@@ -444,7 +444,7 @@ function Timeline({ result, state }: { result: SimResult; state: TournamentState
   const step = span > 12 * 3_600_000 ? 3 * 3_600_000 : 3_600_000;
   for (let t = firstHour; t < result.end; t += step) ticks.push(t);
   return (
-    <div className="card sim-timeline">
+    <div className="card sim-timeline" role="group" aria-label="Court use" tabIndex={0}>
       <div className="sim-legend small">
         {result.events
           .filter((e) => result.courts.some((c) => c.slots.some((x) => x.eventId === e.eventId)))
