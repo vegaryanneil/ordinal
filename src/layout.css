@@ -1,0 +1,503 @@
+/* The open layout: small typed labels, large tight titles, soft gray intros, few boxes, lots of space.
+   Loaded after styles.css. White panels stay for things you work inside; lists, facts and forms sit on the page. */
+:root {
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --space-title: clamp(28px, 4vw, 52px);
+  --space-section: clamp(52px, 7vw, 96px);
+}
+
+.content {
+  padding-top: clamp(28px, 5vw, 64px);
+  padding-bottom: clamp(88px, 11vw, 152px);
+}
+
+/* Titles */
+.content h1 {
+  font-size: clamp(2.1rem, 4.8vw, 3.4rem);
+  line-height: 1.04;
+}
+.page-head:has(> h1, > div > h1),
+.ors-page-head {
+  margin: 0 0 var(--space-title);
+  gap: 20px;
+  align-items: flex-end;
+}
+.content :is(.section-title, .page-head h2) {
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+.section-title,
+.page-head:has(> h2) {
+  margin: var(--space-section) 0 clamp(18px, 2.2vw, 28px);
+}
+.page-head > .section-title {
+  margin: 0;
+}
+.content > section > .section-title:first-child,
+.page-head:has(> h2):first-child,
+.visually-hidden + .page-head,
+summary > .section-title {
+  margin-top: 0;
+}
+summary > .section-title {
+  margin-bottom: 0;
+}
+.content h1 .small {
+  margin-left: 6px;
+  font-size: 0.95rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* A title's intro sits close to it, then the page opens up. */
+.page-head:has(+ .muted) {
+  margin-bottom: 20px;
+}
+.page-head:has(> h1) + p.muted {
+  max-width: 44rem;
+  margin: 0 0 var(--space-title);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+.content :is(.auth, .guide, .legal, .create-event) > h1,
+.content > section > h1:not(.visually-hidden) {
+  margin-bottom: clamp(18px, 2.4vw, 30px);
+}
+.content .card > h2 {
+  font-size: 1.5rem;
+  letter-spacing: -0.04em;
+}
+.section-count {
+  font: 400 0.8125rem/1 var(--mono);
+  letter-spacing: 0.04em;
+  vertical-align: 0.5em;
+}
+
+/* Small typed labels: what a number is, a table's columns, a bracket's rounds */
+.stat > .muted:first-child,
+.profile-stats dt,
+.ors-stat-label,
+.reg-table th,
+.lp-eyebrow {
+  font: 400 0.8125rem/1.35 var(--mono);
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+/* Facts: a label and a large number, nothing around them */
+.stats,
+.profile-stats {
+  gap: 32px clamp(24px, 3vw, 44px);
+  margin: 0 0 var(--space-section);
+}
+.card.stat,
+.profile-stats > div {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.card.stat {
+  gap: 10px;
+}
+.card.stat strong,
+.profile-stats dd {
+  font-size: clamp(1.6rem, 2.6vw, 2.1rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+.profile-stats dd {
+  margin-top: 10px;
+}
+
+/* Panels */
+.content .card {
+  border-color: transparent;
+  border-radius: 26px;
+}
+.content > section > .card,
+.content > section > section.card {
+  padding: clamp(20px, 2.8vw, 34px);
+}
+.content .card .card {
+  border-color: var(--border);
+  border-radius: 18px;
+}
+
+/* Forms and filters: the fields are the boxes */
+.content :is(section, main, div) > .card:is(.form, .settings, .find-filters) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.card:is(.form, .settings) {
+  gap: 20px;
+}
+.content .card .card:is(.form, .settings) {
+  padding: 0;
+}
+
+/* Lists: rows on a hairline */
+.event-list {
+  gap: 0;
+  border-top: 1px solid var(--border);
+}
+.event-row {
+  padding: 22px 40px 22px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+.event-row > .chev {
+  right: 8px;
+}
+.event-row-main {
+  gap: 6px;
+}
+.event-row-main > strong {
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+a.event-row:hover {
+  border-color: var(--border);
+}
+@media (hover: hover) and (pointer: fine) {
+  a.event-row:hover .event-row-main > strong {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+}
+
+.event-list:has(> .card) {
+  gap: 16px;
+  border: 0;
+}
+
+/* Reading panels (tables, charts, achievements) sit on the page too */
+.content :is(.dash-card, .ors-graph-card, .profile-section, .sim-table-wrap, .top-players, .flyer, .card:has(> .table-scroll)) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.content :is(.dash-card, .ors-graph-card, .profile-section, .top-players, .card:has(> .table-scroll)) {
+  margin: 0 0 var(--space-section);
+}
+.content :is(.dash-card, .profile-section, .top-players) h2 {
+  font-size: clamp(1.4rem, 2.2vw, 1.75rem);
+  letter-spacing: -0.04em;
+}
+.dash-grid-2 {
+  gap: 0 clamp(28px, 4vw, 56px);
+  margin: 0;
+}
+.dash-of {
+  margin-left: 6px;
+  letter-spacing: 0;
+}
+.ach-group + .ach-group {
+  margin-top: 40px;
+}
+.ors-stats {
+  margin-bottom: var(--space-section);
+}
+.ors-stats .lp-org-feature:not(.featured-stat) {
+  padding-inline: 8px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.ors-stat-value {
+  font-weight: 600;
+  letter-spacing: -0.045em;
+}
+
+.content .card:has(> .table-scroll) > h2,
+.ors-graph-card > h2 {
+  margin-bottom: 20px;
+}
+.event-nav {
+  margin-bottom: 22px;
+}
+
+/* Things stacked on a page keep their distance */
+.content > section > .card + .card {
+  margin-top: 16px;
+}
+.auth > .card + .card,
+.content > section > .card.form + .card,
+.content > section > .card + .card.form {
+  margin-top: clamp(44px, 5vw, 64px);
+}
+.auth > .card.form + .card.form,
+.auth > .card.form + .card {
+  padding-top: clamp(28px, 3vw, 40px);
+  border-top: 1px solid var(--border);
+}
+.content .card + .stats,
+.muted + .stats {
+  margin-top: clamp(32px, 4vw, 52px);
+}
+.club-hero {
+  margin-bottom: var(--space-section);
+}
+.tournament-section + .tournament-section,
+.find-results-head,
+.queue-zone {
+  margin-top: clamp(44px, 5vw, 72px);
+}
+.queue-zone > .section-title {
+  margin-top: 0;
+}
+.find-results-head {
+  margin-bottom: 24px;
+}
+.content .find-results-head h2,
+.content .find-clubs h2 {
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  letter-spacing: -0.045em;
+}
+.find-type {
+  margin-bottom: clamp(24px, 3vw, 36px);
+}
+.content > section > .tabs {
+  margin: clamp(24px, 3vw, 36px) 0 clamp(24px, 3vw, 32px);
+}
+.flyer {
+  margin: var(--space-section) 0 0;
+}
+
+/* A profile's name gets the row; its buttons go under it */
+.profile-hero {
+  gap: 28px clamp(24px, 4vw, 48px);
+  margin: 0 0 var(--space-section);
+}
+.profile-hero-main {
+  flex: 1 1 24rem;
+}
+.profile-hero-main > p {
+  margin: 14px 0;
+}
+
+/* Leagues: columns on a hairline */
+.league-list {
+  gap: clamp(36px, 4vw, 56px) clamp(24px, 3vw, 40px);
+}
+.content .league-card {
+  gap: 10px;
+  padding: 20px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+.content .league-card strong {
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.content a.league-card:hover {
+  border-color: var(--text);
+}
+
+/* Divisions inside a tournament card */
+.find-divs {
+  gap: 0;
+}
+.find-div {
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+.t-card .bracket-signups {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+.t-card .bracket-signups > summary {
+  padding-inline: 0;
+}
+
+/* Tournament cards: the cover is the only box */
+.t-card-grid {
+  gap: clamp(44px, 5vw, 72px) clamp(20px, 2.4vw, 32px);
+}
+.content .t-card {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+}
+.t-card-cover {
+  border-radius: 24px;
+}
+.t-card-body {
+  gap: 8px;
+  padding: 20px 0 0;
+}
+.t-card-title {
+  font-size: 1.35rem;
+  letter-spacing: -0.035em;
+}
+
+/* Numbered steps, as on the home page */
+.guide {
+  max-width: none;
+}
+.guide > :not(.guide-section),
+.guide-section > :not(.guide-steps, h2) {
+  max-width: 760px;
+}
+.guide-steps + * {
+  margin-top: clamp(44px, 5vw, 64px);
+}
+.guide-jump {
+  margin: 28px 0 var(--space-section);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.guide-section {
+  margin: 0 0 clamp(72px, 10vw, 136px);
+}
+.content .guide-section > h2 {
+  font-size: clamp(1.7rem, 3.4vw, 2.6rem);
+  letter-spacing: -0.045em;
+  margin-bottom: clamp(28px, 4vw, 52px);
+}
+.guide-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: clamp(52px, 6vw, 80px) clamp(28px, 4vw, 56px);
+}
+.guide-steps li {
+  padding: 0;
+}
+.guide-steps li::before {
+  content: counter(step, decimal-leading-zero);
+  position: static;
+  display: block;
+  width: auto;
+  height: auto;
+  margin-bottom: 20px;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: 400 0.8125rem/1 var(--mono);
+  letter-spacing: 0.08em;
+}
+.guide-steps h3 {
+  margin: 0 0 14px;
+  font-size: 1.5rem;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+}
+.guide-steps p {
+  color: var(--muted);
+}
+.guide-faq {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+.guide-faq summary {
+  padding: 18px 0;
+}
+.guide-answer {
+  padding: 0 0 18px;
+}
+
+/* Nothing here yet: said in the same voice as a page title */
+.empty {
+  max-width: none;
+  margin: 0;
+  padding: clamp(20px, 4vw, 48px) 0;
+  text-align: left;
+}
+.empty h1 {
+  margin-bottom: 20px;
+}
+.empty p {
+  max-width: 34rem;
+}
+
+/* High contrast keeps its edges */
+html[data-contrast="high"] .content .card:not(.stat, .form, .settings, .find-filters, .t-card, .dash-card, .ors-graph-card, .profile-section, .top-players, .flyer, .league-card, .sim-table-wrap, :has(> .table-scroll)) {
+  border-color: var(--border);
+}
+@media (prefers-contrast: more) {
+  .content .card:not(.stat, .form, .settings, .find-filters, .t-card, .dash-card, .ors-graph-card, .profile-section, .top-players, .flyer, .league-card, .sim-table-wrap, :has(> .table-scroll)) {
+    border-color: var(--border);
+  }
+}
+
+@media (max-width: 640px) {
+  .content > section > .card,
+  .content > section > section.card {
+    border-radius: 22px;
+  }
+  .card.hero h1 {
+    font-size: 1.8rem;
+  }
+  .guide-steps {
+    gap: 56px;
+  }
+  .ors-stats {
+    gap: 28px 20px;
+  }
+}
+
+/* A note on its own is a rounded panel; inside a match it stays flush. */
+.content .note:not(.card, .match *, .modal *) {
+  border: 0;
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+.club-hero h1 {
+  margin-bottom: 10px;
+}
+
+/* An opened section's title keeps its distance from the cards. */
+details.tournament-section[open] > summary {
+  margin-bottom: 24px;
+}
+/* The hairline runs under the share button too. */
+.event-share-row {
+  border-bottom: 1px solid var(--border);
+}
+.event-share-row > .event-row {
+  border-bottom: 0;
+}
+/* Sign-ups inside a narrow tournament card */
+.t-card .bracket-signups ul {
+  padding-inline: 0;
+}
+.bracket-signup > summary > strong,
+.bracket-signup > summary > :last-child {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.content .card.hero > h1 {
+  margin-bottom: 18px;
+}
+.content .event-list + .flyer {
+  margin-top: var(--space-section);
+}
+.visually-hidden + .flyer {
+  margin-top: 0;
+}
+.content .sponsors {
+  margin-top: var(--space-section);
+}

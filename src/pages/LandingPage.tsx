@@ -383,7 +383,7 @@ export function LandingPage() {
               {STEPS.map((s, i) => (
                 <li key={s.title}>
                   <span className="lp-step-num" aria-hidden="true">
-                    {i + 1}
+                    {String(i + 1).padStart(2, "0")}
                   </span>
                   <div>
                     <h3>{s.title}</h3>

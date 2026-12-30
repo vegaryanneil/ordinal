@@ -24,11 +24,8 @@
   font-size: 1rem;
 }
 .lp .lp-eyebrow {
-  margin-bottom: 16px;
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
+  margin-bottom: 20px;
+  font: 400 0.875rem/1.4 var(--mono);
   color: var(--muted);
 }
 
@@ -226,7 +223,7 @@
 
 /* Sections */
 .lp .lp-section {
-  padding: clamp(64px, 9vw, 128px) 0 0;
+  padding: clamp(80px, 12vw, 168px) 0 0;
 }
 .lp .lp-section h2,
 .lp .lp-final h2 {
@@ -423,26 +420,80 @@
   color: #122d28;
 }
 
-/* Three steps on sage */
-.lp .lp-steps {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 36px;
-  padding: clamp(26px, 4vw, 48px);
-  border-radius: 32px;
-  background: var(--sage);
+/* Director features after the first: open columns, tags as small typed words */
+.lp #organizers .lp-org-features {
+  gap: clamp(52px, 6vw, 84px) clamp(28px, 4vw, 56px);
 }
-.lp .lp-steps li {
-  flex-direction: column;
-  gap: 18px;
+.lp #organizers .lp-org-feature:not(.featured) {
   padding: 0;
   border: 0;
+  border-radius: 0;
+  background: none;
+}
+.lp #organizers .lp-org-feature:not(.featured) p {
+  max-width: 27rem;
+}
+.lp .lp-org-tags {
+  gap: 6px 18px;
+}
+.lp .lp-org-feature:not(.featured) .lp-org-tags li {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: 400 0.8125rem/1.4 var(--mono);
+}
+.lp .lp-org-features-4,
+.lp .lp-easy-list {
+  gap: clamp(48px, 5vw, 72px) clamp(28px, 4vw, 56px);
+  margin-bottom: clamp(48px, 6vw, 80px);
+}
+
+/* Three steps: small numbers, large words, nothing around them but space. */
+.lp .lp-steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 clamp(28px, 4vw, 56px);
+  margin: clamp(88px, 13vw, 176px) 0;
+}
+.lp .lp-steps li {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   background: none;
   box-shadow: none;
 }
 .lp .lp-step-num {
-  background: var(--forest);
-  color: var(--on-forest);
-  font-weight: 600;
+  display: block;
+  width: auto;
+  height: auto;
+  margin-bottom: clamp(18px, 2.2vw, 28px);
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: 400 0.8125rem/1 var(--mono);
+  letter-spacing: 0.08em;
+}
+.lp .lp-steps h3 {
+  margin: 0 0 clamp(16px, 2vw, 26px);
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+.lp .lp-steps p {
+  max-width: 21rem;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+@media (max-width: 760px) {
+  .lp .lp-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 64px;
+    margin: 88px 0;
+  }
+  .lp .lp-steps h3 {
+    font-size: 2rem;
+  }
 }
 .lp .lp-easy {
   padding-bottom: clamp(64px, 9vw, 128px);
@@ -622,7 +673,7 @@ html[data-contrast="high"] .lp .lp-final :focus-visible {
 html[data-contrast="high"] .lp-lines {
   display: none;
 }
-html[data-contrast="high"] .lp :is(.lp-org-feature.featured, .lp-steps, .lp-final-panel, .lp-header) {
+html[data-contrast="high"] .lp :is(.lp-org-feature.featured, .lp-final-panel, .lp-header) {
   border: 2px solid var(--border);
 }
 html[data-contrast="high"] .lp #organizers .lp-org-feature {
