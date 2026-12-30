@@ -1,4 +1,3 @@
-import { Link } from "../nav";
 import { useStore } from "../store";
 import { EmptyState } from "../ui/components";
 import { PromoEditor } from "../ui/PromoEditor";
@@ -12,9 +11,6 @@ export function PromoPage() {
     <section className="promo">
       <div className="page-head">
         <h1>Flyer and sponsors</h1>
-        <Link to="/director" className="small">
-          ‹ Director
-        </Link>
       </div>
       <p className="muted">Players see these on the tournament&apos;s home and registration pages.</p>
       <PromoEditor base={`/api/tournaments/${encodeURIComponent(tid)}`} name={state.name} notify={notify} flyer={state.flyer} sponsors={state.sponsors ?? []} />

@@ -1,3 +1,4 @@
+import { useDirectorTools } from "../ui/DirectorNav";
 import { Checklist, nextStep, type Step } from "../ui/Steps";
 import { useRegistrationOpen } from "../ui/useRegistrationOpen";
 import { useTitle } from "../title";
@@ -34,6 +35,7 @@ export function DirectorPage() {
   // Before the first match is called, show what's left to set up.
   const planning = isDirector && !resolver.allMatches().some((v) => v.status === "called" || v.status === "final");
   const regOpen = useRegistrationOpen(tid, planning);
+  const tools = useDirectorTools();
 
   useEffect(() => {
     if (!seesCodes) return;
@@ -80,8 +82,8 @@ export function DirectorPage() {
     {
       label: "Draw your first bracket",
       done: state.events.length > 0,
-      about: "Once a division has its teams, draw it from Registration & payments.",
-      action: (next) => stepLink("/director/registration", "Go to divisions", next),
+      about: "Once a division has its teams, draw it. You can draw several at once.",
+      action: (next) => stepLink("/director/draw", "Draw brackets", next),
     },
     {
       label: "Set start times",
@@ -92,38 +94,6 @@ export function DirectorPage() {
   ];
   // Gone once play starts or everything is done; hidden until we know if registration is open, so no step flips.
   const settingUp = planning && regOpen !== null && nextStep(setup) >= 0;
-  // The tools for the day come first; the ones used once come last.
-  const tools = [
-    {
-      name: "Game day",
-      links: [
-        can("checkin") && [
-          "/director/check-in",
-          `Check-in${state.settings.requireCheckIn ? ` (${Object.values(state.players).filter((p) => p.checkedInAt).length}/${Object.keys(state.players).length})` : ""}`,
-        ],
-        can("courts") && ["/courts", "Courts"],
-        can("registration.desk") && ["/director/dashboard", "Dashboard"],
-      ],
-    },
-    {
-      name: "Plan",
-      links: [
-        isDirector && ["/director/registration", "Registration & payments"],
-        isDirector && ["/director/start-times", "Start times"],
-        isDirector && ["/director/simulator", "Schedule simulator"],
-      ],
-    },
-    {
-      name: "Set up",
-      links: [
-        can("tournament.edit") && ["/director/promo", "Flyer and sponsors"],
-        can("staff.view") && ["/director/settings", "Tournament settings"],
-        ["/guide", "Guide & FAQ"],
-      ],
-    },
-  ]
-    .map((g) => ({ name: g.name, links: g.links.filter((l): l is [string, string] => !!l) }))
-    .filter((g) => g.links.length);
   const setSetting = async <K extends keyof Settings>(k: K, v: Settings[K]) => {
     const res = await perform({ type: "updateSettings", settings: { [k]: v } });
     if (!res.ok) notify(res.error);
@@ -140,6 +110,26 @@ export function DirectorPage() {
           {isDirector ? "Director" : "Game day"} <span className="muted small">· {roleNames(me.roles)}</span>
         </h1>
       </div>
+
+      <nav className="tool-groups" aria-label="Director pages">
+        {tools.map((g) => (
+          <div key={g.name} className="tool-group">
+            <h2>{g.name}</h2>
+            <div className="row wrap gap">
+              {g.links.map(([to, label]) => (
+                <Link key={to} to={to} className="btn small">
+                  {label}
+                </Link>
+              ))}
+              {g.name === "Set up" && (
+                <Link to="/guide" className="btn small">
+                  Guide &amp; FAQ
+                </Link>
+              )}
+            </div>
+          </div>
+        ))}
+      </nav>
 
       {!settingUp && !state.address && can("tournament.edit") && (
         <p className="note warn" role="status">
@@ -174,21 +164,6 @@ export function DirectorPage() {
 
       {settingUp && <Checklist title="Get ready to play" steps={setup} />}
 
-      <nav className="tool-groups" aria-label="Director tools">
-        {tools.map((g) => (
-          <div key={g.name} className="tool-group">
-            <h2>{g.name}</h2>
-            <div className="row wrap gap">
-              {g.links.map(([to, label]) => (
-                <Link key={to} to={to} className="btn small">
-                  {label}
-                </Link>
-              ))}
-            </div>
-          </div>
-        ))}
-      </nav>
-
       {can("scores.any") && unconfirmed.length > 0 && (
         <>
           <h2 className="section-title">Waiting for the other team to confirm ({unconfirmed.length})</h2>
@@ -206,8 +181,11 @@ export function DirectorPage() {
           <div className="page-head">
             <h2>Brackets</h2>
             <div className="row gap">
-              <Link to="/director/new-event" className="btn small primary">
+              <Link to="/director/new-event" className="btn small">
                 + New bracket
+              </Link>
+              <Link to="/director/draw" className="btn small primary">
+                Draw brackets
               </Link>
             </div>
           </div>

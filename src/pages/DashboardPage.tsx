@@ -443,9 +443,6 @@ export function DashboardPage() {
           >
             Payments CSV
           </a>
-          <Link to="/director" className="small">
-            ‹ Director
-          </Link>
         </span>
       </div>
 

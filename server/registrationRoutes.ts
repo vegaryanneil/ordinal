@@ -273,6 +273,19 @@ export function mountRegistration(
   app.post(`${R}/divisions/standard`, handle((req) => (needPerm(db, req, "registration.setup"), { added: reg.addStandardDivisions(db, tidOf(req), req.body?.keys) })));
   app.post(`${R}/divisions/remove`, handle((req) => (needPerm(db, req, "registration.setup"), reg.removeDivisions(db, tidOf(req), req.body?.ids))));
 
+  app.post(
+    `${R}/start-times`,
+    handle((req) => {
+      const u = needPerm(db, req, "brackets.create");
+      if (Array.isArray(req.body?.divisionIds) && req.body.divisionIds.length) needPerm(db, req, "registration.setup");
+      const tid = tidOf(req);
+      const out = reg.setStartTimes(db, tid, req.body ?? {});
+      audit(db, tid, u.id, { type: "setStartTimes", divisionIds: req.body.divisionIds, eventIds: req.body.eventIds, callFrom: req.body.callFrom }, null);
+      if (out) hub.broadcast({ type: "state", tournamentId: tid, version: out.version, state: out.state }, out.before);
+      return {};
+    }),
+  );
+
   app.patch(`${R}/divisions/:id`, handle((req) => (needPerm(db, req, "registration.setup"), reg.updateDivision(db, tidOf(req), idOf(req), req.body ?? {}))));
 
   app.delete(`${R}/divisions/:id`, handle((req) => (needPerm(db, req, "registration.setup"), reg.deleteDivision(db, tidOf(req), idOf(req)))));

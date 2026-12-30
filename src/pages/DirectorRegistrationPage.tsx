@@ -1,10 +1,11 @@
+import { teamsToDraw } from "../shared/draw";
 import { CountUp } from "../ui/CountUp";
 import { Loading } from "../ui/Loading";
 import { PrizeEditor, PrizeLine } from "../ui/Prize";
 import { RatingTag } from "../ui/Ratings";
 import { PersonLink } from "../ui/PlayerLink";
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "../nav";
+import { Link, useLocation } from "../nav";
 import { FORMAT_LABELS, type FormatKind } from "../engine/formats";
 import { useVenueTime } from "../ui/venueTime";
 import { formatMoney, SERVICE_FEE_CENTS, type AdminDivision, type AdminEntry, type NewDivisionInput, type RegistrationAdmin } from "../shared/api";
@@ -41,6 +42,13 @@ export function DirectorRegistrationPage() {
     if (isDirector) reload();
   }, [isDirector, reload]);
 
+  // "Change seeds" on Draw brackets links to one division.
+  const { hash } = useLocation();
+  const loaded = !!data;
+  useEffect(() => {
+    if (loaded && hash.startsWith("#division-")) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [loaded, hash]);
+
   if (!isDirector)
     return <EmptyState>{me.user ? (
           "Your account isn't a director for this tournament."
@@ -70,9 +78,6 @@ export function DirectorRegistrationPage() {
     <section>
       <div className="page-head">
         <h1>Registration</h1>
-        <Link to="/director" className="btn small ghost">
-          ← Director
-        </Link>
       </div>
 
       <div className="stats">
@@ -118,11 +123,16 @@ export function DirectorRegistrationPage() {
 
       <div className="page-head">
         <h2>Divisions</h2>
-        {!adding && canSetup && (
-          <button type="button" className="btn small primary" onClick={() => setAdding(true)}>
-            Add division
-          </button>
-        )}
+        <div className="row gap wrap">
+          {!adding && canSetup && (
+            <button type="button" className="btn small" onClick={() => setAdding(true)}>
+              Add division
+            </button>
+          )}
+          <Link to="/director/draw" className="btn small primary">
+            Draw brackets
+          </Link>
+        </div>
       </div>
       {adding && (
         <NewDivisionForm
@@ -329,7 +339,6 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
   const canSetup = useStore().can("registration.setup");
   const R = useRegPath();
   const { notify } = useStore();
-  const navigate = useNavigate();
   const [showWithdrawn, setShowWithdrawn] = useState(false);
   const [seedBy, setSeedBy] = useState<RatingSource>(readSeedBy);
   const [seeding, setSeeding] = useState(false);
@@ -338,8 +347,7 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
   const withdrawn = d.entries.filter((e) => e.state === "withdrawn");
   const confirmed = active.filter((e) => e.confirmed);
   const drawn = d.status === "drawn";
-  const usesPools = d.format.format === "pools_se" || d.format.format === "pools_de";
-  const minTeams = usesPools ? (d.format.pools ?? 2) * 2 : 2;
+  const minTeams = teamsToDraw(d.format);
 
   const move = (id: string, dir: -1 | 1) => {
     const order = active.map((e) => e.id);
@@ -373,14 +381,11 @@ function DivisionAdmin({ d, currency, now, call }: { d: AdminDivision; currency:
     )
       return;
     const out = await call<{ eventId: string; teams: number }>("POST", `${R}/divisions/${d.id}/draw`);
-    if (out.ok) {
-      notify(`Drew ${d.name}: ${out.teams} teams`);
-      navigate(`/events/${out.eventId}`);
-    }
+    if (out.ok) notify(`Drew ${d.name}: ${out.teams} teams`);
   };
 
   return (
-    <div className="card reg-admin-div">
+    <div className="card reg-admin-div" id={`division-${d.id}`}>
       <div className="reg-entry-head">
         <div>
           <h3>

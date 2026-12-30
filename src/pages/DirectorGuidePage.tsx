@@ -212,7 +212,7 @@ const FAQS: Faq[] = [
       <p>
         It puts the division&apos;s confirmed teams into a bracket, in the seed order shown. Each player&apos;s account is linked, so they can enter their own
         scores right away. Teams that aren&apos;t confirmed or are on the waitlist are left out. If you didn&apos;t set a refund date, drawing also ends refunds.
-        You can only draw a division once, so check the seed order first.
+        You can only draw a division once, so check the seed order first. Draw them all from Director › Draw brackets: check the ones you want and draw them together.
       </p>
     ),
   },
@@ -584,8 +584,8 @@ const STEPS: { title: string; body: ReactNode }[] = [
     title: "Seed and draw",
     body: (
       <>
-        After registration closes, auto-seed each division, adjust with ▲▼, and choose <strong>Draw bracket</strong>. Run the <strong>Schedule simulator</strong> to check
-        the day finishes on time, and set start times so later divisions don&apos;t take courts early.
+        After registration closes, auto-seed each division, adjust with ▲▼, then check the ones that are ready in <strong>Director › Draw brackets</strong> and draw them together. Run the <strong>Schedule simulator</strong> to check
+        the day finishes on time, and in <strong>Director › Start times</strong> check the brackets that start together and set their time once, so later divisions don&apos;t take courts early.
       </>
     ),
   },

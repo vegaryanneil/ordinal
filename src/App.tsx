@@ -1,3 +1,6 @@
+import { ScrollTabs } from "./ui/ScrollTabs";
+import { DirectorNav } from "./ui/DirectorNav";
+import { DrawBracketsPage } from "./pages/DrawBracketsPage";
 import { Loading } from "./ui/Loading";
 import { PromoPage } from "./pages/PromoPage";
 import { CreateEventPage, NewLeagueRedirect } from "./pages/CreateEventPage";
@@ -192,41 +195,14 @@ function Toasts() {
   );
 }
 
-/** Main tab bar. On narrow screens it scrolls sideways: keep the active tab in view and fade whichever edge has more tabs. */
-function ScrollTabs({ children }: { children: React.ReactNode }) {
-  const ref = useRef<HTMLElement>(null);
-  const { pathname } = useLocation();
-  const [edges, setEdges] = useState({ left: false, right: false });
-  useEffect(() => {
-    const nav = ref.current;
-    if (!nav) return;
-    const update = () => setEdges({ left: nav.scrollLeft > 2, right: nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2 });
-    update();
-    nav.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    return () => {
-      nav.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-    };
-  }, []);
-  useEffect(() => {
-    const nav = ref.current;
-    const active = nav?.querySelector<HTMLElement>("a.active");
-    if (!nav || !active) return;
-    const { offsetLeft: l, offsetWidth: w } = active;
-    if (l < nav.scrollLeft || l + w > nav.scrollLeft + nav.clientWidth) nav.scrollTo({ left: l - (nav.clientWidth - w) / 2, behavior: prefersReducedMotion() ? "auto" : "smooth" });
-  }, [pathname]);
-  return (
-    <nav ref={ref} className={`tabs${edges.left ? " fade-left" : ""}${edges.right ? " fade-right" : ""}`} aria-label="Main">
-      {children}
-    </nav>
-  );
-}
-
 function TournamentLayout() {
   const { state, can, me } = useStore();
   useTitleWithin(state.name);
   const club = me.club;
+  const staff = can("checkin") || can("scores.any");
+  // Director pages, plus the two they send you to: courts, and a bracket you just drew.
+  const page = useLocation().pathname.split("/").slice(3);
+  const directing = staff && (page[0] === "director" ? page.length > 1 : page[0] === "courts" || (page[0] === "events" && !!page[1] && can("brackets.create")));
   return (
     <div className="app">
       <header className={`topbar ${club ? "club-branded" : ""}`} style={club ? ({ "--club-color": club.color } as React.CSSProperties) : undefined}>
@@ -262,12 +238,13 @@ function TournamentLayout() {
             <NavLink to="/following">Following</NavLink>
             <NavLink to="/courts">Courts</NavLink>
             <NavLink to="/register">Register</NavLink>
-            {(can("checkin") || can("scores.any")) && <NavLink to="/director">{can("brackets.create") ? "Director" : "Game day"}</NavLink>}
+            {staff && <NavLink to="/director">{can("brackets.create") ? "Director" : "Game day"}</NavLink>}
           </ScrollTabs>
           <GlobalSearch />
         </div>
       </header>
       <main className="content" id="main" tabIndex={-1}>
+        {directing && <DirectorNav />}
         <Outlet />
       </main>
       <footer className="site-footer">
@@ -612,6 +589,7 @@ const router = createBrowserRouter([
           { path: "director", element: <DirectorPage /> },
           { path: "director/new-event", element: <NewEventPage /> },
           { path: "director/check-in", element: <CheckInPage /> },
+          { path: "director/draw", element: <DrawBracketsPage /> },
           { path: "director/start-times", element: <StartTimesPage /> },
           { path: "director/simulator", element: <SimulatorPage /> },
           { path: "director/dashboard", element: <DashboardPage /> },

@@ -1,3 +1,4 @@
+import { setEventSchedule } from "../src/engine/actions";
 import { validEmail } from "../src/shared/email";
 import { kindForTeamSize, ratingTags } from "./ratings";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -427,6 +428,47 @@ export function deleteDivision(db: DB, tid: string, id: string) {
     .get(d.id) as { n: number };
   if (paid.n > 0) throw new HttpError(400, "Players have paid for this division. Withdraw (and refund) their entries first.");
   db.prepare("DELETE FROM divisions WHERE id = ?").run(id);
+}
+
+/**
+ * One start time for many brackets, drawn or not; null clears it. All or nothing, except that a division
+ * drawn since the page loaded has its bracket set instead. Returns the new state if any drawn bracket changed.
+ */
+export function setStartTimes(db: DB, tid: string, input: { divisionIds?: unknown; eventIds?: unknown; callFrom?: unknown }, now = Date.now()): Applied | null {
+  const list = (v: unknown): string[] => {
+    if (v === undefined) return [];
+    if (!Array.isArray(v) || !v.every((x) => typeof x === "string")) throw new HttpError(400, "Choose the brackets to set.");
+    return v;
+  };
+  const divisionIds = new Set(list(input.divisionIds));
+  const eventIds = new Set(list(input.eventIds));
+  if (!divisionIds.size && !eventIds.size) throw new HttpError(400, "Choose the brackets to set.");
+  if (divisionIds.size + eventIds.size > 200) throw new HttpError(400, "Set up to 200 brackets at a time.");
+  if (input.callFrom === undefined) throw new HttpError(400, "Choose a date and time.");
+  const at = checkCallFrom(input.callFrom) ?? null;
+  const label = at ? venueLabel(db, tid, at) : "";
+  const undrawn: string[] = [];
+  for (const id of divisionIds) {
+    const d = division(db, tid, id);
+    if (d.status !== "drawn") undrawn.push(id);
+    else if (d.event_id) eventIds.add(d.event_id);
+  }
+  return tx(db, () => {
+    const set = db.prepare("UPDATE divisions SET call_from = ?, starts_at = ? WHERE id = ? AND tournament_id = ?");
+    for (const id of undrawn) set.run(at, label, id, tid);
+    if (!eventIds.size) return null;
+    return mutateTournament(
+      db,
+      tid,
+      (s) =>
+        [...eventIds].reduce((state, id) => {
+          const r = setEventSchedule(state, id, { callFrom: at, startsAt: label });
+          if (!r.ok) throw new HttpError(404, r.error);
+          return r.state;
+        }, s),
+      now,
+    );
+  });
 }
 
 // ---- Status helpers ----------------------------------------------------------

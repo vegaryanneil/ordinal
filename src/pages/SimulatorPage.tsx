@@ -194,9 +194,6 @@ export function SimulatorPage() {
     <section className="sim">
       <div className="page-head">
         <h1>Schedule simulator</h1>
-        <Link to="/director" className="small">
-          ‹ Director
-        </Link>
       </div>
       <p className="muted">
         This plays out the rest of the tournament using the same rules as game day: court limits, start times, rest, and one match per player at a

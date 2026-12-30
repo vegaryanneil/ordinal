@@ -19,7 +19,7 @@ const lockedBecause = (d: AdminDivision): string | null => {
 };
 
 /** A checkbox for a whole column, row or age group: checked when all of it is, a dash when only some is. */
-function GroupCheck({ on, some, disabled, label, title, onChange, children }: { on: boolean; some: boolean; disabled: boolean; label: string; title?: string; onChange: () => void; children: ReactNode }) {
+export function GroupCheck({ on, some, disabled, label, title, onChange, children }: { on: boolean; some: boolean; disabled: boolean; label: string; title?: string; onChange: () => void; children: ReactNode }) {
   return (
     <label className={`bg-group ${disabled ? "disabled" : ""}`} title={title}>
       <input

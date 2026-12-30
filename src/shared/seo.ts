@@ -169,6 +169,7 @@ const TOURNAMENT_TITLES: [RegExp, string][] = [
   [/^director\/new-event$/, "New bracket"],
   [/^director\/check-in$/, "Check-in"],
   [/^director\/start-times$/, "Start times"],
+  [/^director\/draw$/, "Draw brackets"],
   [/^director\/simulator$/, "Schedule simulator"],
   [/^director\/dashboard$/, "Dashboard"],
   [/^director\/registration$/, "Manage registration"],

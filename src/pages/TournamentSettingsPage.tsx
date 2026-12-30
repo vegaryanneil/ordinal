@@ -61,9 +61,6 @@ export function TournamentSettingsPage() {
     <section>
       <div className="page-head">
         <h1>Tournament settings</h1>
-        <Link to="/director" className="small">
-          ‹ Director
-        </Link>
       </div>
       {role && <p className="muted small">Your role here: {roleNames(me.roles)}</p>}
 

@@ -89,9 +89,6 @@ export function CheckInPage() {
     <section>
       <div className="page-head">
         <h1>Check-in</h1>
-        <Link to="/director" className="small">
-          ‹ {can("brackets.create") ? "Director" : "Game day"}
-        </Link>
       </div>
 
       {today && (

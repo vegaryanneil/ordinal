@@ -641,6 +641,40 @@ describe("standard brackets", () => {
   });
 });
 
+describe("start times for many brackets", () => {
+  const at = Date.parse("2027-03-06T15:00:00Z");
+  const times = async () => ((await td.req("GET", td.R("/admin"))).json as RegistrationAdmin).divisions.map((d) => d.callFrom);
+
+  it("sets and clears drawn and undrawn brackets together", async () => {
+    await td.req("POST", td.R("/divisions/standard"), { keys: ["md-3.5-open", "md-4.0-open"] });
+    const made = await td.req("POST", `/api/tournaments/${TID}/actions`, {
+      type: "createEvent",
+      input: { name: "Drawn", startsAt: "", format: "se", rules: fmt.rules, playoffRules: fmt.rules, pools: 1, advancePerPool: 1, thirdPlace: false, gfReset: false, doubleRoundRobin: false, teams: [["A"], ["B"]] },
+    });
+    expect(made.json.ok, made.json.error).toBe(true);
+    const event = () => loadTournament(db, TID)!.state.events.at(-1)!;
+    const divisionIds = ((await td.req("GET", td.R("/admin"))).json as RegistrationAdmin).divisions.map((d) => d.id);
+    const body = { divisionIds, eventIds: [event().id], callFrom: at };
+
+    expect((await ann.req("POST", ann.R("/start-times"), body)).status).toBe(403);
+    expect((await td.req("POST", td.R("/start-times"), body)).json.ok).toBe(true);
+    expect(await times()).toEqual(divisionIds.map(() => at));
+    expect(event().callFrom).toBe(at);
+
+    await td.req("POST", td.R("/start-times"), { ...body, callFrom: null });
+    expect(await times()).toEqual(divisionIds.map(() => null));
+    expect(event().callFrom ?? null).toBeNull();
+  });
+
+  it("changes nothing when one bracket doesn't exist", async () => {
+    const divisionIds = ((await td.req("GET", td.R("/admin"))).json as RegistrationAdmin).divisions.map((d) => d.id);
+    expect((await td.req("POST", td.R("/start-times"), { divisionIds, eventIds: ["nope"], callFrom: at })).status).toBe(404);
+    expect((await td.req("POST", td.R("/start-times"), { divisionIds: [...divisionIds, "nope"], callFrom: at })).status).toBe(404);
+    expect((await td.req("POST", td.R("/start-times"), { callFrom: at })).status).toBe(400);
+    expect(await times()).toEqual(divisionIds.map(() => null));
+  });
+});
+
 describe("auto-seeding", () => {
   afterAll(() => db.exec("UPDATE users SET dupr_singles = NULL, dupr_doubles = NULL"));
   const dupr = (email: string, singles: number | null, doubles: number | null = null) =>
