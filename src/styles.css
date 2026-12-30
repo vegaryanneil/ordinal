@@ -5047,25 +5047,6 @@ h3.reg-group-title {
 .form-grid select {
   width: 100%;
 }
-.league-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 24px;
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-}
-.league-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--text);
-  height: 100%;
-}
-.league-card:hover {
-  text-decoration: none;
-  border-color: var(--accent);
-}
 .league-nights {
   display: flex;
   flex-direction: column;
@@ -5871,16 +5852,6 @@ td code {
 }
 .league-empty p {
   margin: 6px 0 0;
-}
-.league-card.static:hover {
-  border-color: var(--border);
-}
-.league-card-title {
-  justify-content: space-between;
-  align-items: flex-start;
-}
-.league-private {
-  margin-top: 2px;
 }
 .league-edit {
   margin-bottom: 20px;
@@ -6894,8 +6865,7 @@ details[open]::details-content {
 .form label.day-chip.day-chip,
 .form label.ampm-opt.ampm-opt,
 .form label.format-card,
-a.event-row,
-.league-card {
+a.event-row {
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 

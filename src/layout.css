@@ -285,44 +285,6 @@ a.event-row:hover {
   margin: 14px 0;
 }
 
-/* Leagues: columns on a hairline */
-.league-list {
-  gap: clamp(36px, 4vw, 56px) clamp(24px, 3vw, 40px);
-}
-.content .league-card {
-  gap: 10px;
-  padding: 20px 0 0;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: none;
-}
-.content .league-card strong {
-  font-size: 1.35rem;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.035em;
-}
-.content a.league-card:hover {
-  border-color: var(--text);
-}
-/* A flyer sits beside the details, so cards with and without one still line up */
-.content .league-card.has-flyer {
-  position: relative;
-  min-height: 148px;
-  padding-right: 116px;
-}
-.league-card-flyer {
-  position: absolute;
-  top: 20px;
-  right: 0;
-  width: 96px;
-  height: auto;
-  max-height: 128px;
-  border-radius: 10px;
-  object-fit: contain;
-  object-position: top right;
-}
 .league-invite .flyer {
   margin: 20px 0 24px;
 }
@@ -457,11 +419,11 @@ a.event-row:hover {
 }
 
 /* High contrast keeps its edges */
-html[data-contrast="high"] .content .card:not(.stat, .form, .settings, .find-filters, .t-card, .dash-card, .ors-graph-card, .profile-section, .top-players, .flyer, .league-card, .sim-table-wrap, :has(> .table-scroll)) {
+html[data-contrast="high"] .content .card:not(.stat, .form, .settings, .find-filters, .t-card, .dash-card, .ors-graph-card, .profile-section, .top-players, .flyer, .sim-table-wrap, :has(> .table-scroll)) {
   border-color: var(--border);
 }
 @media (prefers-contrast: more) {
-  .content .card:not(.stat, .form, .settings, .find-filters, .t-card, .dash-card, .ors-graph-card, .profile-section, .top-players, .flyer, .league-card, .sim-table-wrap, :has(> .table-scroll)) {
+  .content .card:not(.stat, .form, .settings, .find-filters, .t-card, .dash-card, .ors-graph-card, .profile-section, .top-players, .flyer, .sim-table-wrap, :has(> .table-scroll)) {
     border-color: var(--border);
   }
 }

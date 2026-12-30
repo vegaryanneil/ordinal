@@ -294,7 +294,7 @@ function FindLeagues() {
       ) : !results.length ? (
         <p className="empty">{filtersOn ? "No leagues match. Try another name or place." : "No leagues are in season right now."}</p>
       ) : (
-        <ul className="league-list">
+        <ul className="t-card-grid find-grid">
           {results.map((l, i) => (l.mine ? <LeagueCard key={l.mine.id} l={l.mine} /> : <ActiveCard key={`${l.active.name}-${i}`} a={l.active} />))}
         </ul>
       )}

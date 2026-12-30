@@ -16,6 +16,7 @@ import { followedTournamentIds } from "../store";
 import { MatchNotificationsCard } from "../ui/Notifications";
 import { DeleteAccountCard } from "../ui/DeleteAccount";
 import { MyLeagues } from "./LeaguePages";
+import { CardCover } from "../ui/CardCover";
 import { MyRatingsCard, NameList } from "../ui/Ratings";
 
 // Site-wide pages: My events (with your leagues under them), the tournament card (also used by Find events and club pages), and creating a new one.
@@ -79,28 +80,6 @@ const TIMING: Record<TournamentTiming, { label: string; cls: string } | null> = 
   unscheduled: null,
 };
 
-/**
- * The top of a tournament's card: its flyer when it has an image one (shown whole,
- * over a blurred copy so any shape fills the frame), otherwise a cover in the
- * club's colour with the tournament's name.
- */
-function CardCover({ t }: { t: TournamentSummary }) {
-  const image = t.flyer && isImage(t.flyer.mime) ? fileUrl(t.flyer.id) : null;
-  if (image)
-    return (
-      <span className="t-card-cover">
-        <img className="t-card-backdrop" src={image} alt="" loading="lazy" />
-        <img className="t-card-flyer" src={image} alt="" loading="lazy" />
-      </span>
-    );
-  return (
-    <span className="t-card-cover t-card-plain" style={{ "--cover": t.club?.color ?? "var(--brand)" } as React.CSSProperties}>
-      <span className="t-card-plain-name">{t.name}</span>
-      {t.flyer && <span className="t-card-pdf">PDF flyer</span>}
-    </span>
-  );
-}
-
 /** The names behind a card's bracket counts, fetched the first time the list is opened. */
 function useSignups(tid: string, counts: BracketSignup[]) {
   const [named, setNamed] = useState<BracketSignup[] | null>(null);
@@ -129,7 +108,7 @@ export function TournamentCard({ t, timing, following, extra }: { t: TournamentS
     <li className="card t-card">
       {/* The cover repeats the title link for mouse and touch; keyboards and screen readers use the title. */}
       <Link to={path} className="t-card-cover-link" tabIndex={-1} aria-hidden="true">
-        <CardCover t={t} />
+        <CardCover name={t.name} image={t.flyer && isImage(t.flyer.mime) ? fileUrl(t.flyer.id) : null} color={t.club?.color} pdf={!!t.flyer} />
       </Link>
       <div className="t-card-body">
         <h3 className="t-card-title">

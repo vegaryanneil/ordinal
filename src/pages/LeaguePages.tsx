@@ -38,6 +38,7 @@ import { FlyerCard, SponsorsSection } from "../ui/promo";
 import { SpotsLeft } from "../ui/SpotsLeft";
 import { PersonLink, PersonLinks, profilePath } from "../ui/PlayerLink";
 import { US_STATES } from "../shared/address";
+import { CardCover } from "../ui/CardCover";
 import {
   DEFAULT_FORMAT,
   DREAMBREAKER_TO,
@@ -64,50 +65,95 @@ import {
 
 type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
+/** "Austin, TX"; older leagues may have no city or state. */
+const town = (l: { city: string; state: string }) => [l.city, l.state].filter(Boolean).join(", ");
 const where = (l: Pick<LeagueSummary, "venue" | "city" | "state">) => [l.venue, [l.city, l.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
 
+/** A league's card, laid out like a tournament's: flyer or cover, name, dates, place, then the details. */
 export function LeagueCard({ l }: { l: LeagueSummary }) {
+  const path = `/leagues/${encodeURIComponent(l.id)}`;
   const image = l.flyer && isImage(l.flyer.mime) ? leagueFileUrl(l.flyer.id) : null;
   return (
-    <li>
-      <Link to={`/leagues/${encodeURIComponent(l.id)}`} className={`card league-card ${image ? "has-flyer" : ""}`}>
-        {image && <img className="league-card-flyer" src={image} alt="" loading="lazy" />}
-        <strong>{l.name}</strong>
-        <span className="muted small">{[FORMATS[l.format.kind].name, l.schedule, where(l)].filter(Boolean).join(" · ")}</span>
-        <span className="small">
-          {l.weeks} weeks from {nightLabel(l.startsOn)} · {l.players}/{l.maxPlayers} players
-          {l.nextNight ? ` · next session ${nightLabel(l.nextNight)}` : " · season over"}
-          {l.feeCents > 0 && ` · ${formatMoney(l.feeCents)} per player`}
-        </span>
-        <span className="row gap small">
+    <li className="card t-card">
+      {/* The cover repeats the title link for mouse and touch; keyboards and screen readers use the title. */}
+      <Link to={path} className="t-card-cover-link" tabIndex={-1} aria-hidden="true">
+        <CardCover name={l.name} image={image} pdf={!!l.flyer} />
+      </Link>
+      <div className="t-card-body">
+        <h3 className="t-card-title">
+          <Link to={path}>{l.name}</Link>
+        </h3>
+        <p className="t-card-when">
+          {l.weeks} {l.weeks === 1 ? "week" : "weeks"} from {nightLabel(l.startsOn)}
+        </p>
+        <p className="small t-card-counts">
+          {[l.schedule, l.nextNight ? `Next session ${nightLabel(l.nextNight)}` : "Season over"].filter(Boolean).join(" · ")}
+        </p>
+        <p className="muted small t-card-where">{[town(l), l.venue].filter(Boolean).join(" · ") || "Location not set"}</p>
+        <span className="row tournament-tags">
+          <span className="pill">{FORMATS[l.format.kind].name}</span>
           {l.joined && <span className="pill pill-ready">✓ You're in</span>}
           {l.status === "closed" && <span className="pill">Not taking players</span>}
         </span>
-      </Link>
+        <p className="muted small t-card-counts">
+          <strong>
+            {l.players} of {l.maxPlayers} players
+          </strong>
+          {l.feeCents > 0 && ` · ${formatMoney(l.feeCents)} per player`}
+        </p>
+        <div className="t-card-actions">
+          <Link to={path} className="btn small">
+            View<span className="visually-hidden"> {l.name}</span>
+          </Link>
+        </div>
+      </div>
     </li>
   );
 }
 
-/** A league in season, for everyone: shows activity, never who's playing. */
+/** A league in season, for everyone: shows activity, never who's playing. Only leagues you can open have a link. */
 export function ActiveCard({ a }: { a: ActiveLeague }) {
-  const body = (
-    <>
-      <span className="row gap league-card-title">
-        <strong>{a.name}</strong>
-        {a.live ? <span className="pill pill-called">On now</span> : <span className="pill">In season</span>}
-      </span>
-      <span className="muted small">{[a.schedule, [a.city, a.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</span>
-      <span className="small">
-        {a.format} · Week {a.week} of {a.weeks} · {a.players} player{a.players === 1 ? "" : "s"}
-      </span>
-      {!a.id && (
-        <span className="muted small league-private">
-          <span aria-hidden>🔒</span> Invite only
-        </span>
+  const path = a.id && `/leagues/${encodeURIComponent(a.id)}`;
+  const cover = <CardCover name={a.name} image={null} />;
+  return (
+    <li className="card t-card">
+      {path ? (
+        <Link to={path} className="t-card-cover-link" tabIndex={-1} aria-hidden="true">
+          {cover}
+        </Link>
+      ) : (
+        <div aria-hidden="true">{cover}</div>
       )}
-    </>
+      <div className="t-card-body">
+        <h3 className="t-card-title">{path ? <Link to={path}>{a.name}</Link> : a.name}</h3>
+        <p className="t-card-when">
+          Week {a.week} of {a.weeks}
+        </p>
+        {a.schedule && <p className="small t-card-counts">{a.schedule}</p>}
+        <p className="muted small t-card-where">{town(a) || "Location not set"}</p>
+        <span className="row tournament-tags">
+          <span className="pill">{a.format}</span>
+          {a.live ? <span className="pill pill-called">On now</span> : <span className="pill">In season</span>}
+        </span>
+        <p className="muted small t-card-counts">
+          <strong>
+            {a.players} {a.players === 1 ? "player" : "players"}
+          </strong>
+        </p>
+        {path ? (
+          <div className="t-card-actions">
+            <Link to={path} className="btn small">
+              View<span className="visually-hidden"> {a.name}</span>
+            </Link>
+          </div>
+        ) : (
+          <p className="muted small t-card-counts">
+            <span aria-hidden>🔒</span> Invite only
+          </p>
+        )}
+      </div>
+    </li>
   );
-  return <li>{a.id ? <Link to={`/leagues/${encodeURIComponent(a.id)}`} className="card league-card">{body}</Link> : <div className="card league-card static">{body}</div>}</li>;
 }
 
 /** Under My events: the leagues you play in or run. */
@@ -134,7 +180,7 @@ export function MyLeagues() {
       ) : !mine ? (
         <Loading inline label="Finding your leagues…" />
       ) : mine.length ? (
-        <ul className="league-list">
+        <ul className="t-card-grid">
           {mine.map((l) => (
             <LeagueCard key={l.id} l={l} />
           ))}
