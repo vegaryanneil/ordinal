@@ -56,28 +56,124 @@
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   gap: clamp(32px, 5vw, 72px);
 }
+/* All four hero buttons share one line wherever there is room for them */
+.lp .lp-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.lp .lp-hero-actions :is(.lp-ctas, .lp-fine) {
+  gap: 8px;
+  margin: 0;
+}
+/* Solid, so the bracket lines never run through the words */
+.lp .lp-hero-actions .btn:not(.primary) {
+  background: var(--forest);
+}
+.lp .lp-hero-actions .btn:not(.primary):hover {
+  background: var(--forest-2);
+}
+@media (min-width: 740px) {
+  .lp .lp-hero-actions .btn {
+    min-height: 44px;
+    padding: 8px 11px;
+    font-size: 0.9rem;
+  }
+}
+@media (min-width: 740px) and (max-width: 1199px) {
+  .lp .lp-hero-grid {
+    grid-template-columns: 1fr;
+  }
+  .lp .lp-hero-grid > .lp-preview {
+    width: min(100%, 540px);
+    margin-inline: auto;
+  }
+}
+@media (min-width: 1200px) {
+  .lp .lp-hero-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+    gap: 36px;
+  }
+  .lp .lp-lines-hero {
+    left: 62%;
+  }
+}
 .lp .lp-hero .lp-eyebrow {
   color: var(--lime);
 }
 .lp .lp-hero h1 {
   margin-bottom: 24px;
-  font-size: clamp(2.6rem, 5.4vw, 4.6rem);
+  font-size: clamp(2.6rem, 5.4vw, 4rem);
   line-height: 1;
   letter-spacing: -0.045em;
 }
-/* "Ordinal" in the headline: starts lime, then drifts slowly around the color wheel */
-.lp .lp-hue {
+/* "Ordinal" in the headline: white, until the pointer touches a letter. Then that letter fills with
+   slow rising blobs whose hue keeps turning, like a lava lamp, and cools back to white afterwards. */
+.lp-lava {
+  position: relative;
   display: inline-block;
-  color: var(--lime);
+  white-space: nowrap;
+}
+.lp-lava-letter {
+  position: relative;
+  display: inline-block;
+  cursor: default;
+  transition: color 1.1s ease 0.1s;
+}
+.lp-lava-letter::after {
+  content: attr(data-letter);
+  position: absolute;
+  inset: -0.15em 0;
+  padding-block: 0.15em;
+  color: transparent;
+  background:
+    radial-gradient(closest-side, #ffe27a 35%, transparent) 20% 120% / 95% 42% no-repeat,
+    radial-gradient(closest-side, #ff9ad5 40%, transparent) 90% -20% / 110% 50% no-repeat,
+    radial-gradient(closest-side, #8df5e4 35%, transparent) 60% 60% / 80% 34% no-repeat,
+    linear-gradient(#ffb27a, #ff8fa8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  opacity: 0;
+  transition: opacity 1.1s ease;
+  pointer-events: none;
+}
+html:not([data-contrast="high"]) .lp-lava-letter:hover {
+  color: transparent;
+  transition-duration: 0.25s;
+}
+html:not([data-contrast="high"]) .lp-lava-letter:hover::after {
+  opacity: 1;
+  transition-duration: 0.2s;
 }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-contrast="high"]) .lp .lp-hue {
-    animation: lp-hue 14s linear infinite;
+  .lp-lava-letter::after {
+    animation:
+      lp-lava-rise 5s ease-in-out infinite alternate,
+      lp-lava-hue 7s linear infinite;
+    animation-delay: calc(var(--i) * -1.3s), calc(var(--i) * -1s);
+    animation-play-state: paused;
+  }
+  .lp-lava-letter:hover::after {
+    animation-play-state: running;
   }
 }
-@keyframes lp-hue {
+@keyframes lp-lava-rise {
+  50% {
+    background-position: 80% 45%, 15% 60%, 10% 5%, 0 0;
+  }
+  to {
+    background-position: 35% -20%, 70% 125%, 90% 95%, 0 0;
+  }
+}
+@keyframes lp-lava-hue {
   to {
     filter: hue-rotate(360deg);
+  }
+}
+@media (forced-colors: active) {
+  .lp-lava-letter::after {
+    display: none;
   }
 }
 .lp .lp-lede {
@@ -121,11 +217,11 @@
   padding: 20px 14px;
   gap: 14px;
   border-radius: 34px;
-  background: #f4f6f1;
+  background: #f0f7f5;
   color: #122d28;
   transform: none;
   box-shadow:
-    0 0 0 3px #7d9389,
+    0 0 0 3px #7b938e,
     0 28px 48px -20px rgba(0, 0, 0, 0.55);
 }
 .lp-phone-side {
@@ -147,7 +243,7 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #e3e8de;
+  background: #dce9e6;
   font-size: 0.75rem;
   letter-spacing: 0;
 }
@@ -162,7 +258,7 @@
 }
 .lp-call {
   background: #122d28;
-  color: #dfe8e1;
+  color: #dce8e5;
 }
 .lp-call strong,
 .lp-rating strong {
@@ -196,18 +292,18 @@
 }
 .lp .lp-games b {
   min-width: 26px;
-  background: #edf0e9;
+  background: #e8f1ef;
 }
 .lp .lp-team.win .lp-games b {
   background: #122d28;
-  color: #f4f6f1;
+  color: #f0f7f5;
 }
 .lp .lp-next {
   display: flex;
   flex-direction: column;
   padding: 12px 4px 0;
-  border-color: #d5dccf;
-  color: #516159;
+  border-color: #cddeda;
+  color: #4f615d;
 }
 .lp .lp-next strong {
   color: #122d28;
@@ -226,7 +322,7 @@
 .lp-bar {
   height: 5px;
   border-radius: 5px;
-  background: #cdd6c4;
+  background: #c1d8d3;
 }
 .lp-bar span {
   display: block;
@@ -544,10 +640,10 @@
 .lp .lp-final .btn.primary {
   background: #122d28;
   border-color: #122d28;
-  color: #f4f6f1;
+  color: #f0f7f5;
 }
 .lp .lp-final .btn.primary:hover {
-  background: #1d3d36;
+  background: #1c3d37;
 }
 .lp .lp-final .btn:not(.primary) {
   border-color: #122d28;

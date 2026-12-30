@@ -318,7 +318,7 @@ export function DirectorPage() {
               <h2 className="section-title">Demo tools</h2>
               <div className="row gap wrap">
                 <button type="button" className="btn" onClick={() => run({ type: "simulateOnCourt" })}>
-                  Finish on-court matches at random
+                  Finish matches at random
                 </button>
                 {can("tournament.delete") && (
                   <button

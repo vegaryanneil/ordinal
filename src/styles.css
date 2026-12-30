@@ -5,6 +5,15 @@
   font-weight: 200 800;
   font-display: swap;
 }
+/* The font file's zeros have a slash drawn in (Manrope has none of its own). Typewriter fonts without
+   a slashed zero, as on Android, borrow this one. */
+@font-face {
+  font-family: "Slashed Zero";
+  src: url("./fonts/manrope-latin.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+30;
+}
 
 :root {
   /* Forest panels (headers, the one card that matters most). The lime and its ink never change. */
@@ -12,41 +21,41 @@
   --lime-hover: #e3ff8f;
   --lime-ink: #122d28;
   --forest: #122d28;
-  --forest-2: #1d3d36;
-  --forest-line: #41645b;
-  --on-forest: #f4f6f1;
-  --on-forest-muted: #bccbc2;
-  --sage: #e2eacf;
+  --forest-2: #1c3d37;
+  --forest-line: #40645d;
+  --on-forest: #f0f7f5;
+  --on-forest-muted: #b9cbc7;
+  --sage: #d8eae6;
 
   --brand: #122d28;
-  --bg: #f4f6f1;
+  --bg: #f0f7f5;
   --surface: #ffffff;
-  --surface-2: #e8ece4;
+  --surface-2: #e3edeb;
   --text: #122d28;
-  --muted: #516159;
-  --border: #d5dccf;
+  --muted: #4f615d;
+  --border: #cddeda;
   /* Form fields and controls need 3:1 against the page to be seen (WCAG 1.4.11). */
-  --field-border: #75857b;
+  --field-border: #728581;
   --focus: #122d28;
   --accent: #122d28;
-  --accent-ink: #f4f6f1;
-  --accent-soft: #e2eacf;
+  --accent-ink: #f0f7f5;
+  --accent-soft: #d8eae6;
   --ball: #122d28;
   --warn: #8f4a00;
   --warn-soft: #fbefd9;
   --danger: #a8281c;
   --danger-soft: #fbe9e4;
-  --info: #2a5548;
-  --info-soft: #e8efdc;
-  --live: #0b6b3c;
-  --live-soft: #def2dd;
+  --info: #27554d;
+  --info-soft: #e1f0ec;
+  --live: #03685b;
+  --live-soft: #d3f4ec;
   --gold: #b88a00;
   --silver: #8a949c;
   --bronze: #a8662b;
   --radius: 18px;
   --shadow: none;
   --shadow-lg: 0 16px 40px -12px rgba(18, 45, 40, 0.28);
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23516159' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E");
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%234f615d' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E");
   /* Motion. Enter and leave with --ease-out; plain colour changes use `ease`. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: light;
@@ -55,31 +64,31 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --forest: #15352f;
-    --forest-2: #21463e;
-    --sage: #1c3a32;
-    --brand: #21463e;
+    --forest-2: #20463f;
+    --sage: #1b3a34;
+    --brand: #20463f;
     --bg: #0b1b18;
     --surface: #122d28;
-    --surface-2: #1d3d36;
-    --text: #f4f6f1;
-    --muted: #b1c1b7;
-    --border: #2a4a42;
-    --field-border: #7f978c;
+    --surface-2: #1c3d37;
+    --text: #f0f7f5;
+    --muted: #aec1bd;
+    --border: #294a44;
+    --field-border: #7c9791;
     --focus: #d5fc65;
     --accent: #d5fc65;
     --accent-ink: #122d28;
-    --accent-soft: #28483b;
+    --accent-soft: #234841;
     --ball: #d5fc65;
     --warn: #f6b765;
     --warn-soft: #3a2d14;
     --danger: #ffa99f;
     --danger-soft: #43211c;
-    --info: #c3dccf;
-    --info-soft: #1d3d36;
-    --live: #6fdf9f;
-    --live-soft: #173f2c;
+    --info: #bfdcd6;
+    --info-soft: #1c3d37;
+    --live: #36e1c8;
+    --live-soft: #073f37;
     --shadow-lg: 0 16px 40px -8px rgba(0, 0, 0, 0.6);
-    --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23b1c1b7' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E");
+    --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23aec1bd' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E");
     color-scheme: dark;
   }
 }
@@ -427,7 +436,7 @@ h3 {
   max-width: 320px;
 }
 code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 0.9em;
   background: var(--surface-2);
   padding: 2px 6px;
@@ -1518,7 +1527,7 @@ form .note {
 .reg-invite input {
   flex: 1;
   min-width: 200px;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   font-size: 0.8rem;
 }
 .reg-divisions {
@@ -2095,7 +2104,7 @@ button.link {
   border: 0;
   margin-top: 10px;
   border-radius: 12px;
-  background: #f4f6f1;
+  background: #f0f7f5;
 }
 
 /* ---- Tournament list sections ---- */
@@ -2322,7 +2331,7 @@ details.tournament-section[open] > summary .section-title::before {
   white-space: nowrap;
 }
 .ors-tag.provisional { font-style: italic; }
-.ors-tag.nr { color: var(--muted, #6b7280); background: color-mix(in srgb, currentColor 8%, transparent); font-weight: 500; }
+.ors-tag.nr { color: var(--muted, #647772); background: color-mix(in srgb, currentColor 8%, transparent); font-weight: 500; }
 .ors-history-row {
   flex-direction: column;
   align-items: stretch;
@@ -3133,58 +3142,58 @@ html[data-contrast="high"] {
   --forest-line: #ffffff;
   --on-forest: #ffffff;
   --on-forest-muted: #ffffff;
-  --sage: #edf1e6;
+  --sage: #e5f3ef;
   --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #edf1e6;
+  --surface-2: #e5f3ef;
   --text: #000000;
-  --muted: #26332d;
-  --border: #5f6f66;
-  --field-border: #2c3b34;
-  --accent: #0a2f27;
+  --muted: #243330;
+  --border: #5c6f6b;
+  --field-border: #2a3b37;
+  --accent: #082f29;
   --accent-ink: #ffffff;
-  --brand: #0a2f27;
-  --accent-soft: #e2eacf;
+  --brand: #082f29;
+  --accent-soft: #d8eae6;
   --focus: #000000;
-  --live: #00552d;
+  --live: #005348;
   --warn: #6d3600;
   --danger: #8f1a10;
-  --info: #0a3a2f;
+  --info: #063a32;
 }
 @media (prefers-color-scheme: dark) {
   html[data-contrast="high"] {
-    --sage: #16231f;
+    --sage: #152320;
     --bg: #000000;
     --surface: #000000;
-    --surface-2: #16231f;
+    --surface-2: #152320;
     --text: #ffffff;
-    --muted: #dde6e0;
-    --border: #8ba398;
-    --field-border: #cfdad3;
+    --muted: #dbe6e4;
+    --border: #88a39d;
+    --field-border: #cddad7;
     --accent: #e3ff8f;
     --accent-ink: #000000;
-    --brand: #21463e;
-    --accent-soft: #24392f;
+    --brand: #20463f;
+    --accent-soft: #203934;
     --focus: #ffffff;
-    --live: #8bf0b5;
+    --live: #66f2da;
     --warn: #ffca86;
     --danger: #ffb9b1;
-    --info: #d5ebdf;
+    --info: #d2ebe5;
   }
 }
 @media (prefers-contrast: more) {
   html:not([data-contrast]) {
-    --muted: #2c3b34;
-    --border: #75857b;
-    --field-border: #2c3b34;
-    --on-forest-muted: #f4f6f1;
+    --muted: #2a3b37;
+    --border: #728581;
+    --field-border: #2a3b37;
+    --on-forest-muted: #f0f7f5;
   }
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
   html:not([data-contrast]) {
-    --muted: #e3eae5;
-    --border: #7f978c;
-    --field-border: #cfdad3;
+    --muted: #e1eae8;
+    --border: #7c9791;
+    --field-border: #cddad7;
   }
 }
 html[data-contrast="high"] main a:not(.btn, .event-row, .event-row *, [role="tab"], .tabs a) {
@@ -3410,9 +3419,9 @@ html[data-contrast="high"] .card {
   width: min(340px, 100%);
   padding: 18px 14px 22px;
   border-radius: 32px;
-  background: #0b0d12;
+  background: #080f0d;
   box-shadow:
-    0 0 0 8px #1c2029,
+    0 0 0 8px #162320,
     0 30px 60px rgba(16, 24, 40, 0.28);
   display: flex;
   flex-direction: column;
@@ -3455,14 +3464,14 @@ html[data-contrast="high"] .card {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #08743f;
+  color: #037163;
   font-size: 0.85rem;
 }
 .lp-live-dot {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #12a160;
+  background: #039d8a;
   animation: lp-pulse 1.6s ease-in-out infinite;
 }
 @keyframes lp-pulse {
@@ -3488,18 +3497,18 @@ html[data-contrast="high"] .card {
   text-align: center;
   padding: 3px 0;
   border-radius: 9px;
-  background: #f1f3f6;
+  background: #f0f4f3;
   font-variant-numeric: tabular-nums;
 }
 .lp-team.win .lp-games b {
-  background: #eceffd;
-  color: #1f35a8;
+  background: #e3f4f0;
+  color: #025349;
 }
 .lp-next {
-  border-top: 1px solid #e2e5ea;
+  border-top: 1px solid #e0e7e5;
   padding-top: 8px;
   font-size: 0.85rem;
-  color: #4f5868;
+  color: #475d58;
 }
 
 /* Sections */
@@ -4678,7 +4687,7 @@ a.sponsor-face:hover {
   border-radius: 9px;
   border: 1px solid var(--border);
   background: #fff;
-  color: #4f5868;
+  color: #475d58;
   font-weight: 700;
 }
 .promo-logo img {
@@ -5795,7 +5804,7 @@ td code {
 .league-invite-link input {
   flex: 1;
   min-width: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 0.85rem;
 }
 .league-invite h1 {

@@ -251,6 +251,22 @@ function PhonePreview() {
 
 const STEPS = HOST_STEPS;
 
+/** A word whose letters each fill with drifting color under the pointer. Screen readers get the plain word. */
+function LavaWord({ word }: { word: string }) {
+  return (
+    <span className="lp-lava">
+      <span className="visually-hidden">{word}</span>
+      <span aria-hidden="true">
+        {[...word].map((l, i) => (
+          <span key={i} className="lp-lava-letter" data-letter={l} style={{ ["--i" as string]: i }}>
+            {l}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
 export function LandingPage() {
   const { user, canCreate } = useSession();
   const signedIn = !!user;
@@ -300,33 +316,35 @@ export function LandingPage() {
             <div className="lp-hero-copy">
               <p className="lp-eyebrow">Pickleball tournament software</p>
               <h1>
-                You run the tournament. <span className="lp-hue">Ordinal</span> runs the courts.
+                You run the tournament. <LavaWord word="Ordinal" /> runs the courts.
               </h1>
               <p className="lp-lede">
                 Players remember a well-run tournament. Ordinal calls each match, alerts the players and keeps the scores live, so you can give them a
                 day worth coming back for.
               </p>
-              <div className="lp-ctas">
-                {/* Guests get the application first; "Host a tournament" would open the same page for them. */}
-                {!canCreate && (
-                  <SiteLink to={APPLY} className="btn primary lp-cta">
-                    Be a tournament director
+              <div className="lp-hero-actions">
+                <div className="lp-ctas">
+                  {/* Guests get the application first; "Host a tournament" would open the same page for them. */}
+                  {!canCreate && (
+                    <SiteLink to={APPLY} className="btn primary lp-cta">
+                      Be a tournament director
+                    </SiteLink>
+                  )}
+                  <SiteLink key={canCreate ? "main" : "second"} to={`${FIND}?type=tournaments`} className={`btn lp-cta${canCreate ? " primary" : ""}`}>
+                    Find a tournament
                   </SiteLink>
-                )}
-                <SiteLink to={`${FIND}?type=tournaments`} className={`btn lp-cta${canCreate ? " primary" : ""}`}>
-                  Find a tournament
-                </SiteLink>
-                {canCreate && (
-                  <SiteLink to={HOST} className="btn lp-cta">
-                    Host a tournament
+                  {canCreate && (
+                    <SiteLink to={HOST} className="btn lp-cta">
+                      Host a tournament
+                    </SiteLink>
+                  )}
+                </div>
+                <div className="lp-fine">
+                  <SiteLink className="btn small ghost" to={DEMO}>
+                    See a live demo
                   </SiteLink>
-                )}
-              </div>
-              <div className="lp-fine">
-                <SiteLink className="btn small ghost" to={DEMO}>
-                  See a live demo tournament
-                </SiteLink>
-                <InstallButton className="btn small ghost" />
+                  <InstallButton className="btn small ghost" />
+                </div>
               </div>
             </div>
             <PhonePreview />

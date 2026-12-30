@@ -1,7 +1,7 @@
 /* The open layout: small typed labels, large tight titles, soft gray intros, few boxes, lots of space.
    Loaded after styles.css. White panels stay for things you work inside; lists, facts and forms sit on the page. */
 :root {
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Slashed Zero", monospace;
   --space-title: clamp(28px, 4vw, 52px);
   --space-section: clamp(52px, 7vw, 96px);
 }
@@ -500,4 +500,60 @@ details.tournament-section[open] > summary {
 }
 .content .sponsors {
   margin-top: var(--space-section);
+}
+
+/* ---- Buttons: words never break onto a second line ---- */
+.btn {
+  white-space: nowrap;
+}
+.match-actions .btn.small {
+  padding-inline: 9px;
+  font-size: 0.8125rem;
+}
+/* Unless the largest text on the smallest phone would push them off the screen. */
+@media (max-width: 400px) {
+  html[data-text="xl"] .btn:not(td .btn, th .btn) {
+    white-space: normal;
+  }
+}
+
+/* ---- Highlights: lime is only for what matters now, so it stands out from the one-hue page ----
+   The parts inside take the dark-on-lime colors, in light and dark mode alike. */
+.event-type.on,
+.choice.on,
+.form label.format-card.on,
+.search-results button.active,
+.slot.hl,
+.top-list li.me,
+.border-ladder li.mine,
+.league-standings tr.me td {
+  --text: var(--lime-ink);
+  --muted: #2a3b37;
+  --accent: var(--lime-ink);
+  --accent-ink: #f0f7f5;
+  --accent-soft: #f0f7f5;
+  --surface: #ffffff;
+  --surface-2: #f0f7f5;
+  --field-border: #4f615d;
+  --live: #005348;
+  --danger: #8f1a10;
+  --warn: #6d3600;
+  --focus: var(--lime-ink);
+  background: var(--lime);
+  color: var(--lime-ink);
+}
+.event-type.on,
+.choice.on,
+.form label.format-card.on {
+  border-color: var(--lime-ink);
+}
+.content .pill-reg-open {
+  background: var(--forest);
+  color: var(--lime);
+}
+/* Every match in a league can be yours, so those get a strong outline rather than a wall of lime. */
+.league-game.mine {
+  background: none;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
