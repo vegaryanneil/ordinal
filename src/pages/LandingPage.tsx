@@ -7,7 +7,12 @@ import { DEMO_TOURNAMENT_ID, type LandingTournament } from "../shared/api";
 import { DIRECTOR_FEATURES, HOST_STEPS, PLAYER_FEATURES } from "../shared/seo";
 import { DisplayMenu } from "../ui/display";
 import { InstallButton } from "../ui/InstallButton";
-import { Wordmark } from "../ui/Logo";
+import { LogoMark, Wordmark } from "../ui/Logo";
+import { ProfilePicture, TierPill } from "../ui/OrsBorder";
+import { CurrentRating } from "../ui/Ratings";
+import { StatusPill } from "../ui/components";
+import { MedalCounts } from "./ProfilePage";
+import { tierFor } from "../shared/tiers";
 import { jumpTo, onJumpClick } from "../ui/jump";
 import "../landing.css";
 
@@ -94,23 +99,22 @@ function FeatureIcon({ name }: { name: string }) {
 /** A small picture of courts calling matches on their own, for the featured organizer card. */
 function CourtBoardPreview() {
   const rows = [
-    { court: "Court 1", match: "Ito / Tran vs Fischer / Silva", state: "Playing", cls: "live" },
-    { court: "Court 2", match: "Okafor / Lee vs Diaz / Park", state: "Called", cls: "called" },
-    { court: "Court 3", match: "Kim / Shah vs Ruiz / Cole", state: "Playing", cls: "live" },
-    { court: "Court 4", match: "Free: calling the next match", state: "Calling", cls: "called" },
-    { court: "Court 5", match: "Nguyen / Ali vs Brooks / Hale", state: "Up next", cls: "next" },
+    { court: "Court 1", match: "Team A vs Team B", state: "On court", cls: "called" },
+    { court: "Court 2", match: "Team C vs Team D", state: "On court", cls: "called" },
+    { court: "Court 3", match: "Your team vs Team E", state: "On court", cls: "called" },
+    { court: "Court 4", match: "Ready for the next match", state: "Free", cls: "" },
+    { court: "Queue", match: "Team F vs Team G", state: "Up next", cls: "" },
   ];
   return (
     <div className="lp-org-board" aria-hidden="true">
       <div className="lp-org-board-head">
-        <span>Court board (example)</span>
-        <span className="lp-org-board-dot">Live</span>
+        <span>Courts</span>
       </div>
       {rows.map((r) => (
         <div key={r.court} className="lp-org-board-row">
           <strong>{r.court}</strong>
           <span className="lp-org-board-match">{r.match}</span>
-          <span className={`lp-org-board-state ${r.cls}`}>{r.state}</span>
+          <span className={`lp-org-board-state ${r.cls}`.trim()}>{r.state}</span>
         </div>
       ))}
     </div>
@@ -180,73 +184,92 @@ function BracketLines({ className }: { className: string }) {
   );
 }
 
+const PREVIEW_RATING = 4.125;
+
+/** A finished team line, drawn like the app's match card. */
+function PreviewScore({ name, games, other, won = false }: { name: string; games: number[]; other: number[]; won?: boolean }) {
+  return (
+    <div className={`slot${won ? " won" : ""}`}>
+      <span className="slot-name">
+        <span className="team-name">{name}</span>
+      </span>
+      <span className="slot-scores">
+        {games.map((g, i) => (
+          <span key={i} className={`score${g > other[i] ? " g-won" : ""}`}>
+            {g}
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
 /** Two drawn-in-HTML phones, so the hero shows the product instead of describing it. */
 function PhonePreview() {
   return (
-    <figure className="lp-preview" aria-label="Example: a phone alert telling a team to go to Court 3 with the live score of their match, and a player's rating">
+    <figure
+      className="lp-preview"
+      aria-label="Two screens from the app: an alert sending your team to Court 3 above your match, and a player profile with its border, medals and rating"
+    >
       <div className="lp-phone lp-phone-main" aria-hidden="true">
-        <div className="lp-phone-top">
-          <span>Ordinal</span>
-          <span className="lp-avatar">MI</span>
+        <div className="lp-app-bar">
+          <span className="lp-app-name">
+            <LogoMark size={26} /> Your tournament
+          </span>
+          <span className="lp-app-tabs">
+            <b>Home</b>
+            <span>Brackets</span>
+            <span>Courts</span>
+          </span>
         </div>
-        <div className="lp-call">
-          <span>You&apos;re up on</span>
-          <strong>Court 3</strong>
-          <span>Mixed Doubles 3.5 · Semifinal</span>
-        </div>
-        <div className="lp-match">
-          <div className="lp-match-head">
-            <span>Court 3</span>
-            <span className="lp-live">
-              <span className="lp-live-dot" /> Live
-            </span>
+        <div className="lp-app-body">
+          <div className="lp-call">
+            <span>You&apos;re up on</span>
+            <strong>Court 3</strong>
+            <span>Head to your court now.</span>
           </div>
-          <div className="lp-team win">
-            <span>Ito / Tran</span>
-            <span className="lp-games">
-              <b>11</b>
-              <b>9</b>
-              <b>7</b>
-            </span>
+          <div className="match">
+            <div className="match-head">
+              <span className="match-num">#12</span>
+              <span className="muted">Final</span>
+              <span className="spacer" />
+              <StatusPill status="called" />
+            </div>
+            <div className="slot hl">
+              <span className="slot-name">Your team</span>
+            </div>
+            <div className="slot">
+              <span className="slot-name">Team B</span>
+            </div>
           </div>
-          <div className="lp-team">
-            <span>Fischer / Silva</span>
-            <span className="lp-games">
-              <b>7</b>
-              <b>11</b>
-              <b>4</b>
-            </span>
+          <div className="match">
+            <div className="match-head">
+              <span className="match-num">#8</span>
+              <span className="muted">Semifinal</span>
+              <span className="spacer" />
+              <StatusPill status="final" />
+            </div>
+            <PreviewScore name="Your team" games={[11, 9, 11]} other={[7, 11, 4]} won />
+            <PreviewScore name="Team C" games={[7, 11, 4]} other={[11, 9, 11]} />
           </div>
-        </div>
-        <div className="lp-next">
-          <span>Next on Court 3</span>
-          <strong>Men&apos;s Doubles 4.0 · Final</strong>
         </div>
       </div>
       <div className="lp-phone lp-phone-side" aria-hidden="true">
-        <div className="lp-phone-top">
-          <span>Maya Ito</span>
-          <span className="lp-avatar">MI</span>
-        </div>
-        <div className="lp-rating">
-          <span>Doubles rating</span>
-          <strong>3.62</strong>
-          <span>ORS</span>
-        </div>
-        <div className="lp-reliability">
-          <span>
-            Reliability <b>84%</b>
-          </span>
-          <span className="lp-bar">
-            <span />
+        <div className="lp-app-bar">
+          <span className="lp-app-name">
+            <LogoMark size={26} /> Ordinal
           </span>
         </div>
-        <div className="lp-next">
-          <span>Medals</span>
-          <strong>2 gold · 1 silver</strong>
+        <div className="lp-app-body lp-app-profile">
+          <ProfilePicture name="Your Name" tier={tierFor(PREVIEW_RATING)} />
+          <strong className="lp-app-player">Your name</strong>
+          <span className="lp-app-badges">
+            <TierPill tier={tierFor(PREVIEW_RATING)} />
+            <CurrentRating kind="doubles" tag={{ rating: PREVIEW_RATING, provisional: false }} />
+          </span>
+          <MedalCounts medals={{ gold: 2, silver: 1, bronze: 0, total: 3 }} size="sm" />
         </div>
       </div>
-      <figcaption className="lp-preview-note">Example screens. Names and scores are made up.</figcaption>
     </figure>
   );
 }

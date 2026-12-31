@@ -3442,88 +3442,6 @@ html[data-contrast="high"] .card {
   color: #fff;
   transform: rotate(2deg);
 }
-.lp-alert {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px 14px;
-  border-radius: 24px;
-  background: rgba(255, 255, 255, 0.14);
-  font-size: 0.92rem;
-}
-.lp-alert strong {
-  font-size: 1.05rem;
-}
-.lp-alert-app {
-  font-size: 0.78rem;
-  opacity: 0.8;
-}
-.lp-match {
-  border-radius: 24px;
-  background: #fff;
-  color: #111827;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.lp-match-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-weight: 700;
-}
-.lp-live {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #037163;
-  font-size: 0.85rem;
-}
-.lp-live-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #039d8a;
-  animation: lp-pulse 1.6s ease-in-out infinite;
-}
-@keyframes lp-pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-.lp-team {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 1.02rem;
-}
-.lp-team.win {
-  font-weight: 700;
-}
-.lp-games {
-  display: flex;
-  gap: 6px;
-}
-.lp-games b {
-  min-width: 30px;
-  text-align: center;
-  padding: 3px 0;
-  border-radius: 9px;
-  background: #f0f4f3;
-  font-variant-numeric: tabular-nums;
-}
-.lp-team.win .lp-games b {
-  background: #e3f4f0;
-  color: #025349;
-}
-.lp-next {
-  border-top: 1px solid #e0e7e5;
-  padding-top: 8px;
-  font-size: 0.85rem;
-  color: #475d58;
-}
-
 /* Sections */
 .lp-section {
   padding: 56px 0 8px;
@@ -6364,19 +6282,6 @@ label a:not(.btn) {
   letter-spacing: 0.04em;
   color: var(--muted);
 }
-.lp-org-board-dot {
-  color: var(--live);
-}
-.lp-org-board-dot::before {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--live);
-  vertical-align: 1px;
-}
 .lp-org-board {
   flex: 1;
   align-content: start;
@@ -6412,10 +6317,6 @@ label a:not(.btn) {
   border-radius: 999px;
   border: 1px solid var(--border);
   color: var(--muted);
-}
-.lp-org-board-state.live {
-  color: var(--live);
-  border-color: color-mix(in srgb, var(--live) 45%, transparent);
 }
 .lp-org-board-state.called {
   color: var(--accent);
@@ -6942,8 +6843,7 @@ canvas[data-confetti] {
   .loading-ball,
   .ors-border-spin,
   .ors-border-pulse,
-  .ors-border-magic,
-  .lp-live-dot {
+  .ors-border-magic {
     animation: none;
   }
   .loading-ring {

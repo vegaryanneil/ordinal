@@ -101,6 +101,7 @@ export function TermsPage() {
           alerts. Ordinal is a tool. We don&apos;t plan, host, insure, referee or watch over events. Each event is run by its organizer, such as a tournament
           director, club or league organizer. The organizer is in charge of the event.
         </p>
+        <p>Pictures of the app on our site are examples. The names, scores and ratings in them are made up.</p>
       </S>
 
       <S id="who" title="2. Who can use it">

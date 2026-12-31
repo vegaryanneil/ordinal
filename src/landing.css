@@ -203,17 +203,6 @@ html:not([data-contrast="high"]) .lp-lava-letter:hover::after {
   opacity: 0.5;
 }
 
-.lp .lp-preview-note {
-  grid-column: 1 / -1;
-  font-size: 0.875rem;
-  justify-self: center;
-  position: relative; /* above the bracket lines */
-  padding: 4px 12px;
-  border-radius: 999px;
-  text-align: center;
-  color: var(--on-forest);
-  background: var(--forest);
-}
 /* Phones */
 .lp .lp-preview {
   position: relative;
@@ -222,14 +211,24 @@ html:not([data-contrast="high"]) .lp-lava-letter:hover::after {
   gap: 18px;
   align-items: start;
 }
+/* The screens use the app's own parts (match cards, borders, pills), in its light colors. */
 .lp .lp-phone {
+  --bg: #f0f7f5;
+  --surface: #ffffff;
+  --surface-2: #e3edeb;
+  --text: #122d28;
+  --muted: #4f615d;
+  --border: #cddeda;
+  --accent: #122d28;
+  --accent-soft: #d8eae6;
   width: 100%;
   min-width: 0;
-  padding: 20px 14px;
-  gap: 14px;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
   border-radius: 34px;
-  background: #f0f7f5;
-  color: #122d28;
+  background: var(--bg);
+  color: var(--text);
   transform: none;
   box-shadow:
     0 0 0 3px #7b938e,
@@ -238,109 +237,84 @@ html:not([data-contrast="high"]) .lp-lava-letter:hover::after {
 .lp-phone-side {
   margin-top: 96px;
 }
-.lp-phone-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 0 4px;
-  font-weight: 700;
-  font-size: 1.05rem;
-  letter-spacing: -0.03em;
-}
-.lp-avatar {
+.lp-app-bar {
+  --brand: var(--lime);
+  --logo-ink: var(--lime-ink);
   display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: #dce9e6;
-  font-size: 0.75rem;
-  letter-spacing: 0;
-}
-.lp-call,
-.lp-rating {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 18px;
-  border-radius: 24px;
-  font-size: 0.85rem;
-}
-.lp-call {
-  background: #122d28;
-  color: #dce8e5;
-}
-.lp-call strong,
-.lp-rating strong {
-  font-size: 2.5rem;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.045em;
-  font-variant-numeric: tabular-nums;
-}
-.lp-call strong {
-  color: #d5fc65;
-}
-.lp-rating {
-  background: #d5fc65;
-  color: #122d28;
-  padding-block: 22px;
-}
-.lp-rating strong {
-  font-size: 3.2rem;
-}
-.lp .lp-match {
-  color: #122d28;
-  border-radius: 20px;
-}
-.lp .lp-team {
-  gap: 8px;
-  font-size: 0.92rem;
-}
-.lp .lp-games {
-  gap: 4px;
-}
-.lp .lp-games b {
-  min-width: 26px;
-  background: #e8f1ef;
-}
-.lp .lp-team.win .lp-games b {
+  gap: 12px;
+  padding: 18px 14px 14px;
   background: #122d28;
   color: #f0f7f5;
 }
-.lp .lp-next {
+.lp-app-name {
   display: flex;
-  flex-direction: column;
-  padding: 12px 4px 0;
-  border-color: #cddeda;
-  color: #4f615d;
-}
-.lp .lp-next strong {
-  color: #122d28;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
   font-weight: 600;
 }
-.lp-reliability {
-  display: grid;
-  gap: 8px;
-  padding: 0 4px;
-  font-size: 0.85rem;
-}
-.lp-reliability > span:first-child {
+.lp-app-tabs {
   display: flex;
-  justify-content: space-between;
+  gap: 2px;
+  overflow: hidden;
+  font-size: 0.78rem;
+  color: #b9cbc7;
 }
-.lp-bar {
-  height: 5px;
-  border-radius: 5px;
-  background: #c1d8d3;
+.lp-app-tabs > * {
+  padding: 5px 7px;
 }
-.lp-bar span {
-  display: block;
-  width: 84%;
-  height: 100%;
-  border-radius: 5px;
+.lp-app-tabs b {
+  border-radius: 10px;
+  background: var(--lime);
+  color: var(--lime-ink);
+  font-weight: 600;
+}
+.lp-app-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px 12px 20px;
+}
+.lp-call {
+  display: grid;
+  gap: 6px;
+  padding: 16px 13px;
+  border-radius: 20px;
   background: #122d28;
+  color: #dce8e5;
+  font-size: 0.8rem;
+}
+.lp-call strong {
+  font-size: 2.4rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  color: var(--lime);
+}
+.lp-phone .slot {
+  font-size: 0.9rem;
+}
+.lp-phone .slot-scores {
+  gap: 0;
+}
+.lp-phone .score {
+  min-width: 21px;
+}
+.lp-app-profile {
+  justify-items: center;
+  text-align: center;
+  padding-bottom: 26px;
+}
+.lp-app-player {
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+}
+.lp-app-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 
 /* Sections */
@@ -507,12 +481,6 @@ html:not([data-contrast="high"]) .lp-lava-letter:hover::after {
   text-transform: none;
   color: var(--on-forest);
 }
-.lp .lp-org-board-dot {
-  color: var(--lime);
-}
-.lp .lp-org-board-dot::before {
-  background: var(--lime);
-}
 .lp .lp-org-board-row {
   grid-template-columns: 5rem minmax(0, 1fr) auto;
   padding: 15px 0;
@@ -532,9 +500,6 @@ html:not([data-contrast="high"]) .lp-lava-letter:hover::after {
   padding: 4px 12px;
   border-color: var(--forest-line);
   color: var(--on-forest);
-}
-.lp .lp-org-board-state.live {
-  color: var(--lime);
 }
 .lp .lp-org-board-state.called {
   background: var(--lime);
