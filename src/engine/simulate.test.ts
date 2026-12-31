@@ -52,6 +52,10 @@ describe("schedule simulator", () => {
     expect(later.events[0].firstStart).toBe(T0 + 120 * MIN);
     expect(later.end).toBe(T0 + 180 * MIN);
 
+    // Months away is still a plan, not a bracket that can't finish.
+    const far = T0 + 90 * 24 * 60 * MIN;
+    expect(simulate(applyScenario(s, { events: { e1: { callFrom: far } } }), T0).events[0]).toMatchObject({ firstStart: far, stuck: null });
+
     const paused = simulate(applyScenario(s, { events: { e1: { paused: true } } }), T0);
     expect(paused.events[0]).toMatchObject({ finish: null, stuck: "Open is paused by the director" });
 

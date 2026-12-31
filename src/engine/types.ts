@@ -137,6 +137,8 @@ export interface Settings {
   autoDispatch: boolean;
   /** Minimum minutes a player rests between matches. */
   restMinutes: number;
+  /** Each bracket plays on up to this many courts of its own until it finishes. Absent or 0 = any open court. */
+  courtsPerBracket?: number;
   /** Minutes before an unconfirmed score auto-confirms. */
   autoConfirmMinutes: number;
   /** Matches are only called once everyone in them has checked in at the desk. Absent = off. */
@@ -172,6 +174,8 @@ export interface TournamentState {
   results: Record<Id, Result>;
   courts: Court[];
   assignments: Record<Id, CourtAssignment>; // keyed by matchId
+  /** With settings.courtsPerBracket: the courts each bracket has right now. Kept up to date by the dispatcher. */
+  bracketCourts?: Record<Id, Id[]>;
   /** When each match became final (ms), for player rest calculations. */
   finishedAt: Record<Id, number>;
   settings: Settings;

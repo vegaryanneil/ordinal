@@ -34,6 +34,8 @@ export interface Scenario {
   /** Hypothetical extra courts (e.g. renting two more). */
   extraCourts?: number;
   restMinutes?: number;
+  /** Courts each bracket keeps to itself; 0 = any open court. */
+  courtsPerBracket?: number;
   events?: Record<Id, { callFrom?: number | null; courtIds?: Id[] | null; paused?: boolean }>;
 }
 
@@ -51,7 +53,16 @@ export function applyScenario(s: TournamentState, sc: Scenario): TournamentState
       ...(ch.paused !== undefined ? { paused: ch.paused } : {}),
     };
   });
-  return { ...s, courts, events, settings: { ...s.settings, ...(sc.restMinutes !== undefined ? { restMinutes: sc.restMinutes } : {}) } };
+  return {
+    ...s,
+    courts,
+    events,
+    settings: {
+      ...s.settings,
+      ...(sc.restMinutes !== undefined ? { restMinutes: sc.restMinutes } : {}),
+      ...(sc.courtsPerBracket !== undefined ? { courtsPerBracket: sc.courtsPerBracket } : {}),
+    },
+  };
 }
 
 /** A division that isn't drawn yet, to plan for as if it were. */
@@ -122,6 +133,8 @@ export interface EventProjection {
   stuck: string | null;
   /** Minutes its matches sit ready with no court (a sign of too few courts). */
   waitMinutes: number;
+  /** Every court it plays on, in court order. */
+  courtIds: Id[];
 }
 
 export interface CourtProjection {
@@ -139,8 +152,12 @@ export interface SimResult {
   end: number | null;
   events: EventProjection[];
   courts: CourtProjection[];
-  /** Share of open-court time in use between start and end (0–1). */
+  /** Minutes with at least one match on court, so nights and gaps between days don't count. */
+  playMinutes: number;
+  /** Share of open-court time in use while there is play (0–1). */
   utilization: number;
+  /** The most brackets on court at the same time. */
+  mostBrackets: number;
   /** The run stopped early (safety limit). */
   truncated: boolean;
 }
@@ -153,7 +170,7 @@ export function simulate(input: TournamentState, start: number, timing: SimTimin
   // Everyone shows up; scores waiting on confirmation count as final.
   let s: TournamentState = {
     ...input,
-    settings: { ...input.settings, requireCheckIn: false },
+    settings: { ...input.settings, requireCheckIn: false, autoDispatch: true },
     results: Object.fromEntries(Object.entries(input.results).map(([id, r]) => [id, r.status === "final" ? r : { ...r, status: "final" as const }])),
   };
   const playedAtStart = new Set(Object.keys(s.results));
@@ -181,7 +198,7 @@ export function simulate(input: TournamentState, start: number, timing: SimTimin
   let truncated = false;
   let lastHeld = new Map<Id, string>();
   for (let step = 0; ; step++) {
-    if (step > 20_000 || t - start > 14 * 24 * 60 * MIN) {
+    if (step > 20_000) {
       truncated = true;
       break;
     }
@@ -193,7 +210,8 @@ export function simulate(input: TournamentState, start: number, timing: SimTimin
       slots.push({ matchId: a.matchId, courtId: a.courtId, eventId: s.matches[a.matchId].eventId, label: label(a.matchId), start: t, end, live: false });
     }
     lastHeld = new Map(d.held.map((h) => [h.matchId, h.reason]));
-    const courtWaits = d.held.filter((h) => /^Waiting for|none of them are open/.test(h.reason)).map((h) => h.matchId);
+    // Being in line behind another bracket is the plan, not a wait.
+    const courtWaits = d.held.filter((h) => /^Waiting for (a free|one of)|none of them are open/.test(h.reason)).map((h) => h.matchId);
 
     // Next moment anything can change.
     let next = Infinity;
@@ -245,6 +263,7 @@ export function simulate(input: TournamentState, start: number, timing: SimTimin
       finish: stuck ? null : mine.length ? Math.max(...mine.map((x) => x.end)) : null,
       stuck,
       waitMinutes: Math.round(views.reduce((sum, v) => sum + (waitMs.get(v.def.id) ?? 0), 0) / MIN),
+      courtIds: s.courts.filter((c) => mine.some((x) => x.courtId === c.id)).map((c) => c.id),
     };
   });
 
@@ -252,10 +271,20 @@ export function simulate(input: TournamentState, start: number, timing: SimTimin
     const mine = slots.filter((x) => x.courtId === c.id);
     return { courtId: c.id, name: c.name, open: c.available, hypothetical: c.id.startsWith("sim-"), slots: mine, busyMinutes: Math.round(mine.reduce((n, x) => n + (x.end - Math.max(x.start, start)), 0) / MIN) };
   });
+  // Walk the matches in order, counting brackets on court together and the time there is any play.
+  let on: CourtSlot[] = [];
+  let mostBrackets = 0;
+  let playMs = 0;
+  let until = start;
+  for (const x of [...slots].sort((a, b) => a.start - b.start)) {
+    on = [...on.filter((y) => y.end > x.start), x];
+    mostBrackets = Math.max(mostBrackets, new Set(on.map((y) => y.eventId)).size);
+    playMs += Math.max(0, x.end - Math.max(until, x.start));
+    until = Math.max(until, x.end);
+  }
   const open = courts.filter((c) => c.open);
-  const span = end ? end - start : 0;
-  const utilization = span > 0 && open.length ? open.reduce((n, c) => n + c.busyMinutes, 0) / ((span / MIN) * open.length) : 0;
-  return { start, end, events, courts, utilization: Math.min(1, utilization), truncated };
+  const utilization = playMs > 0 && open.length ? open.reduce((n, c) => n + c.busyMinutes, 0) / ((playMs / MIN) * open.length) : 0;
+  return { start, end, events, courts, playMinutes: Math.round(playMs / MIN), utilization: Math.min(1, utilization), mostBrackets, truncated };
 }
 
 /** A plausible final score: games to `pointsToWin`, the winner 4 points clear. */

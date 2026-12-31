@@ -503,14 +503,33 @@ function LegacyRedirect() {
   return <Navigate to={`/t/${DEMO_TOURNAMENT_ID}${l.pathname}${l.search}${l.hash}`} replace />;
 }
 
-const notFound = (
-  <div className="empty">
-    <p>Page not found.</p>
-    <Link className="btn small ghost" to="/">
-      Go home
-    </Link>
-  </div>
-);
+const NotFound = () => {
+  useTitle("Page not found");
+  return (
+    <div className="empty">
+      <p>Page not found.</p>
+      <Link className="btn small ghost" to="/">
+        Go home
+      </Link>
+    </div>
+  );
+};
+const notFound = <NotFound />;
+
+/**
+ * Director pages: this tournament's directors only. Check-in and scorekeeping helpers get just their Game day page
+ * and Check-in. To anyone else these pages don't exist; signed-out visitors sign in first.
+ */
+function StaffOnly() {
+  const { can, roleKnown } = useStore();
+  const { user } = useSession();
+  const location = useRRLocation();
+  const helperPage = /\/director(\/check-in)?\/?$/.test(location.pathname);
+  if (can("brackets.create") || (helperPage && (can("checkin") || can("scores.any")))) return <Outlet />;
+  if (!roleKnown) return <Loading />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash, gated: true }} />;
+  return <NotFound />;
+}
 
 const router = createBrowserRouter([
   {
@@ -586,16 +605,21 @@ const router = createBrowserRouter([
           { path: "players/:playerId", element: <PlayerPage /> },
           { path: "following", element: <FollowingPage /> },
           { path: "courts", element: <CourtsPage /> },
-          { path: "director", element: <DirectorPage /> },
-          { path: "director/new-event", element: <NewEventPage /> },
-          { path: "director/check-in", element: <CheckInPage /> },
-          { path: "director/draw", element: <DrawBracketsPage /> },
-          { path: "director/start-times", element: <StartTimesPage /> },
-          { path: "director/simulator", element: <SimulatorPage /> },
-          { path: "director/dashboard", element: <DashboardPage /> },
-          { path: "director/registration", element: <DirectorRegistrationPage /> },
-          { path: "director/settings", element: <TournamentSettingsPage /> },
-          { path: "director/promo", element: <PromoPage /> },
+          {
+            element: <StaffOnly />,
+            children: [
+              { path: "director", element: <DirectorPage /> },
+              { path: "director/new-event", element: <NewEventPage /> },
+              { path: "director/check-in", element: <CheckInPage /> },
+              { path: "director/draw", element: <DrawBracketsPage /> },
+              { path: "director/start-times", element: <StartTimesPage /> },
+              { path: "director/simulator", element: <SimulatorPage /> },
+              { path: "director/dashboard", element: <DashboardPage /> },
+              { path: "director/registration", element: <DirectorRegistrationPage /> },
+              { path: "director/settings", element: <TournamentSettingsPage /> },
+              { path: "director/promo", element: <PromoPage /> },
+            ],
+          },
           { path: "register", element: <RegisterPage /> },
           { path: "account", element: <AccountPage /> },
           { path: "*", element: notFound },

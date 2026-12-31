@@ -883,6 +883,10 @@ function checkSettings(v: unknown, current: Settings): Settings {
     if (!isInt(s.restMinutes, 0, 120)) throw new HttpError(400, "Rest must be 0–120 minutes.");
     next.restMinutes = s.restMinutes;
   }
+  if (s.courtsPerBracket !== undefined) {
+    if (!isInt(s.courtsPerBracket, 0, MAX_COURTS)) throw new HttpError(400, `Courts per bracket must be 0–${MAX_COURTS}.`);
+    next.courtsPerBracket = s.courtsPerBracket;
+  }
   if (s.autoConfirmMinutes !== undefined) {
     if (!isInt(s.autoConfirmMinutes, 1, 120)) throw new HttpError(400, "Auto-confirm must be 1–120 minutes.");
     next.autoConfirmMinutes = s.autoConfirmMinutes;

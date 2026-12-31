@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useVenueTime } from "../ui/venueTime";
 import { courtBlockLabel } from "../engine/scheduler";
 import { addPlannedEvents, applyScenario, DEFAULT_TIMING, simulate, type PlannedEvent, type Scenario, type SimResult } from "../engine/simulate";
@@ -46,6 +46,13 @@ function plannedFrom(divs: AdminDivision[], mode: PlanMode): PlannedEvent[] {
     });
 }
 
+/** "Sat 9:00 AM", with the date when it's more than a few days off. */
+const dayLabel = (venue: ReturnType<typeof useVenueTime>, ms: number) => (Math.abs(ms - Date.now()) > 5 * 86_400_000 ? venue.long(ms) : venue.label(ms));
+
+/** "Courts 1–3", counting extra courts being tried out. */
+const courtsUsed = (ids: Id[], state: TournamentState) =>
+  courtBlockLabel({ ...state, courts: [...state.courts, ...ids.filter((id) => id.startsWith("sim-c")).map((id) => ({ id, name: `Court ${state.courts.length + Number(id.slice(5))}`, available: true }))] }, ids);
+
 /** "1 h 5 min", "40 min" */
 function duration(ms: number) {
   const mins = Math.round(Math.abs(ms) / 60_000);
@@ -76,6 +83,10 @@ export function SimulatorPage() {
   const [rest, setRest] = useState(savedRest);
   // Follow the saved setting when it changes (after Apply, or another director's edit).
   useEffect(() => setRest(savedRest), [savedRest]);
+  // Until the tournament has a setting, suggest what most events do: a few courts per bracket.
+  const savedPer = state.settings.courtsPerBracket;
+  const [perBracket, setPerBracket] = useState(savedPer ?? 3);
+  useEffect(() => setPerBracket(savedPer ?? 3), [savedPer]);
   const [courtsOpen, setCourtsOpen] = useState<Record<Id, boolean>>({});
   const [extraCourts, setExtraCourts] = useState(0);
   const [edits, setEdits] = useState<Record<Id, EventEdit>>({});
@@ -110,14 +121,16 @@ export function SimulatorPage() {
   const start = venue.fromInput(startInput) ?? defaultStart;
 
   // "Now" as it is vs. with the changes being tried, both with the same match timing.
-  const baseline = useMemo(
-    () => simulate(withPlanned, start, { minutesPerGame, changeoverMinutes: changeover }),
-    [withPlanned, start, minutesPerGame, changeover],
+  const current = useDeferredValue(useMemo(() => ({ state: withPlanned, start, timing: { minutesPerGame, changeoverMinutes: changeover } }), [withPlanned, start, minutesPerGame, changeover]));
+  const baseline = useMemo(() => simulate(current.state, current.start, current.timing), [current]);
+  // Big events take a moment to play out, so typing and tapping go first and the results follow.
+  const tried = useDeferredValue(
+    useMemo(() => {
+      const scenario: Scenario = { courtsOpen, extraCourts, restMinutes: rest, courtsPerBracket: perBracket, events: edits };
+      return { state: applyScenario(withPlanned, scenario), start, timing: { minutesPerGame, changeoverMinutes: changeover } };
+    }, [withPlanned, start, minutesPerGame, changeover, rest, perBracket, courtsOpen, extraCourts, edits]),
   );
-  const result = useMemo(() => {
-    const scenario: Scenario = { courtsOpen, extraCourts, restMinutes: rest, events: edits };
-    return simulate(applyScenario(withPlanned, scenario), start, { minutesPerGame, changeoverMinutes: changeover });
-  }, [withPlanned, start, minutesPerGame, changeover, rest, courtsOpen, extraCourts, edits]);
+  const result = useMemo(() => simulate(tried.state, tried.start, tried.timing), [tried]);
 
   if (!staff) return <EmptyState>Only this tournament&apos;s staff can use the schedule simulator.</EmptyState>;
   if (!withPlanned.events.length)
@@ -134,7 +147,8 @@ export function SimulatorPage() {
   const divisionOf = (eventId: Id) => undrawn.find((d) => divisionEventId(d.id) === eventId);
   const changedCourts = state.courts.filter((c) => c.id in courtsOpen && courtsOpen[c.id] !== c.available);
   const changedEvents = Object.entries(edits).filter(([, e]) => e.callFrom !== undefined || e.courtIds !== undefined);
-  const dirty = changedCourts.length > 0 || changedEvents.length > 0 || extraCourts > 0 || rest !== state.settings.restMinutes;
+  const perChanged = perBracket !== (savedPer ?? 0);
+  const dirty = perChanged || changedCourts.length > 0 || changedEvents.length > 0 || extraCourts > 0 || rest !== state.settings.restMinutes;
 
   const setEdit = (id: Id, e: EventEdit) => setEdits((cur) => ({ ...cur, [id]: { ...cur[id], ...e } }));
   const reset = () => {
@@ -142,6 +156,7 @@ export function SimulatorPage() {
     setExtraCourts(0);
     setEdits({});
     setRest(savedRest);
+    setPerBracket(savedPer ?? 3);
   };
   /** After Apply: the saved state now holds the changes, so clear what was being tried (rest follows the saved value). */
   const clearTried = () => {
@@ -154,6 +169,7 @@ export function SimulatorPage() {
     const lines = [
       ...changedCourts.map((c) => `${c.name}: ${courtsOpen[c.id] ? "open" : "closed"}`),
       ...(extraCourts ? [`Add ${extraCourts} court${extraCourts === 1 ? "" : "s"} (${state.courts.length + extraCourts} in all)`] : []),
+      ...(perChanged ? [perBracket ? `Courts per bracket: up to ${perBracket}` : "Brackets use any open court"] : []),
       ...(rest !== state.settings.restMinutes ? [`Rest between matches: ${rest} min`] : []),
       ...changedEvents.map(([id]) => `${withPlanned.events.find((e) => e.id === id)?.name}: new start time or courts`),
     ];
@@ -166,6 +182,7 @@ export function SimulatorPage() {
     };
     if (extraCourts) await run({ type: "updateTournament", input: { courts: state.courts.length + extraCourts } });
     for (const c of changedCourts) await run({ type: "setCourtAvailable", courtId: c.id, available: courtsOpen[c.id] });
+    if (perChanged) await run({ type: "updateSettings", settings: { courtsPerBracket: perBracket } });
     if (rest !== state.settings.restMinutes) await run({ type: "updateSettings", settings: { restMinutes: rest } });
     for (const [id, e] of changedEvents) {
       const div = divisionOf(id);
@@ -188,6 +205,7 @@ export function SimulatorPage() {
   };
 
   const stuck = result.events.filter((e) => e.stuck);
+  const inOrder = [...result.events].sort((a, b) => (a.firstStart ?? 0) - (b.firstStart ?? 0));
   const live = Object.keys(state.assignments).length > 0;
 
   return (
@@ -196,24 +214,28 @@ export function SimulatorPage() {
         <h1>Schedule simulator</h1>
       </div>
       <p className="muted">
-        This plays out the rest of the tournament using the same rules as game day: court limits, start times, rest, and one match per player at a
-        time. Try changes below. Nothing is saved until you apply it. Times are guesses, since real matches run long or short.
+        See how the day should run. Each bracket plays on its own courts until it finishes. As teams are knocked out, its courts pass to the next bracket. Try changes
+        below: nothing is saved until you apply it. Times are guesses, since real matches run long or short.
       </p>
 
       <div className="stats">
         <div className="card stat">
           <span className="muted small">Last match ends</span>
-          <strong>{result.end ? venue.label(result.end) : "Nothing left to play"}</strong>
+          <strong>{result.end ? dayLabel(venue, result.end) : "Nothing left to play"}</strong>
           <Delta before={baseline.end} after={result.end} />
         </div>
         <div className="card stat">
           <span className="muted small">{live ? "Play left" : "Length of play"}</span>
-          <strong>{result.end ? duration(result.end - result.start) : "—"}</strong>
+          <strong>{result.end ? duration(result.playMinutes * 60_000) : "—"}</strong>
+        </div>
+        <div className="card stat">
+          <span className="muted small">Most brackets at once</span>
+          <strong>{result.mostBrackets}</strong>
         </div>
         <div className="card stat">
           <span className="muted small">Open courts in use</span>
           <strong>{Math.round(result.utilization * 100)}%</strong>
-          {result.utilization < 0.6 && result.end && <span className="muted small">Courts sit idle a lot: fewer courts may do</span>}
+          {result.utilization < 0.6 && result.end && <span className="muted small">{perBracket > 1 ? "Courts sit idle a lot: try fewer courts per bracket" : "Courts sit idle a lot: fewer courts may do"}</span>}
         </div>
         <div className="card stat">
           <span className="muted small">Brackets that can&apos;t finish</span>
@@ -254,6 +276,19 @@ export function SimulatorPage() {
             <input type="number" min={0} max={120} value={rest} onChange={(e) => setRest(Math.max(0, Math.min(120, Number(e.target.value) || 0)))} />
             <span className="muted small">Between a player&apos;s matches</span>
           </label>
+        </div>
+        <div className="sim-courts">
+          <span className="small">Courts per bracket</span>
+          <div className="segmented" role="group" aria-label="Courts per bracket">
+            {[...new Set([1, 2, 3, 4, perBracket, 0])].map((n) => (
+              <button key={n} type="button" className={perBracket === n ? "on" : ""} aria-pressed={perBracket === n} onClick={() => setPerBracket(n)}>
+                {n ? `Up to ${n}` : "Any court"}
+              </button>
+            ))}
+          </div>
+          <span className="muted small">
+            {perBracket ? "Brackets start in order of start time. The rest wait for a court." : "Every bracket is spread across all open courts."}
+          </span>
         </div>
         <div className="sim-courts">
           <span className="small">Courts</span>
@@ -326,7 +361,7 @@ export function SimulatorPage() {
             </tr>
           </thead>
           <tbody>
-            {result.events.map((p) => (
+            {inOrder.map((p) => (
               <EventRow
                 key={p.eventId}
                 p={p}
@@ -394,18 +429,19 @@ function EventRow({
               onChange={(ev) => setEdit({ callFrom: venue.fromInput(ev.target.value) })}
               aria-label={`${p.name} courts open at`}
             />
-            <div className="muted small">{p.firstStart ? `First match ${venue.label(p.firstStart)}` : "No start time"}</div>
+            <div className="muted small">{p.firstStart ? `First match ${dayLabel(venue, p.firstStart)}` : "No start time"}</div>
           </>
         )}
       </td>
       <td>
         {planned ? (
-          <span className="muted small">Any court</span>
+          p.courtIds.length ? courtsUsed(p.courtIds, state) : <span className="muted small">Any court</span>
         ) : (
           <>
             <button type="button" className="btn small ghost" onClick={() => setPicking((v) => !v)} disabled={done}>
-              {courtBlockLabel(state, courtIds)}
+              {courtIds ? courtBlockLabel(state, courtIds) : "Choose courts"}
             </button>
+            {!courtIds && p.courtIds.length > 0 && <div className="muted small sim-plays">Plays on {courtsUsed(p.courtIds, state)}</div>}
             {picking && <CourtBlockPicker value={courtIds ?? []} onChange={(ids) => setEdit({ courtIds: ids.length ? ids : null })} />}
           </>
         )}
@@ -417,7 +453,7 @@ function EventRow({
           <span className="warn small">Can&apos;t finish: {p.stuck}</span>
         ) : p.finish ? (
           <>
-            <strong>{venue.label(p.finish)}</strong> <Delta before={base?.finish ?? null} after={p.finish} />
+            <strong>{dayLabel(venue, p.finish)}</strong> <Delta before={base?.finish ?? null} after={p.finish} />
           </>
         ) : (
           <span className="muted">—</span>
@@ -432,25 +468,44 @@ const HUES = [222, 160, 28, 280, 350, 190, 95, 45, 310, 130];
 function Timeline({ result, state }: { result: SimResult; state: TournamentState }) {
   const venue = useVenueTime();
   if (!result.end) return <EmptyState>No matches left to put on courts.</EmptyState>;
-  const span = result.end - result.start;
-  const pct = (t: number) => `${(Math.max(0, t - result.start) / span) * 100}%`;
   const hue = new Map(state.events.map((e, i) => [e.id, HUES[i % HUES.length]]));
-  // Hour marks
-  const ticks: number[] = [];
-  const firstHour = Math.ceil(result.start / 3_600_000) * 3_600_000;
-  const step = span > 12 * 3_600_000 ? 3 * 3_600_000 : 3_600_000;
-  for (let t = firstHour; t < result.end; t += step) ticks.push(t);
+  const slots = result.courts.flatMap((c) => c.slots);
+  const dayOf = (t: number) => venue.toInput(Math.max(t, result.start)).slice(0, 10);
+  const days = [...new Set(slots.map((x) => dayOf(x.start)))].sort();
   return (
     <div className="card sim-timeline" role="group" aria-label="Court use" tabIndex={0}>
       <div className="sim-legend small">
         {result.events
-          .filter((e) => result.courts.some((c) => c.slots.some((x) => x.eventId === e.eventId)))
+          .filter((e) => slots.some((x) => x.eventId === e.eventId))
           .map((e) => (
             <span key={e.eventId}>
               <i style={{ background: `hsl(${hue.get(e.eventId)} 65% 55%)` }} /> {e.name}
             </span>
           ))}
       </div>
+      {days.map((day) => (
+        <DayTimeline key={day} result={result} on={(t) => dayOf(t) === day} titled={days.length > 1} hue={hue} />
+      ))}
+      {result.courts.some((c) => c.hypothetical) && <p className="muted small">* Extra court you&apos;re trying out.</p>}
+    </div>
+  );
+}
+
+/** One day of play, from its first match to its last. */
+function DayTimeline({ result, on, titled, hue }: { result: SimResult; on: (t: number) => boolean; titled: boolean; hue: Map<Id, number> }) {
+  const venue = useVenueTime();
+  const courts = result.courts.map((c) => ({ ...c, slots: c.slots.filter((x) => on(x.start)) }));
+  const slots = courts.flatMap((c) => c.slots);
+  const from = Math.max(result.start, Math.min(...slots.map((x) => x.start)));
+  const span = Math.max(...slots.map((x) => x.end)) - from;
+  const pct = (t: number) => `${(Math.max(0, t - from) / span) * 100}%`;
+  const HOUR = 3_600_000;
+  const step = Math.max(1, Math.ceil(span / HOUR / 8)) * HOUR; // at most 8 labels, so they never touch
+  const ticks: number[] = [];
+  for (let t = Math.ceil(from / HOUR) * HOUR; t < from + span; t += step) ticks.push(t);
+  return (
+    <>
+      {titled && <h3 className="sim-day">{new Date(from).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: venue.zone })}</h3>}
       <div className="sim-axis">
         {ticks.map((t) => (
           <span key={t} style={{ left: pct(t) }}>
@@ -458,7 +513,7 @@ function Timeline({ result, state }: { result: SimResult; state: TournamentState
           </span>
         ))}
       </div>
-      {result.courts.map((c) => (
+      {courts.map((c) => (
         <div key={c.courtId} className={`sim-court ${c.open ? "" : "closed"}`}>
           <span className="sim-court-name small" title={c.hypothetical ? "Extra court (what-if)" : undefined}>
             {c.name}
@@ -470,15 +525,14 @@ function Timeline({ result, state }: { result: SimResult; state: TournamentState
               <div
                 key={x.matchId}
                 className={`sim-slot ${x.live ? "live" : ""}`}
-                style={{ left: pct(x.start), width: `calc(${(((x.end - Math.max(x.start, result.start)) / span) * 100).toFixed(3)}% - 1px)`, background: `hsl(${hue.get(x.eventId)} 65% 55%)` }}
+                style={{ left: pct(x.start), width: `calc(${(((x.end - Math.max(x.start, from)) / span) * 100).toFixed(3)}% - 1px)`, background: `hsl(${hue.get(x.eventId)} 65% 55%)` }}
                 title={`${x.label}\n${venue.label(x.start)} – ${venue.time(x.end)}${x.live ? " (on court now)" : ""}`}
               />
             ))}
           </div>
-          <span className="sim-court-use small muted">{c.open ? `${Math.round((c.busyMinutes / (span / 60_000)) * 100)}%` : ""}</span>
+          <span className="sim-court-use small muted">{c.open ? `${Math.round((c.slots.reduce((n, x) => n + x.end - Math.max(x.start, from), 0) / span) * 100)}%` : ""}</span>
         </div>
       ))}
-      {result.courts.some((c) => c.hypothetical) && <p className="muted small">* Extra court you&apos;re trying out.</p>}
-    </div>
+    </>
   );
 }

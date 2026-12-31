@@ -44,8 +44,9 @@ export function useDirectorTools(): ToolGroup[] {
 /** The same links on every director page, so the next job is always one tap away. */
 export function DirectorNav() {
   const tools = useDirectorTools();
+  const { can } = useStore();
   return (
-    <ScrollTabs label="Director pages" className="director-nav">
+    <ScrollTabs label={can("brackets.create") ? "Director pages" : "Game day pages"} className="director-nav">
       <NavLink to="/director" end>
         Overview
       </NavLink>

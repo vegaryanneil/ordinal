@@ -1,3 +1,4 @@
+import { useTitle } from "../title";
 import { useMemo, useState, type ReactNode } from "react";
 import { OrsTimingHelp } from "../ui/OrsTimingHelp";
 import { SeedingHelp } from "../ui/SeedingHelp";
@@ -9,8 +10,8 @@ import { DEMO_TOURNAMENT_ID, formatMoney, SERVICE_FEE_CENTS } from "../shared/ap
 
 // The director's quick start guide and FAQ (/guide). Only for signed-in people who run
 // events: owners, Tournament Directors, anyone with a staff role in a club, and
-// anyone on a tournament's staff (see `runsEvents` in /api/me). Everyone else gets a
-// short note instead. Loaded as its own chunk, so it isn't in the main app bundle.
+// anyone on a tournament's staff (see `runsEvents` in /api/me). For everyone else
+// it's a missing page. Loaded as its own chunk, so it isn't in the main app bundle.
 
 type Faq = { q: string; a: ReactNode; topic: Topic };
 type Topic = "Setting up" | "Registration and payments" | "Brackets and seeding" | "Game day" | "Players and alerts" | "Staff, clubs and leagues";
@@ -244,6 +245,17 @@ const FAQS: Faq[] = [
         Open Director › Schedule simulator. It plays out the rest of the event using the same rules as game day. It shows when the last match should end,
         how busy each court is, and any bracket that can&apos;t finish. Try more courts, new start times, longer or shorter games, more rest, or full
         divisions. Nothing changes until you apply it.
+      </p>
+    ),
+  },
+  {
+    topic: "Brackets and seeding",
+    q: "How do I keep each bracket on its own courts?",
+    a: (
+      <p>
+        Set <strong>Courts per bracket</strong> in the Schedule simulator, or in Director › Settings. With 9 courts and up to 3 per bracket, three brackets play at once: the first on Courts 1–3, the
+        next on 4–6, then 7–9. As teams are knocked out, a bracket needs fewer courts, and the ones it gives up go to the next bracket. Brackets start in order of start time. To
+        pick the exact courts for a bracket, open it and choose its courts.
       </p>
     ),
   },
@@ -610,6 +622,7 @@ const STEPS: { title: string; body: ReactNode }[] = [
 
 export function DirectorGuidePage() {
   const { user, runsEvents } = useSession();
+  useTitle(user && runsEvents ? null : "Page not found");
   const [q, setQ] = useState("");
   const [topic, setTopic] = useState<Topic | "All">("All");
   const shown = useMemo(() => {
@@ -625,15 +638,12 @@ export function DirectorGuidePage() {
   if (user === undefined) return <Loading />;
   if (!user || !runsEvents)
     return (
-      <section className="empty">
-        <h1>For tournament directors</h1>
-        <p>This guide is for people who run tournaments, clubs or leagues on Ordinal.</p>
-        <p>
-          <SiteLink className="btn small ghost" to="/tournaments">
-            ‹ Back to tournaments
-          </SiteLink>
-        </p>
-      </section>
+      <div className="empty">
+        <p>Page not found.</p>
+        <SiteLink className="btn small ghost" to="/tournaments">
+          Go to My events
+        </SiteLink>
+      </div>
     );
 
   return (

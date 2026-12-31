@@ -92,6 +92,8 @@ interface Store {
   role: TournamentRole;
   /** Whether the viewer's role allows this (the server checks again). */
   can: (perm: Permission) => boolean;
+  /** Whether this person's role here is known yet; until then `can` says no to everything. */
+  roleKnown: boolean;
   state: TournamentState;
   /** ORS for players in this tournament who have one, by player id. */
   ratings: Record<Id, PlayerRatings>;
@@ -148,6 +150,7 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
   const [notFound, setNotFound] = useState(false);
   const [connected, setConnected] = useState(false);
   const [me, setMe] = useState<Me>(NOBODY);
+  const [roleKnown, setRoleKnown] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const { ratings, accounts } = useTournamentRatings(
     tid,
@@ -209,8 +212,12 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
   );
 
   const refreshMe = useCallback(async () => {
-    const { data } = await api<Me>("GET", `/api/me?tournament=${encodeURIComponent(tid)}`);
-    setMe(data && "isDirector" in data ? data : NOBODY);
+    try {
+      const { data } = await api<Me>("GET", `/api/me?tournament=${encodeURIComponent(tid)}`);
+      setMe(data && "isDirector" in data ? data : NOBODY);
+    } finally {
+      setRoleKnown(true);
+    }
   }, [tid]);
 
   // Signing in or out anywhere changes this viewer's role here.
@@ -432,6 +439,7 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
     tid,
     role: me.role,
     can: (perm) => can(me.roles, perm),
+    roleKnown,
     state,
     ratings,
     accounts,

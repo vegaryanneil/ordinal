@@ -1,3 +1,4 @@
+import { shareCourts } from "./bracketCourts";
 import { timeZoneOf } from "../shared/timezones";
 import { checkInReason, missingCheckIns } from "./checkin";
 import { Resolver } from "./resolve";
@@ -70,9 +71,16 @@ export function freeCourts(s: TournamentState) {
   return s.courts.filter((c) => c.available && !used.has(c.id));
 }
 
-/** The courts an event is blocked to, in court order; null = any court. Courts that no longer exist are ignored. */
+/**
+ * The courts an event plays on, in court order; null = any court. Courts the director set come first, then the ones
+ * it has right now with "courts per bracket" on. Courts that no longer exist are ignored.
+ */
 export function eventCourtIds(s: TournamentState, eventId: Id): Id[] | null {
-  const ids = s.events.find((e) => e.id === eventId)?.courtIds;
+  const set = s.events.find((e) => e.id === eventId)?.courtIds;
+  return courtsInOrder(s, set?.length ? set : s.settings.courtsPerBracket && s.settings.autoDispatch ? s.bracketCourts?.[eventId] : null);
+}
+
+function courtsInOrder(s: TournamentState, ids: Id[] | null | undefined): Id[] | null {
   if (!ids?.length) return null;
   const set = new Set(ids);
   const out = s.courts.filter((c) => set.has(c.id)).map((c) => c.id);
@@ -139,10 +147,13 @@ export function dispatch(s: TournamentState, now: number): DispatchResult {
   const claimed = new Set<Id>(busy.keys());
 
   const holds = new Map(s.events.map((e) => [e.id, eventHold(s, e.id, now)]));
+  // Courts per bracket: who has which courts now that some may have been freed. Null = any court will do.
+  const shares = shareCourts(s, r, (id) => !!holds.get(id), busy);
+  const courtsOf = (id: Id) => courtsInOrder(s, s.events.find((e) => e.id === id)?.courtIds) ?? shares?.[id] ?? null;
   // How many events (with matches waiting) are blocked to each court.
   const blockDemand = new Map<Id, number>();
   for (const e of s.events) {
-    const ids = eventCourtIds(s, e.id);
+    const ids = courtsOf(e.id);
     if (ids && ready.some((v) => v.def.eventId === e.id)) for (const id of ids) blockDemand.set(id, (blockDemand.get(id) ?? 0) + 1);
   }
 
@@ -175,7 +186,11 @@ export function dispatch(s: TournamentState, now: number): DispatchResult {
       held.push({ matchId: v.def.id, reason: `${s.players[resting]?.name ?? "A player"} is resting (${mins} min left)` });
       continue;
     }
-    const allowed = eventCourtIds(s, v.def.eventId);
+    const allowed = courtsOf(v.def.eventId);
+    if (shares && !allowed) {
+      held.push({ matchId: v.def.id, reason: "Waiting for another bracket to free a court" });
+      continue;
+    }
     // Unblocked events take the courts fewest blocks need, leaving blocked courts for their events.
     const pick = allowed
       ? courts.findIndex((c) => allowed.includes(c.id))
@@ -200,7 +215,8 @@ export function dispatch(s: TournamentState, now: number): DispatchResult {
     players.forEach((p) => claimed.add(p));
   }
 
-  return { state: assigned.length ? { ...s, assignments } : s, assigned, held };
+  const moved = !!shares && JSON.stringify(shares) !== JSON.stringify(s.bracketCourts ?? {});
+  return { state: assigned.length || moved ? { ...s, assignments, ...(moved ? { bracketCourts: shares } : {}) } : s, assigned, held };
 }
 
 /** Rough forecast: minutes until a ready match is likely to start, given average match length. */
@@ -222,7 +238,10 @@ export function estimateWaits(s: TournamentState, avgMatchMinutes: number, now: 
     s,
     r.allMatches().filter((v) => v.status === "ready" && !eventHold(s, v.def.eventId, now)),
   );
+  const perBracket = !!s.settings.courtsPerBracket && s.settings.autoDispatch;
   for (const v of ready) {
+    // Still in line for courts of its own: nobody can say yet.
+    if (perBracket && !eventCourtIds(s, v.def.eventId)) continue;
     // Earliest court this match may use (its event's block, if it has one).
     let best: Id | null = null;
     for (const [id, t] of freeAt) if (courtAllowed(s, v.def.eventId, id) && (best === null || t < freeAt.get(best)!)) best = id;

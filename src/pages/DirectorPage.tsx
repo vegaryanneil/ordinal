@@ -225,6 +225,7 @@ export function DirectorPage() {
               <p className="muted small">
                 {[
                   state.settings.autoDispatch ? "Courts fill automatically" : "You send matches to courts",
+                  state.settings.courtsPerBracket ? `up to ${state.settings.courtsPerBracket} ${state.settings.courtsPerBracket === 1 ? "court" : "courts"} per bracket` : "any open court",
                   `${state.settings.restMinutes} min rest`,
                   `scores confirm after ${state.settings.autoConfirmMinutes} min`,
                   state.settings.countsForOrs !== false ? "counts toward ORS" : "doesn't count toward ORS",
@@ -246,6 +247,18 @@ export function DirectorPage() {
                 key={`rest-${state.settings.restMinutes}`}
                 onBlur={(e) => setSetting("restMinutes", Math.max(0, Number(e.target.value)))}
               />
+            </label>
+            <label>
+              Courts per bracket
+              <select value={state.settings.courtsPerBracket ?? 0} onChange={(e) => setSetting("courtsPerBracket", Number(e.target.value))}>
+                <option value={0}>Any open court</option>
+                {[...new Set([1, 2, 3, 4, 5, 6, state.settings.courtsPerBracket ?? 0])].filter((n) => n > 0).map((n) => (
+                  <option key={n} value={n}>
+                    Up to {n}
+                  </option>
+                ))}
+              </select>
+              <span className="muted small">Each bracket stays on its own courts. As teams are knocked out, courts pass to the next bracket.</span>
             </label>
             <label>
               Auto-confirm player scores after (minutes)

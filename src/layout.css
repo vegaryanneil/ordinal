@@ -858,3 +858,18 @@ details.tournament-section[open] > summary {
     justify-self: start;
   }
 }
+
+.sim-table :is(th, td) {
+  min-width: 7.5rem;
+}
+
+/* As wide as the court lanes, so the hours line up with the matches on a phone. */
+.sim-axis {
+  min-width: 400px;
+}
+.sim-day {
+  margin: 14px 0 0;
+}
+.sim-plays {
+  white-space: nowrap;
+}
