@@ -237,10 +237,14 @@ export function SimulatorPage() {
           <strong>{Math.round(result.utilization * 100)}%</strong>
           {result.utilization < 0.6 && result.end && <span className="muted small">{perBracket > 1 ? "Courts sit idle a lot: try fewer courts per bracket" : "Courts sit idle a lot: fewer courts may do"}</span>}
         </div>
-        <div className="card stat">
-          <span className="muted small">Brackets that can&apos;t finish</span>
-          <strong className={stuck.length ? "warn" : ""}>{stuck.length}</strong>
-        </div>
+        {stuck.length > 0 && (
+          <div className="card stat">
+            <span className="muted small">Can&apos;t finish</span>
+            <strong className="warn">
+              {stuck.length} {stuck.length === 1 ? "bracket" : "brackets"}
+            </strong>
+          </div>
+        )}
       </div>
 
       <div className="card form sim-knobs">
@@ -330,7 +334,7 @@ export function SimulatorPage() {
                   ["full", "If they fill up"],
                 ] as const
               ).map(([k, label]) => (
-                <button key={k} type="button" className={plan === k ? "on" : ""} onClick={() => setPlan(k)}>
+                <button key={k} type="button" className={plan === k ? "on" : ""} aria-pressed={plan === k} onClick={() => setPlan(k)}>
                   {label}
                 </button>
               ))}
@@ -354,10 +358,10 @@ export function SimulatorPage() {
           <thead>
             <tr>
               <th>Bracket</th>
-              <th>Matches</th>
-              <th>Starts</th>
+              <th>Should finish</th>
               <th>Courts</th>
-              <th>Projected finish</th>
+              <th>Starts</th>
+              <th>Matches</th>
             </tr>
           </thead>
           <tbody>
@@ -410,11 +414,29 @@ function EventRow({
         {planned && <span className="pill pill-awaiting_confirm sim-tag">not drawn</span>}
       </td>
       <td>
-        {p.played}/{p.matches} played
-        {p.waitMinutes > 0 && (
-          <div className="muted small" title="Total minutes this bracket's matches sit ready with no court">
-            {duration(p.waitMinutes * 60_000)} waiting for courts
-          </div>
+        {done ? (
+          <span className="ok">Finished</span>
+        ) : p.stuck ? (
+          <span className="warn small">Can&apos;t finish: {p.stuck}</span>
+        ) : p.finish ? (
+          <>
+            <strong>{dayLabel(venue, p.finish)}</strong> <Delta before={base?.finish ?? null} after={p.finish} />
+          </>
+        ) : (
+          <span className="muted">—</span>
+        )}
+      </td>
+      <td>
+        {planned ? (
+          p.courtIds.length ? courtsUsed(p.courtIds, state) : <span className="muted small">Any court</span>
+        ) : (
+          <>
+            <button type="button" className="btn small ghost" onClick={() => setPicking((v) => !v)} disabled={done}>
+              {courtIds ? courtBlockLabel(state, courtIds) : "Choose courts"}
+            </button>
+            {!courtIds && p.courtIds.length > 0 && <div className="muted small sim-plays">Plays on {courtsUsed(p.courtIds, state)}</div>}
+            {picking && <CourtBlockPicker value={courtIds ?? []} onChange={(ids) => setEdit({ courtIds: ids.length ? ids : null })} />}
+          </>
         )}
       </td>
       <td>
@@ -434,29 +456,11 @@ function EventRow({
         )}
       </td>
       <td>
-        {planned ? (
-          p.courtIds.length ? courtsUsed(p.courtIds, state) : <span className="muted small">Any court</span>
-        ) : (
-          <>
-            <button type="button" className="btn small ghost" onClick={() => setPicking((v) => !v)} disabled={done}>
-              {courtIds ? courtBlockLabel(state, courtIds) : "Choose courts"}
-            </button>
-            {!courtIds && p.courtIds.length > 0 && <div className="muted small sim-plays">Plays on {courtsUsed(p.courtIds, state)}</div>}
-            {picking && <CourtBlockPicker value={courtIds ?? []} onChange={(ids) => setEdit({ courtIds: ids.length ? ids : null })} />}
-          </>
-        )}
-      </td>
-      <td>
-        {done ? (
-          <span className="ok">Finished</span>
-        ) : p.stuck ? (
-          <span className="warn small">Can&apos;t finish: {p.stuck}</span>
-        ) : p.finish ? (
-          <>
-            <strong>{dayLabel(venue, p.finish)}</strong> <Delta before={base?.finish ?? null} after={p.finish} />
-          </>
-        ) : (
-          <span className="muted">—</span>
+        {p.played}/{p.matches} played
+        {p.waitMinutes > 0 && (
+          <div className="muted small" title="Total minutes this bracket's matches sit ready with no court">
+            {duration(p.waitMinutes * 60_000)} waiting for courts
+          </div>
         )}
       </td>
     </tr>
@@ -467,9 +471,11 @@ const HUES = [222, 160, 28, 280, 350, 190, 95, 45, 310, 130];
 
 function Timeline({ result, state }: { result: SimResult; state: TournamentState }) {
   const venue = useVenueTime();
+  const [picked, setPicked] = useState<Id | null>(null);
   if (!result.end) return <EmptyState>No matches left to put on courts.</EmptyState>;
   const hue = new Map(state.events.map((e, i) => [e.id, HUES[i % HUES.length]]));
   const slots = result.courts.flatMap((c) => c.slots);
+  const shown = slots.some((x) => x.eventId === picked) ? picked : null;
   const dayOf = (t: number) => venue.toInput(Math.max(t, result.start)).slice(0, 10);
   const days = [...new Set(slots.map((x) => dayOf(x.start)))].sort();
   return (
@@ -478,13 +484,14 @@ function Timeline({ result, state }: { result: SimResult; state: TournamentState
         {result.events
           .filter((e) => slots.some((x) => x.eventId === e.eventId))
           .map((e) => (
-            <span key={e.eventId}>
+            <button key={e.eventId} type="button" className="sim-key" aria-pressed={shown === e.eventId} onClick={() => setPicked(shown === e.eventId ? null : e.eventId)}>
               <i style={{ background: `hsl(${hue.get(e.eventId)} 65% 55%)` }} /> {e.name}
-            </span>
+            </button>
           ))}
       </div>
+      <p className="muted small sim-key-tip">Tap a bracket to see only its matches.</p>
       {days.map((day) => (
-        <DayTimeline key={day} result={result} on={(t) => dayOf(t) === day} titled={days.length > 1} hue={hue} />
+        <DayTimeline key={day} result={result} on={(t) => dayOf(t) === day} titled={days.length > 1} hue={hue} shown={shown} />
       ))}
       {result.courts.some((c) => c.hypothetical) && <p className="muted small">* Extra court you&apos;re trying out.</p>}
     </div>
@@ -492,7 +499,7 @@ function Timeline({ result, state }: { result: SimResult; state: TournamentState
 }
 
 /** One day of play, from its first match to its last. */
-function DayTimeline({ result, on, titled, hue }: { result: SimResult; on: (t: number) => boolean; titled: boolean; hue: Map<Id, number> }) {
+function DayTimeline({ result, on, titled, hue, shown }: { result: SimResult; on: (t: number) => boolean; titled: boolean; hue: Map<Id, number>; shown: Id | null }) {
   const venue = useVenueTime();
   const courts = result.courts.map((c) => ({ ...c, slots: c.slots.filter((x) => on(x.start)) }));
   const slots = courts.flatMap((c) => c.slots);
@@ -524,7 +531,7 @@ function DayTimeline({ result, on, titled, hue }: { result: SimResult; on: (t: n
             {c.slots.map((x) => (
               <div
                 key={x.matchId}
-                className={`sim-slot ${x.live ? "live" : ""}`}
+                className={`sim-slot ${x.live ? "live" : ""} ${shown && shown !== x.eventId ? "dim" : ""}`}
                 style={{ left: pct(x.start), width: `calc(${(((x.end - Math.max(x.start, from)) / span) * 100).toFixed(3)}% - 1px)`, background: `hsl(${hue.get(x.eventId)} 65% 55%)` }}
                 title={`${x.label}\n${venue.label(x.start)} – ${venue.time(x.end)}${x.live ? " (on court now)" : ""}`}
               />

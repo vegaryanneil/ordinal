@@ -873,3 +873,92 @@ details.tournament-section[open] > summary {
 .sim-plays {
   white-space: nowrap;
 }
+
+/* ---- Polish ---- */
+/* No arrow to make room for: the row's button meets the end of its line. */
+.event-row:not(:has(> .chev)) {
+  padding-right: 0;
+}
+/* Phone: a bracket's status, bar and count read as one line under its name. */
+@media (max-width: 640px) {
+  .event-row:has(> .event-row-side > .progress) > .event-row-main {
+    flex-basis: 100%;
+  }
+  .event-row-side:has(> .progress) {
+    flex: 1 1 100%;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px 10px;
+    text-align: left;
+  }
+}
+/* Settings side by side: 1, 2 or 4 across, so none is left alone on a row or cut short. */
+:is(.reg-settings, .sim-knobs) > .row.wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px 16px;
+}
+@media (min-width: 560px) {
+  :is(.reg-settings, .sim-knobs) > .row.wrap {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1000px) {
+  :is(.reg-settings, .sim-knobs) > .row.wrap {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+/* The ring sits inside, where the rounded frame can't cut it off. */
+.segmented button:focus-visible {
+  outline-offset: -4px;
+}
+.segmented button.on:focus-visible {
+  outline-color: var(--accent-ink);
+}
+@media (pointer: coarse) {
+  .segmented button {
+    min-height: 44px;
+  }
+}
+/* Court chart: pick a bracket to see only its matches. */
+.sim-legend {
+  gap: 6px;
+}
+.sim-key {
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.sim-key[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sim-key:hover {
+    background: var(--accent-soft);
+  }
+}
+@media (pointer: coarse) {
+  .sim-key {
+    min-height: 44px;
+  }
+}
+.sim-time {
+  border-color: var(--field-border);
+}
+.sim-key-tip {
+  margin: 0;
+}
+.sim-slot {
+  transition: opacity 0.15s ease;
+}
+.sim-slot.dim {
+  opacity: 0.12;
+}

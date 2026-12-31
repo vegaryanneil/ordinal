@@ -107,7 +107,7 @@ export function DirectorPage() {
     <section>
       <div className="page-head">
         <h1>
-          {isDirector ? "Director" : "Game day"} <span className="muted small">· {roleNames(me.roles)}</span>
+          {isDirector ? "Director" : "Game day"} <span className="muted small">{roleNames(me.roles)}</span>
         </h1>
       </div>
 

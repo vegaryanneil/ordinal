@@ -66,7 +66,7 @@ export function EventsPage() {
                 ) : (
                   <span className={`pill pill-ev-${prog.status}`}>{e.paused ? "Paused" : STATUS_LABEL[prog.status]}</span>
                 )}
-                <div className="progress" aria-label={`${prog.done} of ${prog.total} matches played`}>
+                <div className="progress" role="img" aria-label={`${prog.done} of ${prog.total} matches played`}>
                   <div style={{ width: `${prog.total ? (prog.done / prog.total) * 100 : 0}%` }} />
                 </div>
                 <span className="muted small">

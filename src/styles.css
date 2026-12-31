@@ -727,7 +727,7 @@ main:focus {
 .btn.ghost {
   box-shadow: none;
 }
-.btn.primary:disabled {
+.btn:disabled {
   opacity: 0.5;
   cursor: default;
 }

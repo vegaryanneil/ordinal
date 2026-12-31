@@ -117,11 +117,11 @@ export function HomePage() {
                   <span className="muted small">{e.formatLabel}</span>
                 </div>
                 <div className="event-row-side">
-                  <div className="progress">
+                  <div className="progress" aria-hidden>
                     <div style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} />
                   </div>
                   <span className="muted small">
-                    {p.done}/{p.total}
+                    {p.done}/{p.total} played
                   </span>
                 </div>
                 <span className="chev" aria-hidden>
