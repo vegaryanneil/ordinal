@@ -89,8 +89,8 @@ describe("courts per bracket", () => {
   });
 
   it("doesn't count waiting for a turn as waiting for a court", () => {
-    const alone = simulate(day(1, 1, ["B"]), T0).events[0].waitMinutes;
-    expect(simulate(day(1, 1, ["A", "B"]), T0).events[1].waitMinutes).toBe(alone);
+    const alone = simulate(day(1, 1, ["B"]), T0).events[0].longestWaitMinutes;
+    expect(simulate(day(1, 1, ["A", "B"]), T0).events[1].longestWaitMinutes).toBe(alone);
   });
 
   it("doesn't start a bracket whose players are all still playing in another one", () => {

@@ -30,9 +30,9 @@ describe("schedule simulator", () => {
     expect(r.end).toBe(T0 + 60 * MIN);
     expect(r.courts.map((c) => c.busyMinutes)).toEqual([60, 45]);
     expect(r.utilization).toBeCloseTo(105 / 120);
-    // Two quarterfinals wait 15 min for a court, and so does the first semi (ready at 15, court free at 30)
-    expect(r.events[0].waitMinutes).toBe(45);
-    expect(simulate(applyScenario(bracket(2), { extraCourts: 2 }), T0).events[0].waitMinutes).toBe(0);
+    // The longest wait, not the total: two quarterfinals wait 15 min for a court, and so does the first semi (ready at 15, court free at 30)
+    expect(r.events[0].longestWaitMinutes).toBe(15);
+    expect(simulate(applyScenario(bracket(2), { extraCourts: 2 }), T0).events[0].longestWaitMinutes).toBe(0);
     // Rest pushes semis back: the final ends at 80 min
     expect(simulate(bracket(2, 10), T0).end).toBe(T0 + 80 * MIN);
     // Two more courts: every round plays at once

@@ -131,8 +131,8 @@ export interface EventProjection {
   finish: number | null;
   /** Why it can't finish, e.g. "Mixed is paused by the director". */
   stuck: string | null;
-  /** Minutes its matches sit ready with no court (a sign of too few courts). */
-  waitMinutes: number;
+  /** The longest any one of its matches sits ready with no court, in minutes (a sign of too few courts, or too many brackets starting at once). */
+  longestWaitMinutes: number;
   /** Every court it plays on, in court order. */
   courtIds: Id[];
 }
@@ -262,7 +262,7 @@ export function simulate(input: TournamentState, start: number, timing: SimTimin
       firstStart: mine.filter((x) => !x.live).reduce<number | null>((m, x) => (m === null || x.start < m ? x.start : m), null),
       finish: stuck ? null : mine.length ? Math.max(...mine.map((x) => x.end)) : null,
       stuck,
-      waitMinutes: Math.round(views.reduce((sum, v) => sum + (waitMs.get(v.def.id) ?? 0), 0) / MIN),
+      longestWaitMinutes: Math.round(Math.max(0, ...views.map((v) => waitMs.get(v.def.id) ?? 0)) / MIN),
       courtIds: s.courts.filter((c) => mine.some((x) => x.courtId === c.id)).map((c) => c.id),
     };
   });

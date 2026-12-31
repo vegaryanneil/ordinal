@@ -402,6 +402,9 @@ export function SimulatorPage() {
   );
 }
 
+/** Minutes a match can be ready with no court before the director hears about it. */
+const LONG_WAIT = 20;
+
 function EventRow({
   p,
   base,
@@ -473,9 +476,9 @@ function EventRow({
       </td>
       <td>
         {p.played}/{p.matches} played
-        {p.waitMinutes > 0 && (
-          <div className="muted small" title="Total minutes this bracket's matches sit ready with no court">
-            {duration(p.waitMinutes * 60_000)} waiting for courts
+        {p.longestWaitMinutes >= LONG_WAIT && (
+          <div className="muted small">
+            Longest wait for a court: <strong>{duration(p.longestWaitMinutes * 60_000)}</strong>
           </div>
         )}
       </td>
