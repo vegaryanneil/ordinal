@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useVenueTime } from "../ui/venueTime";
 import { courtBlockLabel } from "../engine/scheduler";
-import { addPlannedEvents, applyScenario, DEFAULT_TIMING, simulate, type PlannedEvent, type Scenario, type SimResult } from "../engine/simulate";
+import { addPlannedEvents, applyScenario, DEFAULT_TIMING, simulate, type EventProjection, type PlannedEvent, type Scenario, type SimResult } from "../engine/simulate";
 import type { Id, TournamentState } from "../engine/types";
 import { Link } from "../nav";
 import { api } from "../session";
@@ -14,6 +14,7 @@ import { CourtBlockPicker, EmptyState } from "../ui/components";
 // shows when each bracket should finish and how busy each court is. Changes are
 // tried here first; "Apply" saves the ones the director wants.
 
+type SortBy = "name" | "starts";
 type PlanMode = "skip" | "registered" | "full";
 type EventEdit = { callFrom?: number | null; courtIds?: Id[] | null };
 
@@ -94,6 +95,7 @@ export function SimulatorPage() {
   const [divisions, setDivisions] = useState<AdminDivision[]>([]);
   const [plan, setPlan] = useState<PlanMode>("registered");
   const [busy, setBusy] = useState(false);
+  const [sort, setSort] = useState<{ by: SortBy; down: boolean }>({ by: "starts", down: false });
 
   const canDesk = can("registration.desk");
   const loadDivisions = useCallback(() => {
@@ -205,7 +207,21 @@ export function SimulatorPage() {
   };
 
   const stuck = result.events.filter((e) => e.stuck);
-  const inOrder = [...result.events].sort((a, b) => (a.firstStart ?? 0) - (b.firstStart ?? 0));
+  const byName = (a: EventProjection, b: EventProjection) => a.name.localeCompare(b.name, "en", { numeric: true });
+  // Brackets with nothing left to call come first; ones that can't start come last.
+  const startOf = (e: EventProjection) => e.firstStart ?? (e.stuck ? Number.MAX_SAFE_INTEGER : 0);
+  const inOrder = [...result.events].sort((a, b) => (sort.by === "name" ? byName(a, b) : startOf(a) - startOf(b) || byName(a, b)) * (sort.down ? -1 : 1));
+  const sortHead = (by: SortBy, label: string) => (
+    <th aria-sort={sort.by !== by ? undefined : sort.down ? "descending" : "ascending"}>
+      <button type="button" className="sort-btn" onClick={() => setSort({ by, down: sort.by === by && !sort.down })}>
+        {label}
+        <svg className={sort.by === by ? "on" : ""} width="10" height="14" viewBox="0 0 10 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          {(sort.by !== by || !sort.down) && <path d="M2 5l3-3 3 3" />}
+          {(sort.by !== by || sort.down) && <path d="M2 9l3 3 3-3" />}
+        </svg>
+      </button>
+    </th>
+  );
   const live = Object.keys(state.assignments).length > 0;
 
   return (
@@ -357,10 +373,10 @@ export function SimulatorPage() {
         <table className="reg-table sim-table">
           <thead>
             <tr>
-              <th>Bracket</th>
+              {sortHead("name", "Bracket")}
               <th>Should finish</th>
               <th>Courts</th>
-              <th>Starts</th>
+              {sortHead("starts", "Starts")}
               <th>Matches</th>
             </tr>
           </thead>

@@ -962,3 +962,29 @@ details.tournament-section[open] > summary {
 .sim-slot.dim {
   opacity: 0.12;
 }
+
+/* A column heading that sorts its table. */
+.sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sort-btn:hover,
+[aria-sort] > .sort-btn {
+  color: var(--text);
+}
+@media (pointer: coarse) {
+  .sort-btn {
+    min-height: 44px;
+  }
+}
