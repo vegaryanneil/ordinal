@@ -65,7 +65,7 @@ export function DeleteAccountCard() {
           >
             <p>This erases, right away and for good:</p>
             <ul className="delete-blockers">
-              <li>your name, email, password, phone, date of birth and DUPR link</li>
+              <li>your name, email, password, phone, city, gender, date of birth, photo and DUPR link</li>
               <li>your alerts, follows, club memberships and league spots</li>
               <li>your player profile and ratings page</li>
             </ul>

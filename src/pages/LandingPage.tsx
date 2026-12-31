@@ -103,7 +103,7 @@ function CourtBoardPreview() {
   return (
     <div className="lp-org-board" aria-hidden="true">
       <div className="lp-org-board-head">
-        <span>Court board</span>
+        <span>Court board (example)</span>
         <span className="lp-org-board-dot">Live</span>
       </div>
       {rows.map((r) => (
@@ -246,6 +246,7 @@ function PhonePreview() {
           <strong>2 gold · 1 silver</strong>
         </div>
       </div>
+      <figcaption className="lp-preview-note">Example screens. Names and scores are made up.</figcaption>
     </figure>
   );
 }

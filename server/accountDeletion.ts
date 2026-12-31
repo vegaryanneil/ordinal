@@ -95,6 +95,7 @@ export function deletionCheck(db: DB, userId: string): AccountDeletionCheck {
 export function deleteAccount(db: DB, userId: string, now = Date.now()) {
   const blockers = deletionBlockers(db, userId);
   if (blockers.length) throw new HttpError(409, blockers[0]);
+  const { email } = db.prepare("SELECT email FROM users WHERE id = ?").get(userId) as { email: string };
   tx(db, () => {
     // Sign-in, contact details and everything about the person.
     db.prepare(
@@ -116,11 +117,16 @@ export function deleteAccount(db: DB, userId: string, now = Date.now()) {
       "DELETE FROM self_checkins WHERE user_id = ?",
       "DELETE FROM tournament_directors WHERE user_id = ?",
       "DELETE FROM league_players WHERE user_id = ?",
+      // The address a partner typed to invite them.
+      "UPDATE entry_members SET invite_email = NULL WHERE user_id = ?",
       // Played results stay with the tournament's player; the account is no longer behind them.
       "UPDATE player_links SET user_id = NULL WHERE user_id = ?",
       // Invites they hadn't answered no longer point at them.
       "UPDATE entry_members SET user_id = NULL WHERE user_id = ? AND status <> 'accepted'",
     ])
       db.prepare(sql).run(userId);
+    // Invites sent to their address, by a club or a partner.
+    db.prepare("DELETE FROM club_invites WHERE lower(email) = lower(?)").run(email);
+    db.prepare("UPDATE entry_members SET invite_email = NULL WHERE lower(invite_email) = lower(?)").run(email);
   });
 }

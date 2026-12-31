@@ -6,7 +6,7 @@ import { createApp } from "./app";
 import { createUser, findUserByEmail, markEmailVerified } from "./auth";
 import { createClub } from "./clubs";
 import { openDb, type DB } from "./db";
-import { announceRegistration, discoverEvents, listClubs, setFollowClub } from "./discovery";
+import { announceRegistration, clubForUnsubscribe, unsubscribeFromClub, discoverEvents, followedClubs, listClubs, setFollowClub } from "./discovery";
 import { OutboxMailer } from "./mail";
 import { buildProfile } from "./profiles";
 import { updateSettings } from "./registration";
@@ -148,6 +148,15 @@ describe("profiles and discovery on the sample data", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(sent().map((m) => m.to_email)).toEqual(["fan@example.test"]);
     expect(sent()[0].text).toContain("https://x.test/t/lakeside-spring-open/register");
+    // The email's own link stops them, signed out; opening it alone doesn't, and using it twice is fine.
+    const token = /https:\/\/x\.test\/unsubscribe\/([\w-]+)/.exec(sent()[0].text)![1];
+    expect(clubForUnsubscribe(db, token)).toBe("Lakeside Pickleball Club");
+    expect(followedClubs(db, verified.id)).toHaveLength(1);
+    unsubscribeFromClub(db, token);
+    unsubscribeFromClub(db, token);
+    expect(followedClubs(db, verified.id)).toHaveLength(0);
+    expect(followedClubs(db, unverified.id)).toHaveLength(1);
+    expect(clubForUnsubscribe(db, token)).toBeNull();
     // Closing and opening again doesn't send a second time.
     expect(announceRegistration(db, mail, "https://x.test", "lakeside-spring-open")).toBe(0);
     // A tournament without a club alerts no one.

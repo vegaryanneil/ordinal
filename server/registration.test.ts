@@ -602,6 +602,12 @@ describe("eligibility", () => {
     await td.req("PATCH", td.R(`/divisions/${divId}`), { eligibility: { age: { min: 50 } } });
     expect((await cat.req("POST", cat.R("/register"), { divisionId: divId })).json.error).toMatch(/Add your date of birth/);
     expect((await cat.req("PUT", "/api/ratings/me/birth-date", { birthDate: "not a date" })).json.error).toMatch(/date of birth/);
+    // Under 13: nothing is kept, and the profile goes private.
+    const child = await cat.req("PUT", "/api/ratings/me/birth-date", { birthDate: `${new Date().getUTCFullYear() - 10}-01-01` });
+    expect(child.status).toBe(400);
+    expect(child.json.error).toMatch(/13 and up/);
+    expect(db.prepare("SELECT birth_date, profile_public FROM users WHERE profile_public = 0").all()).toEqual([{ birth_date: null, profile_public: 0 }]);
+    db.exec("UPDATE users SET profile_public = 1");
     const young = await cat.req("PUT", "/api/ratings/me/birth-date", { birthDate: "1990-05-01" });
     expect(young.json.birthDate).toBe("1990-05-01");
     expect((await cat.req("POST", cat.R("/register"), { divisionId: divId })).json.error).toBe("You must be at least 50 to play this division.");

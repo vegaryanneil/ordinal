@@ -1,3 +1,4 @@
+import { realPeopleOnly } from "./testPeople";
 import { cityState, placeProblem, US_STATES } from "../src/shared/address";
 import type { ClubBrand } from "../src/shared/api";
 import { closeness, FIND_PLAYERS_MAX, REAL_MATCH, REGIONS, TOP_PLAYERS, type FoundPlayer, type PlayerFilters, type TopPlayer, type TopPlayers } from "../src/shared/findPlayers";
@@ -62,7 +63,7 @@ export function findPlayers(db: DB, viewerId: string, raw: Partial<Record<keyof 
   // Never the whole list of players.
   if (!by.name && !by.club && !by.city && !by.state) return { players: [], more: false };
 
-  const people = stmt(db, "SELECT id, name, city, state, birth_date FROM users WHERE profile_public = 1 AND deleted_at IS NULL").all() as unknown as Row[];
+  const people = stmt(db, `SELECT u.id, u.name, u.city, u.state, u.birth_date FROM users u WHERE u.profile_public = 1 AND u.deleted_at IS NULL AND ${realPeopleOnly()}`).all() as unknown as Row[];
   let found = people.flatMap((u) => {
     const place = shownPlace(u, now);
     if (by.state && place?.state !== by.state) return [];
@@ -111,7 +112,7 @@ export function topPlayers(db: DB, viewerId: string, raw: { kind?: unknown; wher
   const rows = stmt(
     db,
     `SELECT u.id, u.name, u.city, u.state, u.birth_date, o.rating, o.last_played_at FROM ors_ratings o JOIN users u ON o.player_key = 'u:' || u.id
-     WHERE o.kind = ? AND o.matches >= ? AND u.profile_public = 1 AND u.deleted_at IS NULL`,
+     WHERE o.kind = ? AND o.matches >= ? AND u.profile_public = 1 AND u.deleted_at IS NULL AND ${realPeopleOnly()}`,
   ).all(kind, PLACEMENT_MATCHES) as unknown as (Row & { rating: number; last_played_at: number | null })[];
   // Ranked as ratings stand today: a year without a match lowers them.
   for (const u of rows) if (u.last_played_at != null) u.rating = Math.max(ORS_MIN, u.rating - idleDrop((now - u.last_played_at) / 86_400_000));

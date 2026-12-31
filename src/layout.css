@@ -988,3 +988,8 @@ details.tournament-section[open] > summary {
     min-height: 44px;
   }
 }
+
+/* On every page of an event with made-up players */
+.content > .demo-note {
+  margin: 0 0 24px;
+}

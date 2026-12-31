@@ -107,7 +107,7 @@ describe("league fees", () => {
     expect((await get("ann")).fee.mine).toBe("paid");
     expect((await get()).fees).toMatchObject({ collectedCents: 4000, ordinalFeesCents: 500 });
     const mail = db.prepare("SELECT subject FROM email_outbox ORDER BY rowid DESC LIMIT 1").get() as any;
-    expect(mail?.subject).toBe("Receipt for Paid League: $45.00");
+    expect(mail?.subject).toBe("Test receipt for Paid League: $45.00");
   });
 
   it("changing the price leaves players who paid alone", async () => {

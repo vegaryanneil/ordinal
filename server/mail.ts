@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { LEGAL } from "../src/shared/legal";
 import type { DB } from "./db";
 
 // Outgoing email.
@@ -15,6 +16,7 @@ export interface Email {
   subject: string;
   text: string;
   html: string;
+  headers?: Record<string, string>;
 }
 
 export interface Mailer {
@@ -32,7 +34,7 @@ export class ResendMailer implements Mailer {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { authorization: `Bearer ${this.apiKey}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: this.from, to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html }),
+      body: JSON.stringify({ from: this.from, to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html, headers: msg.headers }),
     });
     if (!res.ok) throw new Error(`Resend refused the email (${res.status}): ${(await res.text()).slice(0, 300)}`);
   }
@@ -78,6 +80,9 @@ export function sendQuietly(mailer: Mailer | null, msg: Email | null) {
 }
 
 // ---- Templates ----
+
+/** Emails that promote an event must carry a mailing address (CAN-SPAM). Empty until legal.ts is filled in. */
+const POSTAL = LEGAL.address.startsWith("[") ? "" : `${LEGAL.company}, ${LEGAL.address}`;
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -229,8 +234,8 @@ export const emails = {
       footer: "You got this because your team joined the waitlist. If you no longer want the spot, open the link and pass so the next team can have it.",
     }),
 
-  clubNews: (to: string, n: { name: string; club: string; tournament: string; when: string; divisions: string[]; url: string; clubUrl: string }) =>
-    layout({
+  clubNews: (to: string, n: { name: string; club: string; tournament: string; when: string; divisions: string[]; url: string; unsubscribeUrl: string }) => ({
+    ...layout({
       to,
       subject: `${n.club}: registration is open for ${n.tournament}`,
       heading: `${n.tournament} is open for registration`,
@@ -240,8 +245,11 @@ export const emails = {
         "Spots go in the order players sign up.",
       ],
       button: { label: "Register now", url: n.url },
-      footer: `You got this because you follow ${n.club} on Ordinal. To stop, unfollow the club: ${n.clubUrl}`,
+      footer: [`You got this because you follow ${n.club} on Ordinal.`, `Stop these emails (no sign-in needed): ${n.unsubscribeUrl}`, POSTAL].filter(Boolean).join(" "),
     }),
+    // Lets mail apps show their own Unsubscribe button.
+    headers: { "List-Unsubscribe": `<${n.unsubscribeUrl}>` },
+  }),
 
   verify: (to: string, name: string, url: string) =>
     layout({
@@ -284,10 +292,11 @@ export const emails = {
     const paid = r.items.filter((i) => !i.refunded);
     const refunded = r.items.filter((i) => i.refunded);
     const total = paid.reduce((s, i) => s + i.amountCents, 0);
+    const test = r.method === "Test payment";
     return layout({
       to,
-      subject: `Receipt for ${r.tournament}: ${money(total, r.currency)}`,
-      heading: "Payment received",
+      subject: `${test ? "Test receipt" : "Receipt"} for ${r.tournament}: ${money(total, r.currency)}`,
+      heading: test ? "Test payment: no money was taken" : "Payment received",
       lines: [
         `Thanks, ${r.name}. Here's your receipt for ${r.tournament}.`,
         `Paid ${new Date(r.paidAt).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: r.timeZone, timeZoneName: "short" })} · ${r.method} · Receipt ${r.orderId.slice(0, 8).toUpperCase()}`,

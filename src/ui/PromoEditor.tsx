@@ -86,7 +86,7 @@ function FlyerEditor({ base, name, notify, url, reload, flyer }: PromoTarget & {
   return (
     <div className="card form promo-card">
       <h2>Flyer</h2>
-      <p className="muted small">One flyer: a JPEG, PNG or WebP image, or a PDF, up to {formatBytes(MAX_FLYER_BYTES)}.</p>
+      <p className="muted small">One flyer: a JPEG, PNG or WebP image, or a PDF, up to {formatBytes(MAX_FLYER_BYTES)}. Only upload art you made or have the right to use.</p>
       {flyer ? (
         <div className="promo-flyer-preview">
           <FlyerCard flyer={flyer} event={name} url={url} compact />
@@ -163,7 +163,7 @@ function SponsorsEditor({ base, notify, url = fileUrl, reload, sponsors }: Promo
       <h2>Sponsors</h2>
       <p className="muted small">
         Thank sponsors with their name, a logo, or both. Add a website to link to them, and a short line like &ldquo;Ball sponsor&rdquo;. Up to {MAX_SPONSORS}, shown in
-        this order.
+        this order. Only add sponsors and logos you have permission to use.
       </p>
       {sponsors.length > 0 && (
         <ol className="promo-sponsors">

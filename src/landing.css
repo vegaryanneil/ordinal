@@ -203,6 +203,17 @@ html:not([data-contrast="high"]) .lp-lava-letter:hover::after {
   opacity: 0.5;
 }
 
+.lp .lp-preview-note {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+  justify-self: center;
+  position: relative; /* above the bracket lines */
+  padding: 4px 12px;
+  border-radius: 999px;
+  text-align: center;
+  color: var(--on-forest);
+  background: var(--forest);
+}
 /* Phones */
 .lp .lp-preview {
   position: relative;

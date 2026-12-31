@@ -88,6 +88,8 @@ function alertsState(): AlertsState {
 interface Store {
   /** This tournament's id (pages link with short paths; see nav.tsx). */
   tid: string;
+  /** Made-up players: every page says so. */
+  demo: boolean;
   /** Viewer's role here (owner, director, co_director, player or null). */
   role: TournamentRole;
   /** Whether the viewer's role allows this (the server checks again). */
@@ -148,6 +150,7 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
   const version = useRef(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [demo, setDemo] = useState(false);
   const [connected, setConnected] = useState(false);
   const [me, setMe] = useState<Me>(NOBODY);
   const [roleKnown, setRoleKnown] = useState(false);
@@ -236,7 +239,7 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
 
     const load = async () => {
       try {
-        const { status, data } = await api<{ version: number; state: TournamentState }>("GET", `/api/tournaments/${encodeURIComponent(tid)}`);
+        const { status, data } = await api<{ version: number; demo?: boolean; state: TournamentState }>("GET", `/api/tournaments/${encodeURIComponent(tid)}`);
         if (status === 404) {
           stopped = true;
           setNotFound(true);
@@ -244,6 +247,7 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
           return;
         }
         if (status !== 200) throw new Error();
+        setDemo(!!data.demo);
         accept(data.version, data.state);
         setLoadError(null);
       } catch {
@@ -437,6 +441,7 @@ export function StoreProvider({ tid, children, fallback }: { tid: string; childr
 
   const value: Store = {
     tid,
+    demo,
     role: me.role,
     can: (perm) => can(me.roles, perm),
     roleKnown,

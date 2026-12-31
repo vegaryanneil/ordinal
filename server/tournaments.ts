@@ -1,3 +1,4 @@
+import { demoTournaments } from "./testPeople";
 import { Resolver } from "../src/engine/resolve";
 import { addressProblem, cleanAddress, type Address } from "../src/shared/address";
 import { placeOnCourt } from "../src/engine/courts";
@@ -407,6 +408,7 @@ function listContext(db: DB, userId: string | undefined) {
   return {
     userId,
     regOpen,
+    demo: demoTournaments(db),
     divisions: (tid: string) => divisions.get(tid) ?? [],
     club: (tid: string) => clubs.get(tid)?.brand ?? null,
     linked: (tid: string) => links.get(tid) ?? null,
@@ -443,7 +445,7 @@ function summarize(db: DB, ctx: ListContext, id: string, core: Core, createdAt: 
     role: ctx.staffRole(id) ?? (linked ? "player" : null),
     club: ctx.club(id),
     registrationOpen: ctx.regOpen.has(id),
-    isDemo: id === DEMO_TOURNAMENT_ID,
+    isDemo: ctx.demo.has(id),
     createdAt,
   };
 }

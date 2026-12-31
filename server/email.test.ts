@@ -204,7 +204,7 @@ describe("partner invites and receipts", () => {
     await ann.req("POST", `/api/payments/test/${co.json.orderId}`, { action: "pay" });
     await flush();
     const receipt = mail.last("ann@example.test");
-    expect(receipt?.subject).toBe("Receipt for Mail Open: $50.00");
+    expect(receipt?.subject).toBe("Test receipt for Mail Open: $50.00");
     expect(receipt?.text).toContain("Ordinal service fee");
     expect(receipt?.text).toContain("Total paid: $50.00");
     expect(receipt?.text).toContain("Test payment");

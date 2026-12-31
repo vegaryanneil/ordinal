@@ -23,6 +23,7 @@ import type {
   RegistrationSettings,
 } from "../src/shared/api";
 import { SERVICE_FEE_LABEL } from "../src/shared/api";
+import { LEGAL } from "../src/shared/legal";
 import { tx, type DB } from "./db";
 import { formatPhone, normalizePhone } from "./sms";
 import type { PaymentProvider } from "./payments";
@@ -357,7 +358,12 @@ export function setBirthDate(db: DB, userId: string, raw: unknown, now = Date.no
   }
   if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw))) throw new HttpError(400, "Enter your date of birth.");
   const age = ageOn(raw, todayIso(now));
-  if (age < 3 || age > 115) throw new HttpError(400, "Check your date of birth.");
+  if (age < 0 || age > 115) throw new HttpError(400, "Check your date of birth.");
+  // Under 13 (COPPA): keep nothing, and take the profile out of public view until a parent deletes the account.
+  if (age < LEGAL.minAge) {
+    db.prepare("UPDATE users SET birth_date = NULL, profile_public = 0 WHERE id = ?").run(userId);
+    throw new HttpError(400, `Accounts are for ages ${LEGAL.minAge} and up, so we didn't save this date and made the profile private. If it's right, ask a parent to delete this account at the bottom of this page.`);
+  }
   db.prepare("UPDATE users SET birth_date = ? WHERE id = ?").run(raw, userId);
   return raw;
 }

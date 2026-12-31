@@ -511,6 +511,7 @@ function migrate(db: DB) {
     db.exec("ALTER TABLE users ADD COLUMN city TEXT");
     db.exec("ALTER TABLE users ADD COLUMN state TEXT"); // two-letter code
   }
+  if (!cols("club_follows").has("unsubscribe_token")) db.exec("ALTER TABLE club_follows ADD COLUMN unsubscribe_token TEXT"); // in the club's emails: stops them without signing in
   if (!cols("users").has("deleted_at")) db.exec("ALTER TABLE users ADD COLUMN deleted_at INTEGER");
   // 'male' | 'female' | null (prefer not to say). Checked against men's and women's divisions.
   if (!cols("users").has("gender")) db.exec("ALTER TABLE users ADD COLUMN gender TEXT");

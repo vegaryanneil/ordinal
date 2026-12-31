@@ -371,6 +371,50 @@ export function AccountPage() {
 
 type Res = { ok: true } | { ok: false; error: string };
 
+/** From the link at the bottom of a club's emails. Works signed out. */
+export function UnsubscribePage() {
+  const { token = "" } = useParams();
+  const path = `/api/unsubscribe/${encodeURIComponent(token)}`;
+  const [club, setClub] = useState<string | null | undefined>(undefined);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ ok: boolean; club?: string | null }>("GET", path).then(
+      ({ data }) => (data.ok ? setClub(data.club ?? null) : setError("We couldn't open this link. Refresh the page to try again.")),
+      () => setError("We couldn't open this link. Refresh the page to try again."),
+    );
+  }, [path]);
+  if (club === undefined) return error ? <p className="empty">{error}</p> : <Loading />;
+  return (
+    <section className="auth">
+      <h1>{done || !club ? "You're unsubscribed" : "Stop these emails?"}</h1>
+      <div className="card form">
+        {done || !club ? (
+          <p role="status">{club ? `${club} won't email you about new tournaments any more.` : "This link has been used, so there's nothing left to stop."}</p>
+        ) : (
+          <>
+            <p>
+              You&apos;ll stop following <strong>{club}</strong>, and we won&apos;t email you when it opens sign-ups. You&apos;ll still get emails about events you sign up for.
+            </p>
+            {error && <p className="note error" role="alert">{error}</p>}
+            <button
+              type="button"
+              className="btn primary"
+              onClick={async () => {
+                const { data } = await api<{ ok: boolean; error?: string }>("POST", path, {});
+                if (data.ok) setDone(true);
+                else setError(data.error ?? "That didn't work. Try again.");
+              }}
+            >
+              Stop emails
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function ForgotPasswordPage() {
   const location = useLocation();
   const { mail } = useSession();

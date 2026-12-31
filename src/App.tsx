@@ -25,7 +25,7 @@ import { TournamentSettingsPage } from "./pages/TournamentSettingsPage";
 import { AdminPage } from "./pages/AdminPage";
 import { ApplyPage } from "./pages/ApplyPage";
 import { ROLE_LABELS } from "./shared/permissions";
-import { AccountPage, DevMailPage, ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage, VerifyEmailBanner, VerifyEmailPage } from "./pages/AuthPages";
+import { AccountPage, DevMailPage, ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage, UnsubscribePage, VerifyEmailBanner, VerifyEmailPage } from "./pages/AuthPages";
 import { HomePage } from "./pages/HomePage";
 import { LandingPage } from "./pages/LandingPage";
 import { FindPage } from "./pages/FindPage";
@@ -196,7 +196,7 @@ function Toasts() {
 }
 
 function TournamentLayout() {
-  const { state, can, me } = useStore();
+  const { state, can, me, demo } = useStore();
   useTitleWithin(state.name);
   const club = me.club;
   const staff = can("checkin") || can("scores.any");
@@ -244,6 +244,11 @@ function TournamentLayout() {
         </div>
       </header>
       <main className="content" id="main" tabIndex={-1}>
+        {demo && (
+          <p className="note demo-note" role="note">
+            <strong>Demo event.</strong> The players, scores and fees here are made up.
+          </p>
+        )}
         {directing && <DirectorNav />}
         <Outlet />
       </main>
@@ -547,6 +552,7 @@ const router = createBrowserRouter([
           { path: "/forgot", element: <ForgotPasswordPage /> },
           { path: "/reset/:token", element: <ResetPasswordPage /> },
           { path: "/verify/:token", element: <VerifyEmailPage /> },
+          { path: "/unsubscribe/:token", element: <UnsubscribePage /> },
           { path: "/dev/mail", element: <DevMailPage /> },
           { path: "/invite/:token", element: <InvitePage /> },
           { path: "/clubs/join/:token", element: <ClubJoinPage /> },

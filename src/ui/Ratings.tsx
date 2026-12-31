@@ -482,8 +482,8 @@ export function OrsExplainer() {
       <summary className="small">How ORS works</summary>
       <div className="small">
         <p>
-          ORS is Ordinal&apos;s own rating on the familiar 2.000–8.000 scale. It blends three proven ideas: UTR&apos;s focus on the score and the opponent, Glicko-2&apos;s
-          math for certainty and volatility, and TrueSkill&apos;s way of sharing credit inside a team. It isn&apos;t affiliated with DUPR, UTR, Glicko or TrueSkill.
+          ORS is Ordinal&apos;s own rating on a 2.000–8.000 scale. It looks at three things: the score and who you played, how sure we are of your
+          rating, and how to share credit inside a team. It&apos;s an estimate, not an official rating, and it isn&apos;t connected to DUPR or any other rating company.
         </p>
         <ul>
           <li>

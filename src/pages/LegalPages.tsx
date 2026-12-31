@@ -83,6 +83,7 @@ export function TermsPage() {
         ["results", "Results, ratings and what's public"],
         ["alerts", "Emails, texts and notifications"],
         ["content", "Your content"],
+        ["copyright", "Copyright complaints"],
         ["rules", "Fair use"],
         ["ours", "Our service and our rights"],
         ["ending", "Suspending and closing accounts"],
@@ -157,7 +158,7 @@ export function TermsPage() {
             organizer, not with Ordinal.
           </li>
           <li>
-            {L.providers.payments} handles payments. Your card details go to {L.providers.payments}, not to us, and {L.providers.payments}&apos;s terms apply to
+            Not every event takes payments online. When one does, {L.providers.payments} handles them. Your card details go to {L.providers.payments}, not to us, and {L.providers.payments}&apos;s terms apply to
             the payment. Money for an event goes to the organizer&apos;s {L.providers.payments} account.
           </li>
           <li>
@@ -212,7 +213,22 @@ export function TermsPage() {
         </p>
       </S>
 
-      <S id="rules" title="11. Fair use">
+      <S id="copyright" title="11. Copyright complaints">
+        <p>If you think something on Ordinal copies your work without permission, email <Mail /> or write to the address under Contact. Include:</p>
+        <ul>
+          <li>What work is yours, and a link to where the copy is on Ordinal.</li>
+          <li>Your name, address, phone number and email.</li>
+          <li>A statement that you honestly believe the use isn&apos;t allowed by the owner, its agent or the law.</li>
+          <li>A statement, under penalty of perjury, that your notice is accurate and you own the work or can act for its owner.</li>
+          <li>Your signature. Typing your full name counts.</li>
+        </ul>
+        <p>
+          We&apos;ll take down what we agree to remove and tell the person who posted it. They can write back if they think it was a mistake. We close the accounts of
+          people who keep doing it.
+        </p>
+      </S>
+
+      <S id="rules" title="12. Fair use">
         <p>Don&apos;t:</p>
         <ul>
           <li>Enter fake scores, pretend to be someone else, claim a player who isn&apos;t you, or cheat the ratings.</li>
@@ -223,7 +239,7 @@ export function TermsPage() {
         </ul>
       </S>
 
-      <S id="ours" title="12. Our service and our rights">
+      <S id="ours" title="13. Our service and our rights">
         <p>
           Ordinal and its software, design, name and logo belong to {L.company}. We give you a personal right to use Ordinal under these terms. You can&apos;t
           pass this right on to someone else. We may change, add or remove features. We&apos;ll try to warn organizers before changes that affect events
@@ -231,15 +247,15 @@ export function TermsPage() {
         </p>
       </S>
 
-      <S id="ending" title="13. Suspending and closing accounts">
+      <S id="ending" title="14. Suspending and closing accounts">
         <p>
           You can stop using Ordinal and delete your account from your Account page at any time (see our <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>).
           We may pause or close accounts that break these terms, put others at risk, or could get us into legal trouble. We&apos;ll tell you why when we can.
-          Sections 6–8 and 10–17 still apply after an account is closed.
+          Sections 6–8 and 10–18 still apply after an account is closed.
         </p>
       </S>
 
-      <S id="disclaimers" title="14. Disclaimers">
+      <S id="disclaimers" title="15. Disclaimers">
         <p>
           We offer Ordinal &ldquo;as is&rdquo; and &ldquo;as available.&rdquo; That means we make no promises about it beyond what&apos;s written in these terms,
           as far as the law allows. In legal terms, we disclaim all warranties, including merchantability, fitness for a particular purpose and
@@ -248,7 +264,7 @@ export function TermsPage() {
         </p>
       </S>
 
-      <S id="liability" title="15. Limits on our liability">
+      <S id="liability" title="16. Limits on our liability">
         <p>
           As far as the law allows, {L.company} won&apos;t pay for losses that come from using Ordinal in a roundabout way. That includes lost profits, lost
           data or harm to your reputation. (In legal terms, we aren&apos;t liable for indirect, incidental, special, consequential or punitive damages.) We also
@@ -258,14 +274,14 @@ export function TermsPage() {
         </p>
       </S>
 
-      <S id="indemnity" title="16. Your responsibility for claims">
+      <S id="indemnity" title="17. Your responsibility for claims">
         <p>
           Someone might make a claim against us because of how you used Ordinal, something you posted, an event you ran, or you breaking these terms. If so,
           you&apos;ll pay our fair costs and losses, including lawyers&apos; fees. We&apos;ll tell you about the claim and let you help answer it.
         </p>
       </S>
 
-      <S id="disputes" title="17. Disputes and governing law">
+      <S id="disputes" title="18. Disputes and governing law">
         <p>
           Please contact us first at <Mail />. Most problems can be fixed quickly that way. The laws of {L.state} apply to these terms, even if another
           place&apos;s laws would normally apply. Disputes go to the state or federal courts in {L.county}, {L.state}, and we both agree to use those courts.
@@ -273,14 +289,14 @@ export function TermsPage() {
         </p>
       </S>
 
-      <S id="changes" title="18. Changes to these terms">
+      <S id="changes" title="19. Changes to these terms">
         <p>
           We may update these terms. We&apos;ll post the new version here with a new start date. For big changes, we&apos;ll tell account holders by email or in
           Ordinal before the changes start. If you keep using Ordinal after that, you accept the new terms.
         </p>
       </S>
 
-      <S id="contact" title="19. Contact">
+      <S id="contact" title="20. Contact">
         <p>
           {L.company}
           <br />
@@ -419,8 +435,8 @@ export function PrivacyPage() {
             <strong>Organizers</strong> of events you enter or play in, as described above, so they can run them. They may only use it for their events.
           </li>
           <li>
-            <strong>Companies that help us run Ordinal.</strong> Our contracts only let them use your information to do their job. {P.hosting} runs our
-            servers. {P.payments} handles payments. {P.email} sends email, and {P.texts} sends texts. The alert services built into browsers (Apple, Google,
+            <strong>Companies that help us run Ordinal.</strong> We share only what each one needs to do its job. {P.hosting} runs our
+            servers. {P.payments} handles online payments, when an event takes them. {P.email} sends email, and {P.texts} sends texts, when texts are on. The alert services built into browsers (Apple, Google,
             Mozilla) deliver browser alerts.
           </li>
           <li>
@@ -434,7 +450,10 @@ export function PrivacyPage() {
       </S>
 
       <S id="cookies" title="5. Cookies and similar storage">
-        <p>We only use what Ordinal needs to work. We don&apos;t use cookies for ads or to track you on other sites.</p>
+        <p>
+          We only use what Ordinal needs to work. We don&apos;t use cookies for ads or to track you on other sites, and we don&apos;t let other companies track you on ours.
+          Some browsers can send a &ldquo;Do Not Track&rdquo; signal. We don&apos;t track you across sites either way, so Ordinal works the same with it on.
+        </p>
         <ul>
           <li>
             <strong>Sign-in cookies</strong> keep you signed in, or keep your guest session.
@@ -450,7 +469,7 @@ export function PrivacyPage() {
         <p>
           Ordinal isn&apos;t for children under {L.minAge}. We don&apos;t knowingly let them make accounts. With a parent or guardian&apos;s OK, organizers may
           list younger players in an event (just their name and results). If you think a child under {L.minAge} has given us personal information, contact{" "}
-          <Mail /> and we&apos;ll delete it. Teens 13 to 17 need a parent or guardian&apos;s OK to use Ordinal.
+          <Mail /> and we&apos;ll delete it. If a date of birth shows someone is under {L.minAge}, we don&apos;t save it, and we make the profile private. Teens 13 to 17 need a parent or guardian&apos;s OK to use Ordinal.
         </p>
       </S>
 
@@ -458,7 +477,7 @@ export function PrivacyPage() {
         <ul>
           <li>
             Account and profile details: for as long as you have an account. When you delete your account (on your Account page), we erase your name,
-            email, password, phone, date of birth, DUPR link, alerts, follows and memberships right away.
+            email, password, phone, city, state, gender, date of birth, photo, DUPR link, alerts, follows and memberships right away.
           </li>
           <li>
             Results from matches already played stay in the event&apos;s record. That keeps standings and other players&apos; ratings correct. After you
@@ -466,14 +485,14 @@ export function PrivacyPage() {
           </li>
           <li>Payment and refund records: as long as tax laws require (usually up to 7 years).</li>
           <li>Security logs and change history: as long as we need them to keep Ordinal safe and settle arguments.</li>
-          <li>Your mobile number: until you remove it, reply STOP, or close your account.</li>
+          <li>Your mobile number: until you remove it or close your account. Replying STOP ends texts, but it doesn&apos;t erase the number.</li>
         </ul>
       </S>
 
       <S id="choices" title="8. Your choices and rights">
         <ul>
           <li>Update your name, date of birth, DUPR and alerts in your account at any time.</li>
-          <li>Turn off texts, email alerts and browser alerts whenever you like. For texts, reply STOP or switch them off in Ordinal.</li>
+          <li>Turn off texts, email alerts and browser alerts whenever you like. For texts, reply STOP or switch them off in Ordinal. Emails from clubs you follow have a link to stop them, with no sign-in needed.</li>
           <li>
             Delete your account yourself on your Account page. If you run a tournament, club or league, or you&apos;re signed up for an event, we&apos;ll ask
             you to hand it over or drop out first. That way, other people aren&apos;t left stuck.
@@ -568,7 +587,7 @@ export function TextTermsPage() {
           <li>
             Reply <strong>HELP</strong> for help, or email <Mail />.
           </li>
-          <li>To start again after STOP, turn match texts back on in Ordinal.</li>
+          <li>To start again after STOP, text <strong>START</strong> to the same number. Then check that match texts are on in Ordinal.</li>
         </ul>
       </S>
 

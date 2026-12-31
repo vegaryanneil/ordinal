@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { formatAddress } from "../src/shared/address";
 import { bracketKind } from "../src/shared/achievements";
 import type { ClubBrand, ClubCard, DiscoverDivision, DiscoverEvent } from "../src/shared/api";
@@ -111,6 +112,17 @@ export function setFollowClub(db: DB, userId: string, slug: unknown, follow: boo
   return { following: follow, followers: (db.prepare("SELECT COUNT(*) AS n FROM club_follows WHERE club_id = ?").get(club.id) as { n: number }).n };
 }
 
+/** The club an email's unsubscribe link is for; null once it's been used (or was never valid). */
+export function clubForUnsubscribe(db: DB, token: string): string | null {
+  const r = db.prepare("SELECT c.name FROM club_follows f JOIN clubs c ON c.id = f.club_id WHERE f.unsubscribe_token = ?").get(token) as { name: string } | undefined;
+  return r?.name ?? null;
+}
+
+/** Stops a club's emails. Doing it twice is fine. */
+export function unsubscribeFromClub(db: DB, token: string) {
+  db.prepare("DELETE FROM club_follows WHERE unsubscribe_token = ?").run(token);
+}
+
 export function followedClubs(db: DB, userId: string): ClubBrand[] {
   return (
     db.prepare("SELECT c.id, c.slug, c.name, c.color, c.tagline FROM club_follows f JOIN clubs c ON c.id = f.club_id WHERE f.user_id = ? ORDER BY c.name").all(userId) as ClubRow[]
@@ -132,10 +144,14 @@ export function announceRegistration(db: DB, mail: Mailer | null, baseUrl: strin
   const state = loadTournament(db, tid)?.state;
   if (!state) return 0;
   const followers = db
-    .prepare("SELECT u.email, u.name FROM club_follows f JOIN users u ON u.id = f.user_id WHERE f.club_id = ? AND u.email_verified_at IS NOT NULL")
-    .all(t.club_id) as { email: string; name: string }[];
+    .prepare("SELECT u.id, u.email, u.name, f.unsubscribe_token AS token FROM club_follows f JOIN users u ON u.id = f.user_id WHERE f.club_id = ? AND u.email_verified_at IS NOT NULL")
+    .all(t.club_id) as { id: string; email: string; name: string; token: string | null }[];
   const divisions = (db.prepare("SELECT name FROM divisions WHERE tournament_id = ? AND status = 'open' ORDER BY created_at").all(tid) as { name: string }[]).map((d) => d.name);
-  for (const f of followers)
+  const saveToken = db.prepare("UPDATE club_follows SET unsubscribe_token = ? WHERE club_id = ? AND user_id = ?");
+  for (const f of followers) {
+    // The same link in every email, so an old email's still works.
+    const token = f.token ?? randomBytes(24).toString("base64url");
+    if (!f.token) saveToken.run(token, t.club_id, f.id);
     sendQuietly(
       mail,
       emails.clubNews(f.email, {
@@ -145,8 +161,9 @@ export function announceRegistration(db: DB, mail: Mailer | null, baseUrl: strin
         when: [state.dates, state.venue, formatAddress(state.address)].filter(Boolean).join(" · "),
         divisions,
         url: `${baseUrl}/t/${encodeURIComponent(tid)}/register`,
-        clubUrl: `${baseUrl}/clubs/${encodeURIComponent(t.slug)}`,
+        unsubscribeUrl: `${baseUrl}/unsubscribe/${token}`,
       }),
     );
+  }
   return followers.length;
 }

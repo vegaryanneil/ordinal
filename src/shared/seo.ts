@@ -52,13 +52,13 @@ export const DIRECTOR_FEATURES = [
   {
     icon: "partners",
     title: "A strong first impression",
-    body: "Players sign up online, invite a partner and join the waitlist if it's full. You set the skill levels and ages once, and Ordinal checks them for you.",
+    body: "Players sign up online, invite a partner and join the waitlist if it's full. You set the skill levels and ages once, and Ordinal checks them against what players enter.",
     tags: ["Skill and age rules", "Partner invites", "Waitlists"],
   },
   {
     icon: "clock",
     title: "Know when you'll finish",
-    body: "Play out the whole day before anyone arrives. Add a court or move a start time, and see when each bracket should end before you share the schedule.",
+    body: "Play out the whole day before anyone arrives. Add a court or move a start time, and see about when each bracket should end before you share the schedule.",
     tags: ["Finish-time forecast", "Try more courts"],
   },
   {
@@ -70,7 +70,7 @@ export const DIRECTOR_FEATURES = [
   {
     icon: "chart",
     title: "Numbers you can hand off",
-    body: "Show your club how the event did, with sign-ups, money and payouts in one place. Your treasurer gets a spreadsheet, not a shoebox.",
+    body: "Show your club how the event did, with sign-ups and entry fees in one place. Your treasurer gets a spreadsheet, not a shoebox.",
     tags: ["Live dashboard", "Spreadsheet export"],
   },
 ];
@@ -130,6 +130,7 @@ const PRIVATE_TITLES: [RegExp, string][] = [
   [/^\/forgot$/, "Reset your password"],
   [/^\/reset\//, "Choose a new password"],
   [/^\/verify\//, "Confirm your email"],
+  [/^\/unsubscribe\//, "Stop club emails"],
   [/^\/invite\//, "Team invite"],
   [/^\/tournaments$/, "My events"],
   [/^\/find$/, "Find events"],
@@ -181,7 +182,7 @@ const TOURNAMENT_TITLES: [RegExp, string][] = [
 const KNOWN_PATHS: RegExp[] = [
   /^\/$/,
   /^\/(login|signup|forgot|terms|privacy|text-terms|prize-rules|tournaments|find|leagues|new|host|apply|account|guide|admin|following|courts|register|ratings)$/,
-  /^\/(reset|verify|invite|u)\/[^/]+$/,
+  /^\/(reset|verify|unsubscribe|invite|u)\/[^/]+$/,
   /^\/clubs\/(new|join\/[^/]+|[^/]+)$/,
   /^\/leagues\/(new|join\/[^/]+|[^/]+(\/promo)?)$/,
   /^\/pay\/test\/(connect\/)?[^/]+$/,

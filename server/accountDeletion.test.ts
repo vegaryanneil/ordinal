@@ -51,6 +51,9 @@ describe("account deletion", () => {
     linkPlayer(db, "past", "p1", pat.id);
     db.prepare("UPDATE users SET phone = '+15555550100', phone_verified_at = 1, birth_date = '1990-01-01', gender = 'female' WHERE id = ?").run(pat.id);
 
+    db.prepare("INSERT INTO clubs (id, slug, name, color, created_at) VALUES ('ci', 'ci', 'Invite Club', '#122d28', 1)").run();
+    db.prepare("INSERT INTO club_invites (id, club_id, email, role, token_hash, created_at, expires_at) VALUES ('i1', 'ci', 'pat@example.test', 'player', 'h', 1, 9e12)").run();
+
     const cookie = await login("pat@example.test");
     expect((await req(cookie, "GET", "/api/account/deletion")).json).toEqual({ ok: true, blockers: [] });
     expect((await req(cookie, "POST", "/api/account/delete", { password: "wrong-password" })).status).toBe(401);
@@ -61,6 +64,8 @@ describe("account deletion", () => {
     expect(row).toMatchObject({ name: "Deleted account", phone: null, phone_verified_at: null, birth_date: null, gender: null, password_hash: "" });
     expect(row.email).not.toContain("pat@");
     expect(row.deleted_at).toBeGreaterThan(0);
+    // An invite sent to their address is forgotten too.
+    expect(db.prepare("SELECT COUNT(*) AS n FROM club_invites WHERE email LIKE 'pat@%'").get()).toEqual({ n: 0 });
     // Signed out everywhere, can't sign back in, and the email is free again.
     expect((await req(cookie, "GET", "/api/account/deletion")).status).toBe(401);
     expect((await req("", "POST", "/api/auth/login", { email: "pat@example.test", password: PW })).status).toBe(401);

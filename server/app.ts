@@ -69,7 +69,8 @@ import { mountLeagues } from "./leagues";
 import { mountLeagueMedia } from "./leagueMedia";
 import { mountRegistration, mountStripeWebhook, sendReceipt } from "./registrationRoutes";
 import { sendOffers } from "./waitlistOffers";
-import { discoverEvents, listClubs, setFollowClub } from "./discovery";
+import { discoverEvents, listClubs, setFollowClub, clubForUnsubscribe, unsubscribeFromClub } from "./discovery";
+import { demoTournaments } from "./testPeople";
 import { buildProfile, profileFor, profileForPlayer, setProfilePublic } from "./profiles";
 import {
   addDirectorByEmail,
@@ -294,6 +295,7 @@ const OPEN_API: RegExp[] = [
   /^\/api\/dev\//,
   /^\/api\/invites\/[^/]+$/,
   /^\/api\/club-invites\/[^/]+$/,
+  /^\/api\/unsubscribe\/[^/]+$/, // stopping emails never needs an account
   /^\/api\/payments\/stripe\/webhook$/,
 ];
 
@@ -878,7 +880,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     const t = loadJson(db, tidOf(req));
     if (!t) return res.status(404).json({ ok: false, error: "Tournament not found." });
     // The stored JSON is the state as-is, so it's sent without serializing it again.
-    res.type("json").send(`{"version":${t.version},"state":${t.json}}`);
+    res.type("json").send(`{"version":${t.version},"demo":${demoTournaments(db).has(tidOf(req))},"state":${t.json}}`);
   });
   app.get("/api/tournaments/:tid/signups", (req, res) => {
     try {
@@ -1086,6 +1088,14 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   // ---- Player discovery: event finder, club follows, profiles ----
   app.get("/api/discover", (req: Req, res) => {
     res.json({ ok: true, events: discoverEvents(db), clubs: listClubs(db, req.user?.id) });
+  });
+  // The link in a club's emails: one page, one button, no sign-in (CAN-SPAM). Only the button stops them, so a mail scanner opening the link doesn't.
+  app.get("/api/unsubscribe/:token", (req, res) => {
+    res.json({ ok: true, club: clubForUnsubscribe(db, req.params.token) });
+  });
+  app.post("/api/unsubscribe/:token", (req, res) => {
+    unsubscribeFromClub(db, req.params.token);
+    res.json({ ok: true });
   });
   app.put(
     "/api/clubs/:slug/follow",
