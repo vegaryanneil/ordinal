@@ -367,7 +367,7 @@ export function PrivacyPage() {
         <h3>Created when you use Ordinal</h3>
         <ul>
           <li>
-            <strong>Event activity:</strong> check-ins, scores, results and standings. Also your Ordinal Rating (ORS) and how it changes.
+            <strong>Event activity:</strong> check-ins, scores, results and standings. Also your Ordinal Rating System (ORS) rating and how it changes.
           </li>
           <li>
             <strong>Change history:</strong> who did what in an event, like who entered a score. This helps organizers fix mistakes and settle arguments.

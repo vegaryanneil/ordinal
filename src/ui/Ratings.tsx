@@ -400,7 +400,7 @@ export function MyRatingsCard() {
   return (
     <div className="card form ors-card">
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <h2>Ordinal Rating (ORS)</h2>
+        <h2>Ordinal Rating System (ORS)</h2>
         <Link to="/ratings" className="btn small">
           Stats and graph
         </Link>

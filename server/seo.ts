@@ -71,7 +71,7 @@ ${SITE_NAME} (${origin}) is a web app for running pickleball tournaments. It wor
 
 ${list(PLAYER_FEATURES)}
 
-## Ordinal Rating (ORS)
+## Ordinal Rating System (ORS)
 
 ${ORS_FEATURE.body}
 
@@ -88,7 +88,7 @@ ${HOST_STEPS.map((s, i) => `${i + 1}. **${s.title}**: ${s.body}`).join("\n")}
 ## Formats and features
 
 - Formats: pool play into playoffs, single elimination, double elimination, round robin.
-- Doubles, mixed doubles and singles, with skill (DUPR or Ordinal rating) and age limits per division.
+- Doubles, mixed doubles and singles, with skill (DUPR or ORS) and age limits per division.
 - Waitlists that offer open spots to the next team automatically.
 - Automatic court assignment and court calls by phone alert.
 - Live brackets, scores and a court board for a big screen.
@@ -120,7 +120,7 @@ function structuredData(origin: string): string {
       applicationCategory: "SportsApplication",
       operatingSystem: "Any (web browser)",
       browserRequirements: "Requires JavaScript",
-      featureList: [...PLAYER_FEATURES, { title: "Ordinal Rating (ORS)" }, ...DIRECTOR_FEATURES].map((f) => f.title),
+      featureList: [...PLAYER_FEATURES, { title: "Ordinal Rating System (ORS)" }, ...DIRECTOR_FEATURES].map((f) => f.title),
     },
   ];
   // "<" can't appear inside the script, so nothing in the data can close it early.
@@ -139,7 +139,7 @@ function crawlerBody(path: string, origin: string): string {
         `<p><strong>You run the tournament. Ordinal runs the courts.</strong> ${esc(SITE_DESCRIPTION)}</p>` +
         `<p><a href="/find">Find a tournament now</a> · <a href="/host">Host a tournament now</a> · <a href="/apply">Apply now to be a director</a> · <a href="/signup">Create an account</a></p>` +
         `<h2>For players</h2>${items(PLAYER_FEATURES)}` +
-        `<h2>Ordinal Rating (ORS)</h2><p>${esc(ORS_FEATURE.body)}</p>${items(ORS_FEATURE.points)}` +
+        `<h2>Ordinal Rating System (ORS)</h2><p>${esc(ORS_FEATURE.body)}</p>${items(ORS_FEATURE.points)}` +
         `<h2>For directors and clubs</h2>${items(DIRECTOR_FEATURES)}` +
         `<h2>How to host a tournament</h2><ol>${HOST_STEPS.map((s) => `<li><strong>${esc(s.title)}.</strong> ${esc(s.body)}</li>`).join("")}</ol>` +
         `<p>Works on any phone; nothing to download. More for AI assistants at <a href="${esc(origin)}/llms.txt">/llms.txt</a>.</p>`,

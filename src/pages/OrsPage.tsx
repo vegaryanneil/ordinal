@@ -9,7 +9,7 @@ import { Loading } from "../ui/Loading";
 import { OrsTimingHelp } from "../ui/OrsTimingHelp";
 import { fmtRating, OrsExplainer, MatchPeople, TimeOffNote } from "../ui/Ratings";
 
-// /ratings — your own Ordinal Rating: where it stands, how this year went, and a
+// /ratings — your own Ordinal Rating System (ORS) rating: where it stands, how this year went, and a
 // graph of every rated match. Only you can see this page.
 
 type Res = ({ ok: true } & OrsHistoryPage) | { ok: false; error: string };
@@ -69,7 +69,7 @@ export function OrsPage() {
     <div className="ors-page">
       <div className="row wrap ors-page-head">
         <div>
-          <p className="lp-eyebrow">Ordinal Rating</p>
+          <p className="lp-eyebrow">Ordinal Rating System</p>
           <h1>
             Your ORS{" "}
             <HelpTip label="When does my ORS change?" title="When does my ORS change?">

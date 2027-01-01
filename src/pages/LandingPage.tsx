@@ -435,7 +435,7 @@ export function LandingPage() {
             </ul>
             <div className="lp-ors" role="group" aria-labelledby="lp-ors">
               <div className="lp-ors-intro">
-                <p className="lp-eyebrow">Ordinal Rating (ORS)</p>
+                <p className="lp-eyebrow">Ordinal Rating System (ORS)</p>
                 <h3 id="lp-ors">{ORS_FEATURE.title}</h3>
                 <p>{ORS_FEATURE.body}</p>
               </div>
