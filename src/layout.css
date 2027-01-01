@@ -68,7 +68,7 @@ summary > .section-title {
   letter-spacing: -0.04em;
 }
 .section-count {
-  font: 400 0.8125rem/1 var(--mono);
+  font: 500 0.8125rem/1 var(--mono);
   letter-spacing: 0.04em;
   vertical-align: 0.5em;
 }
@@ -79,7 +79,7 @@ summary > .section-title {
 .ors-stat-label,
 .reg-table th,
 .lp-eyebrow {
-  font: 400 0.8125rem/1.35 var(--mono);
+  font: 500 0.8125rem/1.35 var(--mono);
   letter-spacing: 0;
   color: var(--muted);
 }
@@ -378,7 +378,7 @@ a.event-row:hover {
   border-radius: 0;
   background: none;
   color: var(--muted);
-  font: 400 0.8125rem/1 var(--mono);
+  font: 500 0.8125rem/1 var(--mono);
   letter-spacing: 0.08em;
 }
 .guide-steps h3 {
@@ -539,8 +539,10 @@ details.tournament-section[open] > summary {
 /* Every match in a league can be yours, so those get a strong outline rather than a wall of lime. */
 .league-game.mine {
   background: none;
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  margin: 6px -12px;
+  padding-inline: 12px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
 }
 
 /* Steps: marks joined by a line; the next one is the only lime on the card */
@@ -844,7 +846,7 @@ details.tournament-section[open] > summary {
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--surface);
-  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+  box-shadow: 0 8px 28px rgb(var(--shade) / 0.2);
 }
 .pick-bar input {
   min-width: 0;
@@ -992,4 +994,56 @@ details.tournament-section[open] > summary {
 /* On every page of an event with made-up players */
 .content > .demo-note {
   margin: 0 0 24px;
+}
+
+/* ---- Fewer edges ----
+   Tables start where the page's text starts. A table with a highlighted row keeps its inset, so the lime has room. */
+.content table:not(.card, .bracket-grid *, .score-table, :has(tr:is(.me, .advancing, .unconfirmed))) :is(th, td):first-child {
+  padding-left: 0;
+}
+.top-list li.me {
+  margin-inline: -12px;
+  padding-inline: 12px;
+  border-radius: 12px;
+}
+
+/* ---- Small text is never thin ----
+   Zero specificity: anything that sets its own weight keeps it. */
+:where(
+  .small:not(strong, b, h1, h2, h3, h4), .chip, .standings, .why-row td, .round-title, .match-head, .source, .note, .reg-history li, .reg-invite input,
+  .reg-table, .seed-move button, .email-note, .verify-banner, .ors-badge, .ors-badge-note, .ors-tag, .club-chip, .segmented button, .sim-time, .sim-tag,
+  .sim-axis, .dash-tick, .elig-flag, .lp-open-meta, .ach-body p, .ach-new, .find-more, .bg-note, .auth-or, .league-waiting,
+  .league-team, .legal-links, .lp-legal, .league-invite-link input, .day-chip, .lp-org-board-row, .help-tip-pop, .lp-app-tabs, .lp-call, .lp-phone .slot
+) {
+  font-weight: 500;
+}
+
+.segmented button,
+.bracket-signups > summary {
+  font-weight: 500;
+}
+.help-tip-btn {
+  font-weight: 700;
+}
+
+/* Quote marks hang outside the text, so the words line up. Safari has a property for it; .hang-quote does it elsewhere. */
+.content :is(p, li, blockquote, h1, h2, h3) {
+  hanging-punctuation: first;
+}
+@supports not (hanging-punctuation: first) {
+  .hang-quote {
+    text-indent: -0.42em;
+  }
+}
+
+/* A match inside a court card: its text lines up with the court's name. */
+.court .match {
+  margin-inline: -11px;
+}
+.profile-hero h1 {
+  overflow-wrap: anywhere;
+}
+.club-preview a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

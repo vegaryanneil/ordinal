@@ -35,14 +35,14 @@ export function clubRoleNames(roles: readonly ClubRole[]): string {
 export const CLUB_COLORS = ["#122d28", "#2f47c9", "#0f766e", "#15803d", "#b45309", "#c2410c", "#be123c", "#7e22ce", "#334155"];
 
 /** Black or white, whichever reads better on this background colour. */
-export function textOn(hex: string): "#ffffff" | "#111827" {
+export function textOn(hex: string): "#ffffff" | "#122d28" {
   const n = parseInt(hex.slice(1), 16);
   const lin = (c: number) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   };
   const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
-  return L > 0.4 ? "#111827" : "#ffffff";
+  return L > 0.4 ? "#122d28" : "#ffffff";
 }
 
 /** "Lakeside Pickleball Club" -> "LP". */

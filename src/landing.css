@@ -25,7 +25,7 @@
 }
 .lp .lp-eyebrow {
   margin-bottom: 20px;
-  font: 400 0.875rem/1.4 var(--mono);
+  font: 500 0.875rem/1.4 var(--mono);
   color: var(--muted);
 }
 
@@ -119,7 +119,6 @@
   position: relative;
   display: inline-block;
   cursor: default;
-  transition: color 1.1s ease 0.1s;
 }
 .lp-lava-letter::after {
   content: attr(data-letter);
@@ -128,9 +127,9 @@
   padding-block: 0.15em;
   color: transparent;
   background:
-    radial-gradient(closest-side, #ffe27a 35%, transparent) 20% 120% / 95% 42% no-repeat,
-    radial-gradient(closest-side, #ff9ad5 40%, transparent) 90% -20% / 110% 50% no-repeat,
-    radial-gradient(closest-side, #8df5e4 35%, transparent) 60% 60% / 80% 34% no-repeat,
+    radial-gradient(closest-side, #ffe27a 28%, #ffe27acc 48%, #ffe27a66 68%, #ffe27a1f 86%, transparent) 20% 120% / 95% 42% no-repeat,
+    radial-gradient(closest-side, #ff9ad5 28%, #ff9ad5cc 48%, #ff9ad566 68%, #ff9ad51f 86%, transparent) 90% -20% / 110% 50% no-repeat,
+    radial-gradient(closest-side, #8df5e4 28%, #8df5e4cc 48%, #8df5e466 68%, #8df5e41f 86%, transparent) 60% 60% / 80% 34% no-repeat,
     linear-gradient(#ffb27a, #ff8fa8);
   -webkit-background-clip: text;
   background-clip: text;
@@ -140,7 +139,7 @@
 }
 html:not([data-contrast="high"]) .lp-lava-letter:hover {
   color: transparent;
-  transition-duration: 0.25s;
+  transition: color 0s 0.2s; /* once the lava has covered it */
 }
 html:not([data-contrast="high"]) .lp-lava-letter:hover::after {
   opacity: 1;
@@ -155,6 +154,7 @@ html:not([data-contrast="high"]) .lp-lava-letter:hover::after {
     animation-play-state: paused;
   }
   .lp-lava-letter:hover::after {
+    will-change: opacity, filter;
     animation-play-state: running;
   }
 }
@@ -232,7 +232,7 @@ html:not([data-contrast="high"]) .lp-lava-letter:hover::after {
   transform: none;
   box-shadow:
     0 0 0 3px #7b938e,
-    0 28px 48px -20px rgba(0, 0, 0, 0.55);
+    0 28px 48px -20px rgb(3 14 12 / 0.7);
 }
 .lp-phone-side {
   margin-top: 96px;
@@ -528,7 +528,7 @@ html:not([data-contrast="high"]) .lp-lava-letter:hover::after {
   border-radius: 0;
   background: none;
   color: var(--muted);
-  font: 400 0.8125rem/1.4 var(--mono);
+  font: 500 0.8125rem/1.4 var(--mono);
 }
 .lp .lp-org-features-4,
 .lp .lp-easy-list {
@@ -558,7 +558,7 @@ html:not([data-contrast="high"]) .lp-lava-letter:hover::after {
   border-radius: 0;
   background: none;
   color: var(--muted);
-  font: 400 0.8125rem/1 var(--mono);
+  font: 500 0.8125rem/1 var(--mono);
   letter-spacing: 0.08em;
 }
 .lp .lp-steps h3 {

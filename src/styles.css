@@ -50,11 +50,15 @@
   --live: #03685b;
   --live-soft: #d3f4ec;
   --gold: #b88a00;
-  --silver: #8a949c;
+  --silver: #869692;
   --bronze: #a8662b;
   --radius: 18px;
+  /* Every box starts its content at the same distance from its edge. */
+  --inset: 20px;
   --shadow: none;
-  --shadow-lg: 0 16px 40px -12px rgba(18, 45, 40, 0.28);
+  /* Shadows are the forest green, darkened: on color they read as shade, not soot. */
+  --shade: 18 45 40;
+  --shadow-lg: 0 16px 40px -12px rgb(var(--shade) / 0.28);
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%234f615d' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E");
   /* Motion. Enter and leave with --ease-out; plain colour changes use `ease`. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -87,7 +91,8 @@
     --info-soft: #1c3d37;
     --live: #36e1c8;
     --live-soft: #073f37;
-    --shadow-lg: 0 16px 40px -8px rgba(0, 0, 0, 0.6);
+    --shade: 3 14 12;
+    --shadow-lg: 0 16px 40px -8px rgb(var(--shade) / 0.7);
     --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23aec1bd' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E");
     color-scheme: dark;
   }
@@ -187,6 +192,7 @@ h3 {
 /* Layout */
 .app {
   min-height: 100vh;
+  min-height: 100svh;
 }
 .topbar {
   position: sticky;
@@ -497,14 +503,18 @@ code {
 .topbar-row + .topbar-row {
   margin-top: 8px;
 }
+.tabs {
+  --fade-out: #000 calc(100% - 44px), rgb(0 0 0 / 0.92) calc(100% - 36px), rgb(0 0 0 / 0.7) calc(100% - 26px), rgb(0 0 0 / 0.3) calc(100% - 13px), rgb(0 0 0 / 0.08) calc(100% - 5px), transparent;
+}
 .tabs.fade-right {
-  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to right, var(--fade-out));
 }
 .tabs.fade-left {
-  mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to left, var(--fade-out));
 }
 .tabs.fade-left.fade-right {
-  mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to left, var(--fade-out)), linear-gradient(to right, var(--fade-out));
+  mask-composite: intersect;
 }
 .court-help {
   margin: 4px 0 12px;
@@ -804,7 +814,7 @@ p.pill {
   border: 1px solid var(--border);
   border-radius: 22px;
   box-shadow: var(--shadow);
-  padding: 18px;
+  padding: 18px var(--inset);
 }
 .card > p:first-child {
   margin-top: 0;
@@ -1341,7 +1351,7 @@ form .note {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgb(3 14 12 / 0.55);
   display: grid;
   place-items: center;
   z-index: 50;
@@ -1353,6 +1363,7 @@ form .note {
   padding: 18px;
   width: min(100%, 460px);
   max-height: 90vh;
+  max-height: 90svh;
   overflow: auto;
 }
 .modal h2 {
@@ -1409,7 +1420,7 @@ form .note {
   color: var(--bg);
   padding: 10px 14px;
   border-radius: 14px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 8px 24px rgb(var(--shade) / 0.24);
 }
 .toast a {
   color: inherit;
@@ -2212,7 +2223,7 @@ details.tournament-section[open] > summary .section-title::before {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 12px;
+  padding: 14px var(--inset);
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface-2);
@@ -2339,7 +2350,7 @@ details.tournament-section[open] > summary .section-title::before {
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
   vertical-align: 0.1em;
-  color: var(--brand);
+  color: var(--accent);
   background: color-mix(in srgb, var(--brand) 10%, transparent);
   white-space: nowrap;
 }
@@ -2372,7 +2383,7 @@ details.tournament-section[open] > summary .section-title::before {
   color: var(--text, inherit);
 }
 .ors-trend.moving {
-  color: var(--brand);
+  color: var(--accent);
 }
 .ors-trend.steady {
   color: var(--muted);
@@ -2393,7 +2404,7 @@ details.tournament-section[open] > summary .section-title::before {
 }
 .drag-item.picked > .match,
 .drag-item.picked > :last-child {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: var(--radius, 10px);
 }
@@ -2409,8 +2420,8 @@ details.tournament-section[open] > summary .section-title::before {
 }
 .drag-handle:hover,
 .drag-handle[aria-pressed="true"] {
-  color: var(--brand);
-  border-color: var(--brand);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .court.droppable,
 .queue-zone.droppable {
@@ -2419,18 +2430,19 @@ details.tournament-section[open] > summary .section-title::before {
 }
 .court.drop-over,
 .queue-zone.drop-over {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--accent);
   background: color-mix(in srgb, var(--brand) 8%, var(--card, transparent));
 }
 .queue-zone {
   border-radius: 18px;
-  padding: 2px;
+  padding: 2px 0;
   margin-top: 8px;
+  margin-inline: -2px; /* the drop outline sits outside, so the queue lines up with the page */
 }
 .drop-hint {
-  border: 1px dashed var(--brand);
+  border: 1px dashed var(--accent);
   background: color-mix(in srgb, var(--brand) 8%, transparent);
-  color: var(--brand);
+  color: var(--accent);
   border-radius: 12px;
   padding: 6px 10px;
   font: inherit;
@@ -2457,7 +2469,7 @@ details.tournament-section[open] > summary .section-title::before {
   align-items: center;
   gap: 8px 12px;
   margin-bottom: 12px;
-  border-color: var(--brand);
+  border-color: var(--accent);
 }
 .board-hint {
   max-width: 760px;
@@ -2502,15 +2514,15 @@ details.tournament-section[open] > summary .section-title::before {
 }
 .court-chip.on {
   background: var(--brand);
-  border-color: var(--brand);
+  border-color: var(--accent);
   color: #fff;
 }
 .court-block {
   align-self: flex-start;
   padding: 1px 8px;
   border-radius: 999px;
-  color: var(--brand);
-  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
   font-weight: 500;
 }
 .field {
@@ -2626,7 +2638,7 @@ details.tournament-section[open] > summary .section-title::before {
   border-radius: 12px;
   cursor: pointer;
   border: 2px solid transparent;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(var(--shade) / 0.16);
 }
 .swatch.on {
   outline: 2px solid var(--text);
@@ -2640,7 +2652,7 @@ details.tournament-section[open] > summary .section-title::before {
   cursor: pointer;
 }
 .swatch:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .swatch.custom {
@@ -2999,7 +3011,7 @@ details.tournament-section[open] > summary .section-title::before {
 }
 .dash-tick {
   fill: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.78rem;
 }
 .dash-bar {
   fill: var(--accent);
@@ -3036,7 +3048,7 @@ details.tournament-section[open] > summary .section-title::before {
   border-radius: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+  box-shadow: 0 4px 14px rgb(var(--shade) / 0.16);
 }
 .dash-table {
   margin-top: 6px;
@@ -3316,6 +3328,7 @@ html[data-contrast="high"] .card {
 /* ---- Landing page (/ for visitors) ---- */
 .lp {
   min-height: 100vh;
+  min-height: 100svh;
   display: flex;
   flex-direction: column;
 }
@@ -3364,9 +3377,7 @@ html[data-contrast="high"] .card {
 }
 .lp-hero {
   padding: 56px 0 64px;
-  background:
-    radial-gradient(900px 420px at 85% 0%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 70%),
-    linear-gradient(180deg, var(--accent-soft), var(--bg));
+  background: var(--forest);
 }
 .lp-hero-grid {
   display: grid;
@@ -3435,7 +3446,7 @@ html[data-contrast="high"] .card {
   background: #080f0d;
   box-shadow:
     0 0 0 8px #162320,
-    0 30px 60px rgba(16, 24, 40, 0.28);
+    0 30px 60px rgb(3 14 12 / 0.4);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -3761,7 +3772,7 @@ html[data-contrast="high"] .lp-final :focus-visible {
   font-size: 1.25rem;
 }
 .ors-border-metal {
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
+  filter: drop-shadow(0 2px 3px rgb(3 14 12 / 0.4));
 }
 /* All of it is over in under five seconds. */
 .ors-border-spin {
@@ -3797,7 +3808,7 @@ html[data-contrast="high"] .lp-final :focus-visible {
   font-size: 0.85rem;
   font-weight: 700;
   color: #fff;
-  background: #475569;
+  background: #4f615d;
 }
 .tier-2 {
   background: #3f6212;
@@ -3815,10 +3826,10 @@ html[data-contrast="high"] .lp-final :focus-visible {
   background: #155e75;
 }
 .tier-7 {
-  background: linear-gradient(90deg, #be185d, #6d28d9);
+  background: linear-gradient(90deg in oklab, #be185d, #6d28d9);
 }
 .tier-8 {
-  background: linear-gradient(90deg, #92400e, #a21caf, #1d4ed8);
+  background: linear-gradient(90deg in oklab, #92400e, #a21caf, #1d4ed8);
 }
 .border-ladder {
   list-style: none;
@@ -3983,7 +3994,7 @@ html[data-contrast="high"] .lp-final :focus-visible {
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  padding: 12px;
+  padding: 14px var(--inset);
   border-radius: 18px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -4014,7 +4025,7 @@ html[data-contrast="high"] .lp-final :focus-visible {
 }
 .ach-on.ach-special .ach-badge {
   color: var(--gold);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 30%, transparent), color-mix(in srgb, var(--gold) 8%, transparent));
+  background: color-mix(in srgb, var(--gold) 18%, transparent);
   font-size: 1.6rem;
 }
 .ach-special.ach-on {
@@ -4084,7 +4095,7 @@ html[data-contrast="high"] .lp-final :focus-visible {
   color: var(--gold);
 }
 .ach-new {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
 }
 .profile-history {
   list-style: none;
@@ -4295,7 +4306,7 @@ html[data-contrast="high"] .lp-final :focus-visible {
   grid-template-columns: 2.25rem auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px 12px;
-  padding: 10px 8px;
+  padding: 10px 0;
   border-top: 1px solid var(--border);
 }
 .top-list li.me {
@@ -4491,6 +4502,7 @@ html[data-contrast="high"] .lp-final :focus-visible {
   display: block;
   width: 100%;
   max-height: 80vh;
+  max-height: 80svh; /* the small height never changes as a phone's toolbar hides, so the flyer stays put */
   object-fit: contain;
   border-radius: calc(var(--radius) - 4px);
   background: var(--surface-2);
@@ -4557,7 +4569,7 @@ html[data-contrast="high"] .lp-final :focus-visible {
   border: 1px solid var(--border);
   /* Logos are usually made for white backgrounds, so they get one in dark mode too. */
   background: #fff;
-  color: #111827;
+  color: #122d28;
   text-decoration: none;
 }
 .sponsor-face img {
@@ -4716,6 +4728,7 @@ a.sponsor-face:hover {
   }
 }
 .t-card-plain {
+  --cover-shade: color-mix(in srgb, var(--cover) 12%, #000);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -4723,7 +4736,14 @@ a.sponsor-face:hover {
   padding: 16px;
   /* The club's colour (or the brand's), darkened so white text always reads. */
   background:
-    linear-gradient(160deg, transparent 30%, rgba(0, 0, 0, 0.45)),
+    linear-gradient(
+      160deg,
+      transparent 20%,
+      color-mix(in srgb, var(--cover-shade) 14%, transparent) 34%,
+      color-mix(in srgb, var(--cover-shade) 44%, transparent) 48%,
+      color-mix(in srgb, var(--cover-shade) 64%, transparent) 62%,
+      color-mix(in srgb, var(--cover-shade) 68%, transparent)
+    ),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='120' fill='none' stroke='%23fff' stroke-opacity='.42' stroke-width='1.25'%3E%3Cpath d='M0 8h60l12 12-12 12H0M0 56h60l12-12M72 20h50l24 24M0 104h60l-0 0M0 80h60l12 12-12 12M72 92h50l24-24M72 44h0M146 44h40l12 12M146 68h40l12-12h122'/%3E%3C/svg%3E")
       right -60px top 18px no-repeat,
     var(--cover);
@@ -4734,14 +4754,14 @@ a.sponsor-face:hover {
   font-size: 1.35rem;
   line-height: 1.15;
   overflow-wrap: anywhere;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--cover-shade) 45%, transparent);
 }
 .t-card-pdf {
   align-self: flex-start;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.35);
-  font-size: 0.75rem;
+  background: rgb(3 14 12 / 0.5);
+  font-size: 0.78rem;
   font-weight: 600;
 }
 .t-card-body {
@@ -4884,7 +4904,7 @@ thead th > .bg-group {
   }
 }
 .bg-note {
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -4991,7 +5011,7 @@ h3.reg-group-title {
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 14px 16px;
+  padding: 14px var(--inset);
   background: none;
   border: 0;
   color: inherit;
@@ -5003,7 +5023,7 @@ h3.reg-group-title {
   margin-left: auto;
 }
 .league-night > :not(.league-night-head) {
-  padding: 0 16px 16px;
+  padding: 0 var(--inset) 16px;
 }
 .league-night.live {
   border-color: var(--accent);
@@ -5017,10 +5037,9 @@ h3.reg-group-title {
   grid-template-columns: 64px 1fr auto 1fr auto;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  margin-bottom: 6px;
+  padding: 14px 0;
+  border: 0 solid var(--border);
+  border-top-width: 1px;
 }
 .league-round-head {
   display: flex;
@@ -5262,6 +5281,7 @@ h3.reg-group-title {
   justify-content: center;
   gap: 14px;
   min-height: 40vh;
+  min-height: 40svh;
   padding: 32px 16px;
   color: var(--muted);
   text-align: center;
@@ -5622,7 +5642,7 @@ td code {
       "seed status total"
       "seed actions actions";
     gap: 10px 12px;
-    padding: 14px 4px;
+    padding: 14px 0;
     border-top: 1px solid var(--border);
   }
   .reg-admin-div .reg-table tr.unconfirmed {
@@ -5854,7 +5874,7 @@ td code {
 }
 .form label.day-chip:has(input:focus-visible),
 .form label.ampm-opt:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .form label.day-chip.on,
@@ -5946,7 +5966,7 @@ td code {
   margin: 0;
 }
 .form label.format-card:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .form label.format-card.on {
@@ -6219,7 +6239,7 @@ label a:not(.btn) {
 .lp-org-feature.featured {
   grid-column: span 2;
   grid-row: span 2;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, var(--surface)), var(--surface) 70%);
+  background: var(--forest);
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
 .lp-org-icon {
@@ -6311,7 +6331,7 @@ label a:not(.btn) {
   white-space: nowrap;
 }
 .lp-org-board-state {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 700;
   padding: 3px 9px;
   border-radius: 999px;
@@ -6411,7 +6431,7 @@ label a:not(.btn) {
   border-radius: 18px;
   background: var(--surface);
   border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 32px -12px rgb(var(--shade) / 0.5);
   color: var(--text);
   font-size: 0.9rem;
   line-height: 1.5;
