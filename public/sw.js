@@ -23,8 +23,9 @@ self.addEventListener("push", (event) => {
       await self.registration.showNotification(title, {
         body,
         tag: typeof data.tag === "string" ? data.tag : undefined,
-        icon: "/icon.svg",
-        badge: "/icon.svg",
+        // Android can't show SVGs here. The badge is the small one-color mark in the status bar.
+        icon: "/icon-192.png",
+        badge: "/badge-96.png",
         data: { url },
       });
     })(),

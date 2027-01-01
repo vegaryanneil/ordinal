@@ -91,10 +91,13 @@ function Steps() {
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="(a square with an arrow pointing up)">
             <path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1" />
           </svg>{" "}
-          in Safari.
+          in Safari. Don&apos;t see it? Open the menu next to the web address first.
         </li>
         <li>
-          Choose <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.
+          Choose <strong>Add to Home Screen</strong>. It may be under <strong>View More</strong>.
+        </li>
+        <li>
+          Tap <strong>Add</strong>.
         </li>
       </ol>
     );

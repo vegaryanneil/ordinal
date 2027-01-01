@@ -249,7 +249,7 @@ function AlertsCard() {
   const [busy, setBusy] = useState(false);
   const iosHint = needsHomeScreen() && (
     <p className="muted small">
-      On iPhone: tap Share → <strong>Add to Home Screen</strong>, open Ordinal from there, then turn alerts on to get them with the app closed.
+      On iPhone: tap Share (it may be in the menu next to the web address) → <strong>Add to Home Screen</strong>, open Ordinal from there, then turn alerts on to get them with the app closed.
     </p>
   );
   if (alerts === "unsupported")
