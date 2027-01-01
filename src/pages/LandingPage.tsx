@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link as SiteLink } from "react-router-dom";
 import { api, useSession } from "../session";
 import { DEMO_TOURNAMENT_ID, type LandingTournament } from "../shared/api";
-import { DIRECTOR_FEATURES, HOST_STEPS, PLAYER_FEATURES } from "../shared/seo";
+import { DIRECTOR_FEATURES, HOST_STEPS, ORS_FEATURE, PLAYER_FEATURES } from "../shared/seo";
 import { DisplayMenu } from "../ui/display";
 import { InstallButton } from "../ui/InstallButton";
 import { LogoMark, Wordmark } from "../ui/Logo";
@@ -274,6 +274,40 @@ function PhonePreview() {
   );
 }
 
+// The drawn rating: placement matches as open dots, then the line from their average to PREVIEW_RATING.
+const PLACED = [3.6, 3.95, 3.5, 4, 3.7];
+const RATED = [3.75, 3.81, 3.78, 3.87, 3.94, 3.9, 3.86, 3.95, 4.02, 3.98, 4.06, 4.03, 4.09, PREVIEW_RATING];
+
+/** A small ORS graph, drawn like the one on the ratings page. */
+function OrsPreview() {
+  const x = (i: number) => 8 + (i * 464) / (PLACED.length + RATED.length - 1);
+  const y = (r: number) => 166 - ((r - 3.45) / 0.75) * 150;
+  const line = RATED.map((r, i) => `${i ? "L" : "M"}${x(PLACED.length + i).toFixed(1)} ${y(r).toFixed(1)}`).join("");
+  return (
+    <div className="lp-ors-graph" aria-hidden="true">
+      <div className="lp-ors-graph-head">
+        <span>Your doubles ORS</span>
+        <strong>{PREVIEW_RATING.toFixed(3)}</strong>
+        <TierPill tier={tierFor(PREVIEW_RATING)} />
+      </div>
+      <svg viewBox="0 0 480 176" focusable="false">
+        {[3.5, 3.75, 4].map((r) => (
+          <path key={r} className="lp-ors-grid" d={`M0 ${y(r)}H480`} />
+        ))}
+        {PLACED.map((r, i) => (
+          <circle key={i} className="lp-ors-placed" cx={x(i)} cy={y(r)} r="5" />
+        ))}
+        <path className="lp-ors-line" d={line} />
+        <circle className="lp-ors-now" cx={x(PLACED.length + RATED.length - 1)} cy={y(PREVIEW_RATING)} r="7" />
+      </svg>
+      <div className="lp-ors-graph-foot">
+        <span>First {PLACED.length} matches</span>
+        <span>Now</span>
+      </div>
+    </div>
+  );
+}
+
 const STEPS = HOST_STEPS;
 
 /** A word whose letters each fill with drifting color under the pointer. Screen readers get the plain word. */
@@ -399,6 +433,22 @@ export function LandingPage() {
                 </li>
               ))}
             </ul>
+            <div className="lp-ors" role="group" aria-labelledby="lp-ors">
+              <div className="lp-ors-intro">
+                <p className="lp-eyebrow">Ordinal Rating (ORS)</p>
+                <h3 id="lp-ors">{ORS_FEATURE.title}</h3>
+                <p>{ORS_FEATURE.body}</p>
+              </div>
+              <OrsPreview />
+              <ul className="lp-ors-points">
+                {ORS_FEATURE.points.map((p) => (
+                  <li key={p.title}>
+                    <h4>{p.title}</h4>
+                    <p>{p.body}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
             <SiteLink to={`${FIND}?type=tournaments`} className="btn primary">
               Find your next tournament now
             </SiteLink>

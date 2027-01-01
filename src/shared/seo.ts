@@ -2,6 +2,8 @@
 // Used by the server (to fill in the HTML before any JavaScript runs, for crawlers
 // that never run it) and by the web app (to keep the tab title right as you move around).
 
+import { ORS_MAX, ORS_MIN, PLACEMENT_MATCHES, RECENT_MATCHES } from "./ors";
+
 export const SITE_NAME = "Ordinal";
 export const TAGLINE = "Pickleball tournament software";
 export const SITE_DESCRIPTION =
@@ -34,6 +36,18 @@ export const PLAYER_FEATURES = [
     tags: ["Ratings", "Medals"],
   },
 ];
+
+/** The rating, in its own panel under the player features. Keep it in step with OrsExplainer. */
+export const ORS_FEATURE = {
+  title: "See how your game is moving",
+  body: `ORS is Ordinal's own pickleball rating, on a scale of ${ORS_MIN} to ${ORS_MAX}. It's an estimate of how you play, with one rating for doubles and one for singles.`,
+  points: [
+    { title: "The score matters", body: "It's not only about the win. Keep it close against a much stronger team and your rating can go up, even if you lose." },
+    { title: `${PLACEMENT_MATCHES} matches to start`, body: `Your first ${PLACEMENT_MATCHES} rated matches set your starting rating, so it never rests on one game.` },
+    { title: "Recent play counts most", body: `Only your last ${RECENT_MATCHES} matches count, and the newest ones count the most.` },
+    { title: "You can see why", body: "Open a rated match to see what moved your rating and by how much." },
+  ],
+};
 
 /** For tournament directors. The first is the landing page's featured card; tags are its highlights. */
 export const DIRECTOR_FEATURES = [

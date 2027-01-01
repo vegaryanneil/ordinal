@@ -14,6 +14,7 @@ import type { Express, Request } from "express";
 import {
   DIRECTOR_FEATURES,
   HOST_STEPS,
+  ORS_FEATURE,
   PLAYER_FEATURES,
   PUBLIC_PAGES,
   SITE_DESCRIPTION,
@@ -70,6 +71,12 @@ ${SITE_NAME} (${origin}) is a web app for running pickleball tournaments. It wor
 
 ${list(PLAYER_FEATURES)}
 
+## Ordinal Rating (ORS)
+
+${ORS_FEATURE.body}
+
+${list(ORS_FEATURE.points)}
+
 ## For directors and clubs
 
 ${list(DIRECTOR_FEATURES)}
@@ -113,7 +120,7 @@ function structuredData(origin: string): string {
       applicationCategory: "SportsApplication",
       operatingSystem: "Any (web browser)",
       browserRequirements: "Requires JavaScript",
-      featureList: [...PLAYER_FEATURES, ...DIRECTOR_FEATURES].map((f) => f.title),
+      featureList: [...PLAYER_FEATURES, { title: "Ordinal Rating (ORS)" }, ...DIRECTOR_FEATURES].map((f) => f.title),
     },
   ];
   // "<" can't appear inside the script, so nothing in the data can close it early.
@@ -132,6 +139,7 @@ function crawlerBody(path: string, origin: string): string {
         `<p><strong>You run the tournament. Ordinal runs the courts.</strong> ${esc(SITE_DESCRIPTION)}</p>` +
         `<p><a href="/find">Find a tournament now</a> · <a href="/host">Host a tournament now</a> · <a href="/apply">Apply now to be a director</a> · <a href="/signup">Create an account</a></p>` +
         `<h2>For players</h2>${items(PLAYER_FEATURES)}` +
+        `<h2>Ordinal Rating (ORS)</h2><p>${esc(ORS_FEATURE.body)}</p>${items(ORS_FEATURE.points)}` +
         `<h2>For directors and clubs</h2>${items(DIRECTOR_FEATURES)}` +
         `<h2>How to host a tournament</h2><ol>${HOST_STEPS.map((s) => `<li><strong>${esc(s.title)}.</strong> ${esc(s.body)}</li>`).join("")}</ol>` +
         `<p>Works on any phone; nothing to download. More for AI assistants at <a href="${esc(origin)}/llms.txt">/llms.txt</a>.</p>`,
