@@ -17,7 +17,8 @@ import { StoreProvider, useStore } from "./store";
 import { DEMO_TOURNAMENT_ID } from "./shared/api";
 import { useAddressTitle, useTitle, useTitleWithin } from "./title";
 
-// Directors only, so it loads as its own file rather than in everyone's app bundle.
+// Long reading pages load as their own files rather than in everyone's app bundle.
+const AboutOrsPage = lazy(() => import("./pages/AboutOrsPage").then((m) => ({ default: m.AboutOrsPage })));
 const DirectorGuidePage = lazy(() => import("./pages/DirectorGuidePage").then((m) => ({ default: m.DirectorGuidePage })));
 import { LogoMark, Wordmark } from "./ui/Logo";
 import { SiteAccountPage, TournamentsPage } from "./pages/TournamentsPage";
@@ -561,6 +562,15 @@ const router = createBrowserRouter([
           { path: "/privacy", element: <PrivacyPage /> },
           { path: "/text-terms", element: <TextTermsPage /> },
           { path: "/prize-rules", element: <PrizeRulesPage /> },
+          // How ratings work, also open to everyone.
+          {
+            path: "/ors",
+            element: (
+              <Suspense fallback={<Loading />}>
+                <AboutOrsPage />
+              </Suspense>
+            ),
+          },
           {
             element: <RequireAccount />,
             children: [

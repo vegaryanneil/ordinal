@@ -103,7 +103,7 @@ const MATCH_PERIOD = 0.25;
 /** UTR-style outcome: this share comes from points won, the rest from the win. */
 export const OUTCOME_POINTS = 0.8;
 /** Point share is much less spread out than wins: a 0.5 gap ≈ 11–6 in points but a ~73% win chance. */
-const POINT_FACTOR = 0.6;
+export const POINT_FACTOR = 0.6;
 /** Outcomes built mostly from point share vary far less than a coin flip; this rescales the information a match carries. */
 const OUTCOME_SPREAD = 0.3;
 /** Points played for a full-weight match (about a best-of-3 to 11). */

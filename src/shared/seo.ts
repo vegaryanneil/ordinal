@@ -108,6 +108,13 @@ export interface PageMeta {
 export const PUBLIC_PAGES: (PageMeta & { path: string; changefreq: "weekly" | "monthly" | "yearly" })[] = [
   { path: "/", title: `${SITE_NAME} · ${TAGLINE}`, description: SITE_DESCRIPTION, index: true, changefreq: "weekly" },
   {
+    path: "/ors",
+    title: `How the Ordinal Rating System (ORS) works · ${SITE_NAME}`,
+    description: "How Ordinal's pickleball rating works: your starting rating, what moves it, reliability, recent matches, time off and the math behind it.",
+    index: true,
+    changefreq: "monthly",
+  },
+  {
     path: "/terms",
     title: `Terms of Service · ${SITE_NAME}`,
     description: "The rules for using Ordinal to run, enter and follow pickleball tournaments.",
@@ -195,7 +202,7 @@ const TOURNAMENT_TITLES: [RegExp, string][] = [
 /** Every address the web app answers; anything else is a real 404. */
 const KNOWN_PATHS: RegExp[] = [
   /^\/$/,
-  /^\/(login|signup|forgot|terms|privacy|text-terms|prize-rules|tournaments|find|leagues|new|host|apply|account|guide|admin|following|courts|register|ratings)$/,
+  /^\/(login|signup|forgot|terms|privacy|text-terms|prize-rules|ors|tournaments|find|leagues|new|host|apply|account|guide|admin|following|courts|register|ratings)$/,
   /^\/(reset|verify|unsubscribe|invite|u)\/[^/]+$/,
   /^\/clubs\/(new|join\/[^/]+|[^/]+)$/,
   /^\/leagues\/(new|join\/[^/]+|[^/]+(\/promo)?)$/,

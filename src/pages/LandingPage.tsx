@@ -449,8 +449,8 @@ export function LandingPage() {
                 ))}
               </ul>
             </div>
-            <SiteLink to={`${FIND}?type=tournaments`} className="btn primary">
-              Find your next tournament now
+            <SiteLink to="/ors" className="btn primary">
+              Learn more about ORS
             </SiteLink>
           </section>
 

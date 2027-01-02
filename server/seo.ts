@@ -98,6 +98,7 @@ ${HOST_STEPS.map((s, i) => `${i + 1}. **${s.title}**: ${s.body}`).join("\n")}
 ## Pages
 
 - [Home](${origin}/): what Ordinal does, for players and for directors.
+- [How the Ordinal Rating System (ORS) works](${origin}/ors): starting ratings, what moves them, reliability, time off and the math.
 - [Terms of Service](${origin}/terms)
 - [Privacy Policy](${origin}/privacy): players' phone numbers, gender and date of birth are private. Tournament directors see a player's email and phone only while that player is signed up for their event.
 - [Text Message Terms](${origin}/text-terms)
@@ -130,7 +131,7 @@ function structuredData(origin: string): string {
 /** The text a crawler reads before (or instead of) the app; React replaces it when it starts. */
 function crawlerBody(path: string, origin: string): string {
   const meta = pageMeta(path);
-  const nav = `<p><a href="/">Home</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/text-terms">Text message terms</a> · <a href="/prize-rules">Prize division rules</a></p>`;
+  const nav = `<p><a href="/">Home</a> · <a href="/ors">How ORS works</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/text-terms">Text message terms</a> · <a href="/prize-rules">Prize division rules</a></p>`;
   const wrap = (inner: string) => `<main class="seo-fallback" style="max-width:760px;margin:0 auto;padding:24px 20px;font-family:system-ui,sans-serif;line-height:1.5">${inner}${nav}</main>`;
   if (path === "/") {
     const items = (fs: { title: string; body: string }[]) => `<ul>${fs.map((f) => `<li><strong>${esc(f.title)}.</strong> ${esc(f.body)}</li>`).join("")}</ul>`;
@@ -145,6 +146,11 @@ function crawlerBody(path: string, origin: string): string {
         `<p>Works on any phone; nothing to download. More for AI assistants at <a href="${esc(origin)}/llms.txt">/llms.txt</a>.</p>`,
     );
   }
+  if (path === "/ors")
+    return wrap(
+      `<h1>How the Ordinal Rating System (ORS) works</h1><p>${esc(ORS_FEATURE.body)} It isn't an official rating, and it isn't connected to DUPR or any other rating company.</p>` +
+        `<ul>${ORS_FEATURE.points.map((f) => `<li><strong>${esc(f.title)}.</strong> ${esc(f.body)}</li>`).join("")}</ul>`,
+    );
   if (meta.index) return wrap(`<h1>${esc(meta.title.split(" · ")[0])}</h1><p>${esc(meta.description)}</p>`);
   return "";
 }
