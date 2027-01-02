@@ -155,7 +155,7 @@ export function NewEventPage() {
         {(format === "de" || format === "pools_de") && (
           <label className="toggle">
             <input type="checkbox" checked={gfReset} onChange={(e) => setGfReset(e.target.checked)} />
-            Reset final if the losers-bracket team wins the grand final
+            Reset final if the consolation bracket team wins the grand final
           </label>
         )}
 

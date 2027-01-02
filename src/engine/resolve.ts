@@ -289,7 +289,7 @@ export function describeSource(s: TournamentState, src: SlotSource): string {
     case "winner":
       return `Winner of #${s.matches[src.matchId]?.number}`;
     case "loser":
-      return `Loser of #${s.matches[src.matchId]?.number}`;
+      return `From match #${s.matches[src.matchId]?.number}`;
     case "poolRank": {
       const pool = s.stages[src.stageId]?.pools?.find((p) => p.id === src.poolId);
       return `${pool?.name ?? "Pool"} #${src.rank}`;

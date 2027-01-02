@@ -156,7 +156,7 @@ export function roundLabel(v: MatchView, totalWRounds?: number): string {
     case "POOL":
       return `Round ${d.round}`;
     case "L":
-      return `Losers R${d.round}`;
+      return `Consolation R${d.round}`;
     case "GF":
       return "Grand final";
     case "GF2":

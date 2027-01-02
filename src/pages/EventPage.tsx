@@ -241,8 +241,8 @@ function BracketStage({ stage, matches, focus, highlightPlayer }: { stage: Stage
   const sections: { title: string; items: MatchView[] }[] =
     stage.type === "de"
       ? [
-          { title: "Winners bracket", items: ms.filter((v) => v.def.bracket === "W") },
-          { title: "Losers bracket", items: ms.filter((v) => v.def.bracket === "L") },
+          { title: "Main bracket", items: ms.filter((v) => v.def.bracket === "W") },
+          { title: "Consolation bracket", items: ms.filter((v) => v.def.bracket === "L") },
           { title: "Finals", items: ms.filter((v) => v.def.bracket === "GF" || v.def.bracket === "GF2") },
         ]
       : [
