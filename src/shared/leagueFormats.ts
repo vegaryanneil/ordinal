@@ -5,7 +5,7 @@
 //  fixed     Fixed partners: pairs stay together all season and play other pairs.
 //  river     Up and down the river (also called King of the Court): winners move
 //            up a court, losers move down, partners split every round.
-//  split     Winners stay, losers split: a variation of the river. Winning pairs
+//  split     Winners stay, others split: a variation of the river. Winning pairs
 //            move up a court together, losing pairs move down together, and the
 //            losing pairs that meet on the bottom court split into new partners.
 //  ladder    Ladder league: players are ranked all season. Each night they're
@@ -92,20 +92,20 @@ export const FORMATS: Record<FormatKind, { name: string; also?: string; summary:
   river: {
     name: "Up and down the river",
     also: "King of the Court",
-    summary: "Winners move up a court, losers move down. New partner every round.",
+    summary: "Win to move up a court, or move down and try again. New partner every round.",
     how: [
       "Round 1 is random. Court 1 is the top court.",
-      "Winners move up a court, losers move down, and everyone splits from their partner.",
+      "Winners move up a court, the other pair moves down, and everyone splits from their partner.",
       "Winners on Court 1 in the last round are King or Queen of the Court.",
     ],
   },
   split: {
-    name: "Winners stay, losers split",
-    summary: "Winning pairs move up together. Losers move down; pairs mix on the bottom court.",
+    name: "Winners stay, others split",
+    summary: "Winning pairs move up together. Other pairs move down and mix on the bottom court.",
     how: [
       "Round 1 is random. Court 1 is the top court.",
       "Winners move up a court and keep their partner.",
-      "Losers move down a court. On the bottom court, the losing pairs split and get new partners.",
+      "The other pair moves down a court. On the bottom court, pairs who moved down split and get new partners.",
       "Winners on Court 1 in the last round are King or Queen of the Court.",
     ],
   },
@@ -339,7 +339,7 @@ export function riverNextRound(prev: LeagueRound, earlier: LeagueRound[]): Leagu
 }
 
 /**
- * The next "winners stay, losers split" round from a finished one.
+ * The next "winners stay, others split" round from a finished one.
  *
  * Winning pairs move up a court together (Court 1's stay) and losing pairs move
  * down a court together. So Court 1 has two winning pairs, each middle court a

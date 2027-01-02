@@ -1594,9 +1594,7 @@ function RiverStatus({ l, n }: { l: LeagueDetail; n: LeagueNight }) {
   return (
     <p className="note small">
       Round {n.rounds.length} of {l.roundsPerNight}.{" "}
-      {l.format.kind === "split"
-        ? "Winning pairs move up a court, losing pairs move down."
-        : "Winners move up a court, losers move down."}{" "}
+      {l.format.kind === "split" ? "Winning pairs move up a court together." : "Winners move up a court."} The other pair moves down.{" "}
       The next round appears once every score is confirmed.
     </p>
   );
